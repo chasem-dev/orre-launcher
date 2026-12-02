@@ -47,3 +47,44 @@ test('starting a fresh log replaces the previous contents without adding another
   assert.equal(journal.read(), '[stdout] new run\n');
   assert.deepEqual(fs.readdirSync(path.join(root, 'logs')), files);
 });
+
+test('a session that has not played the game yet also gives the last session that did', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sms-session-last-run-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const folder = path.join(root, 'logs');
+  fs.mkdirSync(folder);
+  const write = (name, text, age) => {
+    const file = path.join(folder, name);
+    fs.writeFileSync(file, text);
+    const time = new Date(Date.now() - age * 60000);
+    fs.utimesSync(file, time, time);
+  };
+  write('activity-old.log', '[launcher] ▶ Play Pokémon Colosseum\n[stdout] [pad] old run\n', 30);
+  write('activity-played.log', '[launcher] ▶ Play Pokémon Colosseum\n[stdout] [pad] controller 1: Pro Controller\n', 10);
+  write('activity-idle.log', '[launcher] Launcher is up to date.\n', 5);
+  write('notes.txt', '[launcher] ▶ Play Pokémon Colosseum\n', 1);
+
+  const journal = createSessionLog(() => root, error => { throw error; });
+  journal.write('Launcher is up to date.', 'launcher');
+  const text = journal.read();
+  assert.match(text, /^\[launcher\] Launcher is up to date\.\n\[launcher\] The game hasn't run since the launcher opened, so here is the last session that ran it \(activity-played\.log\):\n/);
+  assert.match(text, /\[stdout\] \[pad\] controller 1: Pro Controller\n$/);
+  assert.doesNotMatch(text, /old run/);
+  const destination = path.join(root, 'saved.log');
+  journal.save(destination);
+  assert.equal(fs.readFileSync(destination, 'utf8'), text);
+
+  // once this session plays, only its own run
+  journal.reset();
+  journal.write('▶ Play Pokémon XD', 'launcher');
+  journal.write('[pad] controller 1: Pro Controller (Apple GameController)', 'stdout');
+  assert.equal(journal.read(), '[launcher] ▶ Play Pokémon XD\n[stdout] [pad] controller 1: Pro Controller (Apple GameController)\n');
+});
+
+test('with no earlier game run, the log is this session alone', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sms-session-no-run-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const journal = createSessionLog(() => root, error => { throw error; });
+  journal.write('Checking launcher updates…', 'launcher');
+  assert.equal(journal.read(), '[launcher] Checking launcher updates…\n');
+});

@@ -87,7 +87,8 @@
       "Resolution goes up to 5× and 6× under Settings → Graphics, for 4K and larger screens. They need a strong graphics card with plenty of memory, more so with anti-aliasing.",
       "Your saves, on the Saves tab: every save of the game you're playing, with its trainer and party, and which one the game plays next. Choose another to play, start a new save with the next New Game, or delete one (it's backed up first). The automatic backups now cover every save.",
       "Holding B, X and START resets the game, as on a GameCube: the launcher starts it again from the beginning.",
-      "Fixed Palossand having no cry of its own from your 3DS ROM, so Make now kept saying 1 Pokémon cries with a stand-in voice, and Sandygast crying with Palossand's voice. Sandygast's is made again with your next update."
+      "Fixed Palossand having no cry of its own from your 3DS ROM, so Make now kept saying 1 Pokémon cries with a stand-in voice, and Sandygast crying with Palossand's voice. Sandygast's is made again with your next update.",
+      "Save log and Copy log in the Activity log include the last time the game ran when it hasn't run since the launcher opened, so a log saved to report a game problem has the game's own lines."
     ],
     "game": [
       "Dancer: a Pokémon with it joins in each dance move another Pokémon uses, at once, in both games.",
