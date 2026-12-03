@@ -27,6 +27,32 @@
     window.colo.onlineSave(setup).then(next => { state = next; render(); }).catch(error => showResult(message(error)));
   }
 
+  // --- Battle music: the song this player's game plays in their online battles, each game's own choice from its disc's
+  // songs (the Jukebox's). The game's own music unless they choose one; the other player hears their own.
+  let songs = { game: null, list: [], loading: false };
+  function renderMusic() {
+    const select = $('online-music'), game = state.gameId;
+    if (songs.game !== game && !songs.loading) {
+      songs = { game, list: [], loading: true };
+      // no disc to read (yet): only the game's own, until the page shows another game
+      const done = list => { songs = { game, list: Array.isArray(list) ? list : [], loading: false }; if (state) renderMusic(); };
+      window.colo.onlineMusicSongs().then(done, () => done([]));
+    }
+    if (select.dataset.game !== game || select.dataset.count !== String(songs.list.length)) fillMusic();
+    const chosen = setup.music?.[game] || 0;
+    // a song the disc's list doesn't have (another disc's): kept, by its number
+    if (chosen && !select.querySelector(`option[value="${chosen}"]`)) select.append(new Option(`Sound ${chosen}`, String(chosen)));
+    select.value = String(chosen);
+    select.disabled = !state.musicSupported;
+    select.title = state.musicSupported ? '' : 'Update the game from the Play page to choose your battle music.';
+  }
+  function fillMusic() {
+    const select = $('online-music');
+    select.dataset.game = songs.game || '';
+    select.dataset.count = String(songs.list.length);
+    select.replaceChildren(new Option("The game's own", '0'), ...songs.list.map(song => new Option(song.name, String(song.sound))));
+  }
+
   // --- Parties
   // How many each the chosen party can take: a Story party can be short of six.
   function partyCount() {
@@ -816,6 +842,7 @@
     setup = state.setup;
     renderVersions();
     if (document.activeElement !== $('online-trainer')) $('online-trainer').value = setup.trainer;
+    renderMusic();
     $('online-level').value = String(setup.level);
     $('online-size').value = String(setup.size);
     $('online-rules').value = String(setup.battleRules || 3);
@@ -873,6 +900,12 @@
   $('online-pick-clear').addEventListener('click', () => { picking = []; renderPick(); });
   $('online-pick-go').addEventListener('click', () => sendPick(picking));
   $('online-trainer').addEventListener('change', event => { setup.trainer = event.target.value; save(); });
+  $('online-music').addEventListener('change', event => {
+    const music = { ...(setup.music || {}) }, sound = Number(event.target.value);
+    if (sound > 0) music[state.gameId] = sound; else delete music[state.gameId];
+    setup.music = music;
+    save();
+  });
   $('online-create').addEventListener('click', createRoom);
 
   // Play the story together (src/together.js, src/coop-relay.js): hosting this player's save (a co-op code to send) or

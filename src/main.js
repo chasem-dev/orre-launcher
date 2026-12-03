@@ -2177,6 +2177,15 @@ function jukeboxTracks() {
   return jukeboxSongList.tracks;
 }
 
+// The songs the Online page offers for the player's online battles: the Jukebox's tunes of this game's disc, without its
+// jingles and sound effects. [{ sound, name }]
+function onlineMusicSongs() {
+  return jukeboxTracks().filter(track => track.kind !== 'sfx' && !track.short).map(({ sound, name }) => ({ sound, name }));
+}
+
+// The sound id a game's online battles play (the Online page's Battle music), or 0 for the game's own.
+function onlineMusic(id) { return Number(config.online?.music?.[id]) || 0; }
+
 // The player's playlists (jukebox-playlists.js), each game's own, in the data folder. A file that can't be read is a fresh start.
 function jukeboxPlaylistFile() { return path.join(app.getPath('userData'), 'jukebox-playlists.json'); }
 function readJukeboxPlaylists() {
@@ -2357,6 +2366,8 @@ async function playGame(installation = null, battle = null, { restarted = false 
     COLO_SETTINGS_SAVE: gameSettingsFile,
     ...(storyLink ? { ...storyLink.environment(), COLO_LINK_FILE: gameLinkFile() } : {}),
     ...(battle ? { COLO_ONLINE: String(battle.port), COLO_SKIP_MOVIES: '1', COLO_NOCARD: '1' } : {}),
+    // the song the player chose for this game's online battles (Online page), in the ones they play, watch and replay
+    ...(battle && onlineMusic(chosen.id) ? { COLO_ONLINE_MUSIC: String(onlineMusic(chosen.id)) } : {}),
     // online co-op (src/together.js): hosting or joining the story, for this play only
     ...(!battle && playingTogether ? together.environment(playingTogether) : {}),
     ...(config.settings.discordPresence && supports('discordPresence') ? { COLO_PRESENCE: '1' } : {}),
@@ -3547,6 +3558,8 @@ function onlineState() {
     spectateSupported: binaryReady() && onlineFeatures(config.repo).spectate,
     // replays of online battles (src/replays.js): the game plays a saved battle
     replaysSupported: binaryReady() && onlineFeatures(config.repo).replays,
+    // the song this game plays in the player's online battles (setup.music, by game: gameId)
+    musicSupported: binaryReady() && onlineFeatures(config.repo).music, gameId: games.normalizeId(config.game),
     battle: battle && { status: battle.status, code: online.formatRoomCode(battle.code), role: battle.role, rules: battle.rules,
       opponent: battle.opponent, peerLost: Boolean(battle.peerLost), bestOf: battle.bestOf || 1, game: battle.game || 0,
       wins: battle.wins || [0, 0], side: battle.side ?? null, preview: battle.preview || null,
@@ -3614,6 +3627,8 @@ function onlineFeatures(root, id = config.game) {
         // generation 6's mechanics, each its own choice (host/mechanics.h, host/species.c, both games): X and Y's rules,
         // and the mechanics a player or a room turns on or off
         mechanics: bytes.includes('Pokemon have later base stats, %u a hidden ability'),
+        // the player's own song in their online battles (host/onlinemusic.c, both games: COLO_ONLINE_MUSIC)
+        music: bytes.includes('online: battle music '),
         // which games this one battles alike (host/battleversion.h, both games): rooms pair games by it (online.buildId)
         battle: battleVersion(bytes) };
     }
@@ -3621,7 +3636,7 @@ function onlineFeatures(root, id = config.game) {
   } catch (_) {
     return { online: false, story: false, members: false, rules: false, timers: false, picks: false, platinum: false, crossPlatinum: false, crossGen6: false, crossplay: false, spectate: false, replays: false,
       looks: false, randomizer: false, randomizerGenerations: false, randomizerGen6: false, randomizerGen7: false, randomizerPacks: false, randomizerNoRepeats: false, randomizerBaseForms: false,
-      randomizerSpread: false, fairy: false, mechanics: false, battle: null };
+      randomizerSpread: false, fairy: false, mechanics: false, music: false, battle: null };
   }
 }
 
@@ -4753,6 +4768,7 @@ function registerHandlers() {
     saveConfig();
     return onlineState();
   });
+  ipcMain.handle('online-music-songs', () => onlineMusicSongs());
   ipcMain.handle('online-rooms', () => online.listRooms({ fetch: (...args) => net.fetch(...args) }));
   ipcMain.handle('usage-refresh', () => reporter?.refresh());
   ipcMain.handle('online-create', () => createRoom());

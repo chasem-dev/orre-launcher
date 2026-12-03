@@ -68,6 +68,7 @@ contextBridge.exposeInMainWorld('colo', {
   togetherCopy: code => ipcRenderer.invoke('together-copy', code),
   togetherStop: () => ipcRenderer.invoke('together-stop'),
   onlineRooms: () => ipcRenderer.invoke('online-rooms'),
+  onlineMusicSongs: () => ipcRenderer.invoke('online-music-songs'),
   usageRefresh: () => ipcRenderer.invoke('usage-refresh'),
   onlineCreate: () => ipcRenderer.invoke('online-create'),
   onlineJoin: code => ipcRenderer.invoke('online-join', code),
