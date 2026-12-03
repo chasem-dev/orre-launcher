@@ -1,0 +1,90 @@
+name: Rerun jobs no runner took
+# GitHub's macOS arm64 runners run short at times: a job no runner takes within
+# about 15 to 25 minutes is cancelled before its first step ("The job was not
+# acquired by Runner of type hosted even after multiple attempts"), and its run
+# fails. That wait can't be made longer on GitHub's own runners (timeout-minutes
+# only counts once a job starts), so this reruns such a run's failed jobs, waits
+# for them and checks again, up to three reruns.
+#   - Only when every failed job is one no runner took: a real failure needs a
+#     fix, not a rerun.
+#   - Only a run that's still wanted: the newest of its workflow for its branch,
+#     and for a pull request one still open at that commit (Cancel superseded
+#     runs stops a merged pull request's builds).
+#   - One job does all the reruns: a rerun started with this workflow's token
+#     doesn't start this workflow again when it ends. A rerun someone starts by
+#     hand does, and gets its own reruns.
+on:
+  workflow_run:
+    workflows: [Build launcher, Game build, Refresh Beta, Release launcher on version bump]
+    types: [completed]
+permissions:
+  actions: write
+  checks: read
+  pull-requests: read
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.triggering_actor.login != 'github-actions[bot]'
+    runs-on: ubuntu-24.04
+    # (three reruns of a Mac build, each up to about an hour in the queue and building)
+    timeout-minutes: 240
+    concurrency:
+      group: rerun-${{ github.event.workflow_run.id }}
+      cancel-in-progress: false
+    steps:
+      - name: Rerun the jobs no runner took
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          RERUNS: 3
+        run: |
+          set -euo pipefail
+          # Whether the run is still wanted (see above)
+          wanted() {
+            local newest pull number state head
+            newest=$(gh api "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs?branch=$(jq -rn --arg b "$BRANCH" '$b|@uri')&event=$EVENT&per_page=1" --jq '.workflow_runs[0].id')
+            if [[ "$newest" != "$RUN_ID" ]]; then echo "A newer run ($newest) replaced this one: not rerun."; return 1; fi
+            if [[ "$EVENT" == pull_request ]]; then
+              # (by its branch: a merged pull request's runs no longer name it)
+              pull=$(gh api "repos/$REPO/pulls?state=all&per_page=1&head=$(jq -rn --arg h "${HEAD_REPO%%/*}:$BRANCH" '$h|@uri')" \
+                --jq '.[0] | select(.) | "\(.number) \(.state) \(.head.sha)"')
+              read -r number state head <<<"${pull:-none closed none}"
+              if [[ "$state" != open || "$head" != "$HEAD_SHA" ]]; then echo "Pull request #$number is $state at $head: not rerun."; return 1; fi
+            fi
+          }
+          # Whether every failed job of an attempt is one no runner took
+          stranded() {
+            local attempt=$1 job left=0 failed=0
+            for job in $(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/attempts/$attempt/jobs?per_page=100" \
+                --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | .id'); do
+              if gh api "repos/$REPO/check-runs/$job/annotations" --jq '.[].message' | grep -q 'not acquired by Runner'; then
+                left=$((left + 1)); echo "Job $job: no runner took it."
+              else
+                failed=$((failed + 1)); echo "Job $job: failed on its own."
+              fi
+            done
+            if (( left == 0 )); then echo "No job was left without a runner: not rerun."; return 1; fi
+            if (( failed > 0 )); then echo "::notice::$failed job(s) failed on their own, so the $left left without a runner aren't rerun."; return 1; fi
+            echo "$left job(s) no runner took."
+          }
+          attempt=$ATTEMPT
+          for ((n = 1; n <= RERUNS; n++)); do
+            wanted && stranded "$attempt" || exit 0
+            echo "::notice::Rerunning the jobs no runner took ($n of $RERUNS)."
+            if [[ "${DRY_RUN:-}" == 1 ]]; then echo "(dry run)"; exit 0; fi
+            gh run rerun "$RUN_ID" --failed --repo "$REPO"
+            # the rerun's attempt, once it's started, then its end
+            until [[ "$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq .run_attempt)" -gt "$attempt" ]]; do sleep 15; done
+            attempt=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq .run_attempt)
+            until [[ "$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq .status)" == completed ]]; do sleep 60; done
+            conclusion=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq .conclusion)
+            echo "Attempt $attempt: $conclusion."
+            [[ "$conclusion" == failure ]] || exit 0
+          done
+          echo "::warning::Still no runner after $RERUNS reruns: rerun it by hand later."
