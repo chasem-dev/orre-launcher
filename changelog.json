@@ -100,6 +100,7 @@
       "Fixed the joining player in online co-op not seeing the host's later-generation Pokémon (an Alolan Sandshrew or a Bounsweet with Generation 7 off), trainers' randomized Pokémon differing between the two games, and battles going out of step because of it: the joining player's game now has the host's later generations and battle rules for that game, and their own settings stay as they are."
     ],
     "game": [
+      "Fixed Left moving the Pokémon cursor to the right on online team preview: the cursor now stops at the edges of the screen instead of going round, in both games.",
       "A later generation's Pokémon without a model of its own is Substitute's doll in XD as well as Colosseum, as Pokémon models in the launcher asks.",
       "Dancer: a Pokémon with it joins in each dance move another Pokémon uses, at once, in both games.",
       "Sun and Moon battle rules in both games: every move and ability of generation 7, its held items, its Pokémon's own Z-Moves and Necrozma's Ultra Burst, and Sun and Moon's changes to burns, paralysis, confusion, Mega Evolution's speed and older moves, abilities and items.",
