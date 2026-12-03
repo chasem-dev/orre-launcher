@@ -51,7 +51,11 @@
   // whole battle (its Battle Time); 0 for none. A room may have any whole number up to the game's 99 of either.
   const TURN_TIMES = [0, 15, 30, 45, 60, 75, 90, 99];
   const BATTLE_TIMES = [0, 5, 10, 15, 20, 30, 45, 60];
-  const TIMER_RANGE = { turnTime: [10, 99], battleTime: [1, 99] };
+  // and seconds to choose with team preview (the game's choosing screen, or the launcher's): 90 unless the host
+  // changes it, 0 for no limit
+  const PICK_TIMES = [0, 30, 45, 60, 90, 120, 180, 300];
+  const TIMER_RANGE = { turnTime: [10, 99], battleTime: [1, 99], pickTime: [10, 600] };
+  const PICK_SECONDS = 90;
   const TIMERS = Object.keys(TIMER_RANGE);
   // Whose battle rules both games play by, whatever the format: Colosseum's own (3), Pokémon Platinum's (4), or X and
   // Y's (6; the launcher's src/generations.js). Not a change to a format: any format plays by any of them.
@@ -143,7 +147,8 @@
     371: [43], 372: [43] };
 
   const OFF = { preview: false, pool: 'any', soulDew: true, speciesClause: false, itemClause: false, sleep: 'off', freeze: false,
-    selfKO: false, lastMon: false, hideHp: false, ohko: false, evasion: false, smogonBans: false, legal: false, turnTime: 0, battleTime: 0 };
+    selfKO: false, lastMon: false, hideHp: false, ohko: false, evasion: false, smogonBans: false, legal: false, turnTime: 0, battleTime: 0,
+    pickTime: PICK_SECONDS };
   // Each format's settings. Casual is the rooms from before formats: the host picks its level and how many each, and
   // has no timers unless it sets them. The competitive formats have a minute for each choice, and a battle timer of
   // 20 minutes (30 for six on six).
@@ -158,7 +163,7 @@
   };
   const FORMAT_IDS = Object.keys(FORMATS);
   const SETTINGS = ['level', 'battle', 'size', 'preview', 'pool', 'soulDew', 'speciesClause', 'itemClause', 'sleep', 'freeze',
-    'selfKO', 'lastMon', 'hideHp', 'ohko', 'evasion', 'smogonBans', 'legal', 'turnTime', 'battleTime'];
+    'selfKO', 'lastMon', 'hideHp', 'ohko', 'evasion', 'smogonBans', 'legal', 'turnTime', 'battleTime', 'pickTime'];
   // Changes with names of their own, as players have called them for years.
   const VARIANTS = [
     { name: 'Orre Unlimited', format: 'orre', changes: { pool: 'any', soulDew: true } },
@@ -191,7 +196,8 @@
     smogonBans: value => on(value, 'Smogon\'s OU bans', 'none of Smogon\'s OU bans'),
     legal: value => on(value, 'only legal Pokémon', 'moves and items a Pokémon couldn\'t have allowed'),
     turnTime: value => value ? `${value}-second turn timer` : 'no turn timer',
-    battleTime: value => value ? `${value}-minute battle timer` : 'no battle timer'
+    battleTime: value => value ? `${value}-minute battle timer` : 'no battle timer',
+    pickTime: value => value ? `${value} seconds to choose` : 'no time limit to choose'
   };
 
   const has = (list, value) => list.includes(value);
@@ -233,9 +239,13 @@
 
   // The rules with no timers: for a game from before them, which would play without them.
   const withoutTimers = input => normalize({ ...normalize(input), turnTime: 0, battleTime: 0 });
+  // The rules with the usual time to choose: for a game from before the room could change it, which gives 90 seconds.
+  const usualPickTime = input => normalize({ ...normalize(input), pickTime: PICK_SECONDS });
 
   // The timers as the room list says them: [text], none for no timers.
-  const timersText = rules => TIMERS.filter(key => rules[key]).map(key => DESCRIBE[key](rules[key]));
+  // (the time to choose only with team preview, and only when it isn't the usual 90 seconds)
+  const timersText = rules => TIMERS.filter(key => key === 'pickTime' ? rules.preview && rules.pickTime !== PICK_SECONDS : rules[key])
+    .map(key => DESCRIBE[key](rules[key]));
 
   const bestOf = value => has(BEST_OF, value) ? value : 1;
 
@@ -300,6 +310,8 @@
     const values = { double: rules.battle === 'double' ? 1 : 0, sleep: SLEEP.indexOf(rules.sleep), freeze: +rules.freeze,
       selfko: +rules.selfKO, lastmon: +rules.lastMon, hp: +rules.hideHp, turn: rules.turnTime, battle: rules.battleTime };
     if (!Object.values(values).some(Boolean)) return null;
+    // with team preview, the seconds to choose (0: no limit; a game from before it gives 90)
+    if (rules.preview) values.picktime = rules.pickTime;
     return `rules ${Object.entries(values).map(([key, value]) => `${key}=${value}`).join(' ')}`;
   }
 
@@ -476,9 +488,9 @@
   // How many games win a best-of set.
   const toWin = games => Math.floor(bestOf(games) / 2) + 1;
 
-  const api = { LEVELS, BEST_OF, SIZES, POOLS, SLEEP, TURN_TIMES, BATTLE_TIMES, TIMER_RANGE, TIMERS, BATTLE_RULES, FORMATS, FORMAT_IDS, SETTINGS,
+  const api = { LEVELS, BEST_OF, SIZES, POOLS, SLEEP, TURN_TIMES, BATTLE_TIMES, PICK_TIMES, PICK_SECONDS, TIMER_RANGE, TIMERS, BATTLE_RULES, FORMATS, FORMAT_IDS, SETTINGS,
     VARIANTS, RESTRICTED, MYTHICAL, LEGENDARY, UBERS, LATER_SPECIES, LATER_MOVES, LATER_ITEMS, laterSpecies, laterMove, laterItem, gen6Item, GEN6_ITEMS, MEGA_ITEMS, Z_ITEMS, megaItem, zItem, gen6ItemPlays,
-    GEN6_SPECIES, GEN6_MOVES, gen6Species, gen6Move, GEN7_SPECIES, GEN7_MOVES, GEN7_ITEMS, GEN7_HELD_ITEMS, gen7Species, gen7Move, gen7Item, gen7ItemPlays, RULES_NAMES, chosenMechanics, normalize, withoutTimers, bestOf, changes, describe, rulesText, rulesLine, member,
+    GEN6_SPECIES, GEN6_MOVES, gen6Species, gen6Move, GEN7_SPECIES, GEN7_MOVES, GEN7_ITEMS, GEN7_HELD_ITEMS, gen7Species, gen7Move, gen7Item, gen7ItemPlays, RULES_NAMES, chosenMechanics, normalize, withoutTimers, usualPickTime, bestOf, changes, describe, rulesText, rulesLine, member,
     problems, validPick, toWin };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.coloFormats = api;

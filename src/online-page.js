@@ -232,7 +232,10 @@
   const chosenRules = () => setup.format === 'casual'
     ? F.normalize({ format: 'casual', level: setup.level, size: setup.size, turnTime: setup.turnTime, battleTime: setup.battleTime, battleRules: setup.battleRules, fairy: setup.fairy === true, mechanics: setup.mechanics })
     : F.normalize({ ...(setup.custom[setup.format] || {}), format: setup.format, battleRules: setup.battleRules, fairy: setup.fairy === true, mechanics: setup.mechanics });
-  const currentRules = () => state.timersSupported ? chosenRules() : F.withoutTimers(chosenRules());
+  const currentRules = () => {
+    const rules = state.timersSupported ? chosenRules() : F.withoutTimers(chosenRules());
+    return state.pickTimeSupported ? rules : F.usualPickTime(rules);
+  };
 
   // New battle rules: their own mechanics (none changed), and Gen 6 types as X and Y's have them (on with them, off
   // leaving them)
@@ -334,7 +337,8 @@
 
   // The timers, for any format: Casual's are its own, as its level and size are; a format's are a change to it.
   const TIMER_FIELDS = [['online-turn-time', 'turnTime', F.TURN_TIMES, value => `${value} seconds`],
-    ['online-battle-time', 'battleTime', F.BATTLE_TIMES, value => `${value} minutes`]];
+    ['online-battle-time', 'battleTime', F.BATTLE_TIMES, value => `${value} minutes`],
+    ['online-choose-time', 'pickTime', F.PICK_TIMES, value => `${value} seconds`]];
   function renderTimers(rules) {
     for (const [id, key, values, text] of TIMER_FIELDS) {
       const select = $(id);
@@ -344,6 +348,13 @@
       select.value = String(rules[key]);
       select.disabled = !state.timersSupported;
       select.closest('.online-field').title = state.timersSupported ? '' : 'Update the game from the Play page for turn and battle timers.';
+      // the time to choose: only with team preview (each player then has that long to pick, or the first of their party go)
+      if (key === 'pickTime') {
+        select.closest('.online-field').hidden = !rules.preview;
+        select.closest('.online-field').title = state.pickTimeSupported ? 'How long each player has to choose their Pokémon with team preview. Off: no limit.'
+          : 'Update the game from the Play page to change the time to choose (it is 90 seconds).';
+        select.disabled = !state.pickTimeSupported;
+      }
     }
   }
   function changeTimer(key, value) {
@@ -574,6 +585,8 @@
     $('online-pick-go').disabled = Boolean(preview.picked) || picking.length !== preview.size;
     $('online-pick-clear').disabled = Boolean(preview.picked) || !picking.length;
     const tick = () => {
+      // (a room with no time limit to choose has no deadline)
+      if (!preview.deadline) { $('online-pick-time').textContent = ''; return; }
       const left = Math.max(0, Math.ceil((preview.deadline - Date.now()) / 1000));
       $('online-pick-time').textContent = preview.picked ? '' : `${left} s`;
       // out of time: the picks so far, then the party's first
