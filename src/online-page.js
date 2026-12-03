@@ -304,7 +304,7 @@
     ['ohko', 'No one-hit KO moves', 'Fissure, Guillotine, Horn Drill, Sheer Cold'],
     ['evasion', 'No evasion moves or items', 'Double Team, Minimize, BrightPowder, Lax Incense'],
     ['smogonBans', 'Smogon\'s other OU bans', 'Sand Veil, Soundproof, Quick Claw, Assist, Swagger, and Baton Pass and trapping rules'],
-    ['legal', 'Only legal Pokémon', 'Each move one the Pokémon could learn in the third generation, a held item a Pokémon can hold, and EVs and IVs in range']
+    ['legal', 'Only legal Pokémon', 'Each move one the Pokémon could learn, and its moves ones it could have together (as Pokémon Showdown checks them), a held item a Pokémon can hold, and EVs and IVs in range']
   ];
 
   function renderCustom(rules) {
