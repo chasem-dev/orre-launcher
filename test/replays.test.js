@@ -110,8 +110,8 @@ function bridge() {
   return options => Object.assign(b, options);
 }
 
-async function playing(replay, features = { rules: true, picks: true }) {
-  const session = new replays.ReplaySession(replays.parse(JSON.stringify(replay)), { features });
+async function playing(replay, features = { rules: true, picks: true }, options = {}) {
+  const session = new replays.ReplaySession(replays.parse(JSON.stringify(replay)), { features, ...options });
   const make = bridge();
   await session.attachGame(make);
   return { session, game: make({}) };
@@ -190,6 +190,38 @@ test('the game\'s own buttons ask for a turn, a speed and a pause, which the pag
   assert.equal(second.lines.at(-1), 'speed 20');
   session.close();
   other.close();
+});
+
+test('turn by turn, the game waits where it says and goes on at next; without spoilers it hides the turn count', async () => {
+  const { session, game } = await playing(recorded({ turns: 6 }).replay(), undefined, { step: true, spoilers: false });
+  await session.again();
+  assert.deepEqual(game.lines.slice(0, 3), ['replay 6', 'step 1', 'spoilers 0']);
+  game.onLine('waiting teams');
+  assert.equal(session.progress().waiting, 'teams');
+  assert.equal(session.progress().step, true);
+  assert.equal(session.progress().spoilers, false);
+  session.next();
+  assert.equal(game.lines.at(-1), 'next');
+  assert.equal(session.progress().waiting, null);
+  game.onLine('waiting 1');
+  assert.equal(session.progress().waiting, 1);
+  game.onLine('turn 1');
+  assert.equal(session.progress().waiting, null);
+  // turned off while it waits, the game goes on (host/replay.c); the switches reach a game that plays
+  game.onLine('waiting 2');
+  session.setStep(false);
+  assert.equal(game.lines.at(-1), 'step 0');
+  assert.equal(session.progress().waiting, null);
+  session.next();
+  assert.equal(game.lines.at(-1), 'step 0');
+  session.setSpoilers(true);
+  assert.equal(game.lines.at(-1), 'spoilers 1');
+  session.close();
+  // as before by default: no step or spoilers lines
+  const { session: plain, game: plainGame } = await playing(recorded({ turns: 6 }).replay());
+  await plain.again();
+  assert.ok(!plainGame.lines.some(line => line.startsWith('step') || line.startsWith('spoilers')));
+  plain.close();
 });
 
 test('a battle saved partway ends where its lines do, once its last turn plays', async () => {

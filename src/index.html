@@ -221,6 +221,10 @@
             <span class="online-replays-tools"><button id="replays-open" class="subtle" type="button" title="Add a replay someone sent you">Open replay…</button><button id="replays-folder" class="subtle" type="button" title="Show the folder your replays are saved in, to send one to someone">Show folder</button></span>
           </div>
           <div id="online-replays-panel" class="online-tab-panel">
+            <div class="replay-options">
+              <label class="online-check" title="For talking over a battle: the replay waits on the screen with both teams, on the choosing screen and before each turn, until you press Next (or Right in the game). The battle keeps moving while it waits."><input id="replays-step" type="checkbox"><span>Turn by turn: the next turn plays when you press Next</span></label>
+              <label class="online-check" title="Who won, how many turns and games a battle took, and where Pokémon fainted, here and in the game's replay bar. Off, nothing gives away how a battle ends."><input id="replays-spoilers" type="checkbox"><span>Show results and turn counts</span></label>
+            </div>
             <div id="replays-list" class="online-room-list replay-list"></div>
             <p id="replays-empty" class="helper"></p>
           </div>

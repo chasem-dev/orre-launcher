@@ -1,6 +1,8 @@
 {
   "beta": {
     "launcher": [
+      "Turn by turn replays for commentary: with Turn by turn on in the Replays tab, a replay waits on the screen with both teams, on the choosing screen and before each turn until you press Next (or Right in the game), while the battle keeps moving.",
+      "Replays no longer give away how a battle ends: the list hides who won and how many turns or games it took, and the replay player and the game's replay bar hide the turn count and where Pokémon fainted. Turn on Show results and turn counts on the Replays tab to see them.",
       "Setup guide: Begin setup now builds your game and, while it builds, walks you through how you'd like to play: Generation 4 to 7 Pokémon and battle rules, where your Pokémon's models come from (with the Battle Revolution disc or 3DS ROM they're made from, which you can choose while the game builds), the randomizer (turned on with later generations, as it's how they turn up in your story), and extras such as Exp All and Heal after each battle. If you set up your game before, it opens once at your next Play, with your own settings in it. View more features opens Settings, and Settings → Gameplay opens the guide again.",
       "Pokémon models: Settings → Gameplay now chooses where each range of Pokémon gets its models, icons and cries: the game's own (as on your disc, or all from Battle Revolution or a 3DS game, which Replace all models was), Generation 4 (Battle Revolution or 3DS) and Generations 5 to 7 (3DS). A Pokémon whose model isn't made is now a silent Substitute doll, not another Pokémon standing in.",
       "Fixed making 3DS Pokémon models stopping partway with \"bytearray index out of range\" when the game's own Pokémon get their models from a 3DS ROM: Fearow's moves were read as if they were compressed.",
@@ -101,6 +103,7 @@
       "Fixed the joining player in online co-op not seeing the host's later-generation Pokémon (an Alolan Sandshrew or a Bounsweet with Generation 7 off), trainers' randomized Pokémon differing between the two games, and battles going out of step because of it: the joining player's game now has the host's later generations and battle rules for that game, and their own settings stay as they are."
     ],
     "game": [
+      "Replays in both games can play one turn at a time, waiting on the screen with both teams, on the choosing screen and before each turn until you go on, and their bar can leave out how many turns the battle has.",
       "A later generation's Pokémon without a model of its own is Substitute's doll in XD as well as Colosseum, as Pokémon models in the launcher asks.",
       "Dancer: a Pokémon with it joins in each dance move another Pokémon uses, at once, in both games.",
       "Sun and Moon battle rules in both games: every move and ability of generation 7, its held items, its Pokémon's own Z-Moves and Necrozma's Ultra Burst, and Sun and Moon's changes to burns, paralysis, confusion, Mega Evolution's speed and older moves, abilities and items.",

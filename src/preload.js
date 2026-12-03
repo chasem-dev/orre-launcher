@@ -77,6 +77,7 @@ contextBridge.exposeInMainWorld('colo', {
   replaysList: () => ipcRenderer.invoke('replays-list'),
   replaysWatch: file => ipcRenderer.invoke('replays-watch', file),
   replaysControl: control => ipcRenderer.invoke('replays-control', control),
+  replaysOptions: value => ipcRenderer.invoke('replays-options', value),
   replaysKeep: (file, kept) => ipcRenderer.invoke('replays-keep', file, kept),
   replaysDelete: file => ipcRenderer.invoke('replays-delete', file),
   replaysImport: paths => ipcRenderer.invoke('replays-import', paths || null),

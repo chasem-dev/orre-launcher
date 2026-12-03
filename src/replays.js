@@ -288,11 +288,18 @@ function importFile(folder, source) {
 // --- Playing a replay: a session as src/online.js's, for the launcher's playBattle, with a bridge to the game and no room
 
 // `dress(start)`, when given, makes the players' looks for a game's start, as a room's Session has it: { lines, folders }.
+// `step`: a turn at a time, for someone talking over the battle: the game waits on the screen with both teams, on the
+// choosing screen and before each turn until `next()` (or Right in the game), the battle going on as it is meanwhile.
+// `spoilers`: the game's bar says how many turns the battle has (false: only the turn it's at, as how long a battle is
+// tells how it ends). Both games say `waiting WHAT` where they wait (host/replay.c).
 const DRESS_WAIT = 20000;
 class ReplaySession extends EventEmitter {
-  constructor(replay, { features = {}, dress = null, setTimeout: later = global.setTimeout } = {}) {
+  constructor(replay, { features = {}, dress = null, step = false, spoilers = true, setTimeout: later = global.setTimeout } = {}) {
     super();
     this.replay = replay;
+    this.step = Boolean(step);
+    this.spoilers = Boolean(spoilers);
+    this.waiting = null;        // a turn at a time: where the game waits ('teams', 'picks', or the turn about to play)
     this.features = features;   // rules, picks, crossplay: as src/online.js's Session has them
     this.dress = dress;
     this.later = later;
@@ -330,9 +337,12 @@ class ReplaySession extends EventEmitter {
     this.seekTo = seek;
     this.ended = false;
     this.running = true;
+    this.waiting = null;
     const game = this.game, start = game.start;
     this.bridge.reset?.();
     this.bridge.send(`replay ${game.turns}`);
+    if (this.step) this.bridge.send('step 1');
+    if (!this.spoilers) this.bridge.send('spoilers 0');
     let line = this.features.rules ? formats.rulesLine(start.rules) : null;
     if (start.gamePicks && this.features.picks && start.rules.preview) line = `${line || 'rules'} pick=1`;
     if (this.features.crossplay) line = `${line || 'rules'} crossplay=1`;
@@ -384,6 +394,7 @@ class ReplaySession extends EventEmitter {
     const number = Number(value);
     if (word === 'turn' && Number.isInteger(number)) {
       this.turn = number;
+      this.waiting = null;
       if (this.seekTo <= number) this.seekTo = 0;
       // a battle saved before its end: the game ends it where its lines do, once it has played the last turn
       if (number >= this.game.turns && !this.finishedGame()) this.bridge?.send('left');
@@ -391,6 +402,7 @@ class ReplaySession extends EventEmitter {
     } else if (word === 'goto' && Number.isInteger(number)) this.seek(number);
     else if (word === 'speed' && Number.isInteger(number)) { this.speed = number; this.emit('progress'); }
     else if (word === 'paused') { this.paused = value === '1'; this.emit('progress'); }
+    else if (word === 'waiting' && value) { this.waiting = Number.isInteger(number) ? number : value; this.emit('progress'); }
     else if (word === 'desync') this.finish({ reason: 'desync', turn: this.turn });
     else if (word === 'end') {
       const winner = Number(value);
@@ -445,6 +457,28 @@ class ReplaySession extends EventEmitter {
     this.emit('progress');
   }
 
+  // a turn at a time, or turns as they come (turned off while the game waits, it goes on)
+  setStep(step) {
+    this.step = Boolean(step);
+    if (!this.step) this.waiting = null;
+    this.bridge?.send(`step ${this.step ? 1 : 0}`);
+    this.emit('progress');
+  }
+
+  setSpoilers(spoilers) {
+    this.spoilers = Boolean(spoilers);
+    this.bridge?.send(`spoilers ${this.spoilers ? 1 : 0}`);
+    this.emit('progress');
+  }
+
+  // a turn at a time: on from where the game waits (pressed before it waits, the next wait is passed)
+  next() {
+    if (!this.step || !this.running || this.ended) return;
+    this.waiting = null;
+    this.bridge?.send('next');
+    this.emit('progress');
+  }
+
   setPaused(paused) {
     this.paused = Boolean(paused) && this.running && !this.ended;
     this.bridge?.send(`pause ${this.paused ? 1 : 0}`);
@@ -455,6 +489,7 @@ class ReplaySession extends EventEmitter {
   progress() {
     return { index: this.index, games: this.replay.games.map(game => ({ game: game.game, turns: game.turns, faints: game.faints, result: game.result })),
       turn: this.turn, seekTo: this.seekTo, speed: this.speed, paused: this.paused, running: this.running, ended: this.ended,
+      step: this.step, spoilers: this.spoilers, waiting: this.waiting,
       restarting: Boolean(this.pending) && !this.pending.next && this.running, next: this.pending?.next ? this.pending.index : null };
   }
 
