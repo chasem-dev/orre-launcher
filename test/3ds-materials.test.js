@@ -58,3 +58,19 @@ print(json.dumps(scope['_glows'](mats, tex, REGS, set(mats))))
   assert.deepEqual(Object.keys(glows), ['Glow']);
   assert.ok(Math.abs(glows.Glow - 0.28) < 0.01, String(glows.Glow));
 });
+
+test('3DS models: a part shown only in some motions is drawn translucent, so its alpha hides it (Marshadow\'s flames)', { skip: !python }, () => {
+  const made = JSON.parse(run(`
+import ast, json
+from types import SimpleNamespace
+src = open(sys.argv[1] + '/convert.py', encoding='utf-8').read()
+body = [n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == '_material_of']
+# every kind of material, as _drawn_material makes it: solid (line art times colours), cut out, or already translucent
+kinds = {'solid': (False, None), 'cut': (False, 'cut'), 'blended': (True, None)}
+scope = {'_drawn_material': lambda gf_mat, *rest: SimpleNamespace(is_translucent=kinds[gf_mat][0], fragment_blending=kinds[gf_mat][1])}
+exec(compile(ast.Module(body=body, type_ignores=[]), 'convert.py', 'exec'), scope)
+print(json.dumps({k: [scope['_material_of'](k, {}, {}, 256, hideable).is_translucent for hideable in (False, True)] for k in kinds}))
+`));
+  // a solid one ignored the alpha that hides it, and stood round Marshadow at rest; a cut-out one's alpha test hides it
+  assert.deepEqual(made, { solid: [false, true], cut: [false, false], blended: [true, true] });
+});

@@ -1429,6 +1429,16 @@ def _baked_texture(gf_mat, regs, tex_dict, max_size, base, sets):
 
 
 def _material_of(gf_mat, tex_dict, images, max_size, hideable=False, fire=False, baked=None, glow=None):
+    mat = _drawn_material(gf_mat, tex_dict, images, max_size, hideable, fire, baked, glow)
+    if hideable and not mat.is_translucent and mat.fragment_blending is None:
+        # A part shown only in some motions is hidden by its material's alpha (_sample_animations), which a solid
+        # material ignores: Marshadow's Zenith flames, line art times colours (_detailed_material), stood round it at
+        # rest, the background showing through them in the Pokédex (pink there).
+        mat.is_translucent = True
+    return mat
+
+
+def _drawn_material(gf_mat, tex_dict, images, max_size, hideable, fire, baked, glow):
     if fire is not False:
         return _fire_core_material(gf_mat, tex_dict, images, max_size, hideable, only=None if fire is True else fire)
     if baked is None:
