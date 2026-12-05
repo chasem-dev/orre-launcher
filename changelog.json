@@ -251,7 +251,9 @@
       "XD's summary moves page shows the PHYSICAL, SPECIAL or STATUS tag of the move under the cursor under Generation 4 or later battle rules, as the battle move window does, with a symbol for each.",
       "With the Fairy type on, the type chart on XD's summary moves page has a FAIRY row under DARK, showing how well the move hits Fairy types.",
       "Purify them all at once: in XD, when two or more Shadow Pokémon in the Purification Chamber are ready and the PC has room for them all, the hologram asks whether to purify them together, with one jingle and one message naming them and the box they went to. Lugia still gets its own ceremony, a Pokémon that already knows four moves still asks which to forget, and the Name Rater in Agate Village can nickname them afterwards.",
-      "Fixed the descriptions of Generation 4, 5 and 6 moves and pack moves using a bigger font than the game's own on the summary's moves page, so they ran below the box (Close Combat) or past its edge (Poison Jab): they now match the game's own descriptions and fit inside the box, in both games."
+      "Fixed the descriptions of Generation 4, 5 and 6 moves and pack moves using a bigger font than the game's own on the summary's moves page, so they ran below the box (Close Combat) or past its edge (Poison Jab): they now match the game's own descriptions and fit inside the box, in both games.",
+      "Ability Capsule in XD: with X and Y battle rules' items on, Mt. Battle's Poké Coupon exchange sells it for 3,000 coupons, and using it from the bag on a Pokémon lets you pick another of its abilities, its hidden ability included when hidden abilities are on.",
+      "Fixed items from later generations showing their names in a bigger font, sitting lower than the game's own items, in XD's bag and shop lists."
     ]
   },
   "releases": [
