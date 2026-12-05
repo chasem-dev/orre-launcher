@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "Fixed blocky patches of the wrong colour along the outlines on 3DS models, such as cream squares in the pink round Skitty's face and brown ones round Charmeleon's belly. The launcher remakes them by itself, and with HD textures on, the 3DS HD textures download once more to match (about 1.1 GB).",
       "Fixed a pack Pokémon failing to load when it evolves into a Pokémon from another pack: an evolution can now name the other Pokémon by its name, such as Frostfang, whichever pack it's in.",
       "The launcher checks for its own update as soon as it opens, not 10 seconds later, so with Update automatically on a new version starts downloading right away.",
       "Send logs: when the game crashes or a launcher step fails, the launcher offers to send its logs to the developers, and asks for a quick line about what you were doing so they know where to look. Nothing is sent unless you choose Send logs, and your user folder is taken out of file paths. Settings → Launcher can send logs any time, or stop the offers.",
