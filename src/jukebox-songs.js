@@ -38,7 +38,8 @@ function build({ sounds, songs, names, lengths }) {
     const song = songs[sounds[row + WAVE_INDEX]], name = song ? names.get(song) : null;
     if (!name || seen.has(song)) continue;
     seen.add(song);
-    const track = { id: String(sound), sound, name: title(name) };
+    // file: the song's name for a file of the player's that replaces it in the game (soundtrack.js): battle2_song is battle2
+    const track = { id: String(sound), sound, name: title(name), file: String(name).replace(/_song$/, '').toLowerCase() };
     if (lengths?.has(song)) track.seconds = lengths.get(song);
     tracks.push(track);
   }

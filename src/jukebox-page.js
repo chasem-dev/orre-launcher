@@ -28,6 +28,10 @@
   // previous, next and a song's end go through it alone.
   const lists = window.coloJukeboxPlaylists;
   let playlists = [], queue = null;
+  // The custom soundtrack (soundtrack.js): { folder, files: { song's file name -> the player's file } }, the songs the game plays a file of the
+  // player's for; null where the game has none
+  let yours = null;
+  const yoursOf = track => (track?.file && kindOf(track) === 'music' && yours?.files?.[track.file]) || null;
   let context = null, gain = null, analyser = null, active = null, token = 0, crossing = false, prefetching = null;
   const songs = new Map();   // id -> { buffer, loop }, oldest first
   // Music or a sound effect: each has its tab, and the previous and next buttons stay among those of the same kind.
@@ -130,7 +134,7 @@
     const view = views[tab] ?? 'grid';
     for (const button of $('jukebox-views').children) button.setAttribute('aria-pressed', String(button.dataset.view === view));
     $('jukebox-sort').value = sort;
-    const shown = `${tab}:${filter}:${query}:${sort}:${view}:${tracks?.length}`;
+    const shown = `${tab}:${filter}:${query}:${sort}:${view}:${tracks?.length}:${JSON.stringify(yours?.files ?? null)}`;
     if (tracks && !onFavorites && list.dataset.rendered !== shown) {
       const items = view === 'grid' ? [] : [columns(view)];
       let group = null;
@@ -164,6 +168,13 @@
         name.className = 'jukebox-track-name';
         name.textContent = track.name;
         button.append(name);
+        if (yoursOf(track)) {
+          const tag = document.createElement('span');
+          tag.className = 'jukebox-mine-tag';
+          tag.textContent = 'Yours';
+          tag.title = `In the game, your ${yoursOf(track)} plays in place of this song`;
+          button.append(tag);
+        }
         const type = document.createElement('span');
         type.className = 'jukebox-track-type';
         type.textContent = typeOf(track);
@@ -207,8 +218,18 @@
     const disc = $('jukebox-disc');
     if (disc.dataset.id !== (track?.id ?? '')) { disc.innerHTML = track ? window.coloJukeboxCover.disc(track) : ''; disc.dataset.id = track?.id ?? ''; }
     disc.classList.toggle('spinning', Boolean(state.playing) && !state.paused);
-    const where = queue ? ` · ${queue.name}, ${queue.at + 1} of ${queue.order.length}${queue.shuffled ? ', shuffled' : ''}` : '';
+    const where = (queue ? ` · ${queue.name}, ${queue.at + 1} of ${queue.order.length}${queue.shuffled ? ', shuffled' : ''}` : '')
+      + (yoursOf(track) ? ' · Yours in the game' : '');
     $('jukebox-status').textContent = notice || ((busy ? 'Preparing the song…' : state.playing ? (state.paused ? 'Paused' : 'Playing') : current ? 'Ready' : '') + where);
+    // the custom soundtrack: the note chooses the song's file for the game, the arrow gives the game its own song back
+    const replace = $('jukebox-replace'), own = yoursOf(track);
+    replace.hidden = !yours || !track?.file || kindOf(track) !== 'music';
+    replace.setAttribute('aria-pressed', String(Boolean(own)));
+    const replaceLabel = own ? `In the game, your ${own} plays for this song. Choose another file` : 'Play your own music in the game for this song';
+    replace.title = replaceLabel;
+    replace.setAttribute('aria-label', replaceLabel);
+    $('jukebox-restore').hidden = !own;
+    $('jukebox-soundtrack').hidden = !yours || tab !== 'music';
     const dockStar = $('jukebox-star');
     dockStar.disabled = !current;
     dockStar.dataset.id = current ?? '';
@@ -548,8 +569,8 @@
   setInterval(watchEnd, 100);
 
   function load() {
-    loading ||= Promise.all([window.colo.jukeboxTracks(), window.colo.jukeboxPlaylists().catch(() => [])])
-      .then(([list, saved]) => { tracks = list; playlists = saved; render(); })
+    loading ||= Promise.all([window.colo.jukeboxTracks(), window.colo.jukeboxPlaylists().catch(() => []), window.colo.soundtrackState().catch(() => null)])
+      .then(([list, saved, soundtrack]) => { tracks = list; playlists = saved; yours = soundtrack; render(); })
       .catch(error => { loading = null; notice = message(error); render(); });
     return loading;
   }
@@ -559,6 +580,22 @@
     if (current || pool().length) return play(current || pool()[0].id);
   });
   $('jukebox-stop').addEventListener('click', stop);
+  // The custom soundtrack: a file of the player's for the song picked, which the game plays in its place; the game's own again; the folder.
+  const soundtrackChange = change => {
+    const id = current;
+    if (!id) return;
+    change(id).then(next => {
+      // (the game reads the folder as it starts: a change while it runs is heard from its next start)
+      const changed = JSON.stringify(next?.files) !== JSON.stringify(yours?.files);
+      yours = next;
+      notice = changed && next?.playing ? 'The game plays your change from the next time you start it.' : '';
+      render();
+    })
+      .catch(error => { notice = `Your music could not be changed: ${message(error)}`; render(); });
+  };
+  $('jukebox-replace').addEventListener('click', () => soundtrackChange(id => window.colo.soundtrackReplace(id)));
+  $('jukebox-restore').addEventListener('click', () => soundtrackChange(id => window.colo.soundtrackRestore(id)));
+  $('jukebox-soundtrack').addEventListener('click', () => { window.colo.soundtrackOpen().catch(error => { notice = message(error); render(); }); });
   $('jukebox-sort').addEventListener('change', event => setSort(event.target.value));
   for (const button of $('jukebox-views').children) button.addEventListener('click', () => { views[tab] = button.dataset.view; store(`jukebox-view-${tab}`, views[tab]); render(); });
   $('jukebox-search').addEventListener('input', event => { query = event.target.value.trim(); render(); });

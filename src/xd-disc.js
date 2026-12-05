@@ -395,6 +395,13 @@ const SONG_NAMES = {
   me_snatchmachine: 'Snag Machine',
   ...Object.fromEntries([0, 1, 2, 3].map(i => [`me_fanfare0${i}`, `VS Battle Fanfare ${i + 1}`]))
 };
+// A song's name for a file of the player's that replaces it in the game (soundtrack.js; the port's host/music.c names it so too):
+// the stream without stm_bgm_, or stm_ and a jingle's doubled me_. stm_bgm_pokecen.fsys is pokecen, stm_me_me_win.fsys me_win.
+function songFile(file) {
+  const stem = String(file).replace(/\.fsys$/, '');
+  const rest = stem.startsWith('stm_bgm_') ? stem.slice(8) : stem.replace(/^stm_/, '');
+  return rest.replace(/^me_me_/, 'me_').toLowerCase();
+}
 function songTitle(file) {
   const stem = String(file).replace(/^stm_bgm_/, '').replace(/^stm_/, '').replace(/^me_me_/, 'me_').replace(/\.fsys$/, '');
   if (Object.hasOwn(SONG_NAMES, stem)) return SONG_NAMES[stem];
@@ -418,7 +425,7 @@ function readSongs(disc) {
     if (!head) continue;
     const header = Buffer.from(head.data());
     if (header.toString('latin1', 0, 4) !== 'I_SF' || header.readUInt32BE(0x0c) < SHORTEST_SONG * header.readUInt32BE(8)) continue;
-    tracks.push({ id: String(sound), sound, name: songTitle(name), seconds: header.readUInt32BE(0x0c) / header.readUInt32BE(8) });
+    tracks.push({ id: String(sound), sound, name: songTitle(name), file: songFile(name), seconds: header.readUInt32BE(0x0c) / header.readUInt32BE(8) });
   }
   return tracks;
 }
@@ -440,4 +447,4 @@ function songRenderer(disc) {
 }
 
 module.exports = { TABLES, MODEL_TABLE, GIFTS, isXd, relOf, readDecks, readSpots, readSpecies, classify, readPokedex, colosseumPkx, archiveNames,
-  streamOf, decodeChannel, decodeStream, readCryTables, locateCry, decodeCry, songTitle, readSongs, songRenderer, soundRows, sampleAt };
+  streamOf, decodeChannel, decodeStream, readCryTables, locateCry, decodeCry, songTitle, songFile, readSongs, songRenderer, soundRows, sampleAt };

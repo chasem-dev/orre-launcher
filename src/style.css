@@ -1577,6 +1577,12 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .jukebox-list[data-view] .jukebox-item:last-child { border-bottom: 0; }
 .jukebox-list[data-view="list"] .jukebox-item .jukebox-track, .jukebox-list[data-view="compact"] .jukebox-item .jukebox-track { border-bottom: 0; }
 .jukebox-star { line-height: 0; color: var(--jk-muted); }
+/* the custom soundtrack: a song the game plays a file of the player's for, its note in the player, and the folder's button */
+.jukebox-mine-tag { flex: none; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 600; letter-spacing: .02em; color: var(--jk-accent); border: 1px solid currentColor; }
+.jukebox-replace[aria-pressed="true"] { color: var(--jk-accent); }
+.jukebox-replace[aria-pressed="true"] svg circle { fill: currentColor; }
+.jukebox-soundtrack { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px; font-size: 12px; }
+.jukebox-soundtrack svg, .jukebox-replace svg, .jukebox-restore svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .jukebox-item > .jukebox-star { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); padding: 4px; border: 0; border-radius: 6px; background: none; }
 .jukebox-star svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 .jukebox-star:hover { color: var(--jk-text); background: var(--jk-hover); }

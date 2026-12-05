@@ -255,6 +255,7 @@
             <option value="game">Game order</option><option value="name">Name, A to Z</option><option value="name-desc">Name, Z to A</option>
             <option value="type">Type</option><option value="length">Shortest first</option><option value="length-desc">Longest first</option>
           </select></label>
+          <button id="jukebox-soundtrack" type="button" class="subtle jukebox-soundtrack" title="Your own music files, which the game plays in place of its songs. Pick a song and press the note in the player to choose one." hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 15.5V4.5l8-1.5v10"/><circle cx="5.8" cy="15.5" r="2.2"/><circle cx="13.8" cy="13" r="2.2"/></svg><span>Your music</span></button>
           <div id="jukebox-views" class="jukebox-views" role="group" aria-label="View">
             <button type="button" class="jukebox-view" data-view="grid" aria-label="Grid" title="Grid"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="11" y="3" width="6" height="6" rx="1"/><rect x="3" y="11" width="6" height="6" rx="1"/><rect x="11" y="11" width="6" height="6" rx="1"/></svg></button>
             <button type="button" class="jukebox-view" data-view="list" aria-label="List" title="List"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="5" r="1.8"/><circle cx="5" cy="10" r="1.8"/><circle cx="5" cy="15" r="1.8"/><path d="M9 5h8M9 10h8M9 15h8"/></svg></button>
@@ -806,6 +807,8 @@
         <button id="jukebox-toggle" class="solid" aria-label="Play" title="Play or pause"></button>
         <button id="jukebox-stop" class="subtle" aria-label="Stop" title="Stop"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="5" width="10" height="10" rx="1"/></svg></button>
         <button id="jukebox-next" class="subtle" aria-label="Next song" title="Next song"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15 4v12M4 4.5v11l8-5.5z"/></svg></button>
+        <button id="jukebox-replace" class="subtle jukebox-replace" aria-label="Play your own music in the game for this song" title="Play your own music in the game for this song" aria-pressed="false" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 15.5V4.5l8-1.5v10"/><circle cx="5.8" cy="15.5" r="2.2"/><circle cx="13.8" cy="13" r="2.2"/></svg></button>
+        <button id="jukebox-restore" class="subtle jukebox-restore" aria-label="Play the game's own song again" title="Play the game's own song again" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8h8.5a4 4 0 0 1 0 8H8M4 8l3.5-3.5M4 8l3.5 3.5"/></svg></button>
         <button id="jukebox-star" class="subtle jukebox-star" aria-label="Favorite" title="Favorite" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.6l2.3 4.9 5.3.6-3.9 3.6 1.1 5.3L10 14.3 5.2 17l1.1-5.3-3.9-3.6 5.3-.6z"/></svg></button>
       </div>
       <div class="jukebox-progress"><span id="jukebox-time" class="jukebox-clock">0:00</span><input id="jukebox-seek" type="range" min="0" max="1000" value="0" aria-label="Position in the song" disabled><span id="jukebox-length" class="jukebox-clock">0:00</span></div>

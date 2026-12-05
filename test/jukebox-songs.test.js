@@ -16,14 +16,15 @@ function table(rows) {
 test('a song is named from the song table\'s entry for its sound id\'s wave index', () => {
   const names = new Map([[0x019f0800, 'null_bgm_song'], [0x03080800, 'battle2_song'], [0x08070800, 'fanfare00_song']]);
   const list = songs.build({ sounds: table([[1, 0, 0], [24, 0, 2], [973, 0, 1]]), songs: [0x019f0800, 0x08070800, 0x03080800], names });
-  assert.deepEqual(list, [{ id: '1', sound: 1, name: 'Silence' }, { id: '24', sound: 24, name: 'Colosseum Round 3 Battle' }, { id: '973', sound: 973, name: 'Colosseum Round Intro 1' }]);
+  assert.deepEqual(list, [{ id: '1', sound: 1, name: 'Silence', file: 'null_bgm' }, { id: '24', sound: 24, name: 'Colosseum Round 3 Battle', file: 'battle2' },
+    { id: '973', sound: 973, name: 'Colosseum Round Intro 1', file: 'fanfare00' }]);
 });
 
 test('sound effects, sound id 0, empty entries and unknown songs are left out, and a song is listed once', () => {
   const names = new Map([[7, 'a_song']]);
   const sounds = table([[0, 0, 0], [1, 0, 1], [2, SOUND_EFFECT, 0], [3, 0, 2], [4, 0, 0], [5, 0, 9], [6, 0xc0, 0]]);
   // 1 is empty (entry 1 is 0), 3 and 5 name no song in the archive, 4 repeats entry 0, which 0 (never played) also names
-  assert.deepEqual(songs.build({ sounds, songs: [7, 0, 99], names }), [{ id: '4', sound: 4, name: 'A' }]);
+  assert.deepEqual(songs.build({ sounds, songs: [7, 0, 99], names }), [{ id: '4', sound: 4, name: 'A', file: 'a' }]);
 });
 
 test('a song\'s name reads as words', () => {

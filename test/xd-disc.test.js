@@ -94,6 +94,15 @@ test('song names: the ones known by name, the rest made readable', () => {
   assert.equal(xdDisc.songTitle('stm_me_fanfare00.fsys'), 'VS Battle Fanfare 1');
 });
 
+test('a song\'s file name for the player\'s own music is the stream\'s, as the game reads it', () => {
+  assert.equal(xdDisc.songFile('stm_bgm_pokecen.fsys'), 'pokecen');
+  assert.equal(xdDisc.songFile('stm_bgm_open_roll.fsys'), 'open_roll');
+  assert.equal(xdDisc.songFile('stm_bgm_B_colosseum1.fsys'), 'b_colosseum1');
+  assert.equal(xdDisc.songFile('stm_me_me_win.fsys'), 'me_win');
+  assert.equal(xdDisc.songFile('stm_me_fanfare00.fsys'), 'me_fanfare00');
+  assert.equal(xdDisc.songFile('stm_me_agb_shinka.fsys'), 'me_agb_shinka');
+});
+
 // --- The real disc: XD_TEST_DISC=/path/to/GXXE01.iso npm test ---------------------------------------------------
 
 const rom = process.env.XD_TEST_DISC;
