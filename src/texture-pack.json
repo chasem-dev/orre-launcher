@@ -6,9 +6,9 @@
   "size": 1881956436,
   "unpacked": 1880389531,
   "patch": {
-    "version": "2026.11.30",
-    "url": "https://github.com/chasem-dev/pokemon-colosseum-extras/releases/download/texture-fixes-2026.11.30/colosseum-texture-fixes-2026-11-30.zip",
-    "sha256": "dddb3a355fde9278bf284dad1b1b1741ecaf9c5f177de9f532618a2dcdf0095f",
-    "size": 225364903
+    "version": "2026.12.05",
+    "url": "https://github.com/chasem-dev/pokemon-colosseum-extras/releases/download/texture-fixes-2026.12.05/colosseum-texture-fixes-2026-12-05.zip",
+    "sha256": "f5d3f1af829156e8c6a444c23b45302cebf4ae4eb882b46adf6710e1fcdfc769",
+    "size": 225363793
   }
 }
