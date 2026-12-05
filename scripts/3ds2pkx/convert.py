@@ -1110,10 +1110,18 @@ def _bake_plan(gf, gf_mats, tex_dict, shader_regs):
     bake can't say how see-through it is), nor it has only sphere maps."""
     plan = {}
     uv_sets = {}   # the texture coordinate sets each material's meshes have (1, 2: uv1, uv2 besides uv0)
+    corners = {}   # each material's triangles' corners and middles, by coordinate set (where it is seen)
     for mesh in gf['meshes']:
         for sm in mesh['submeshes']:
             if sm['positions'] and sm['triangles']:
                 uv_sets.setdefault(sm['name'], {k for k in (1, 2) if sm.get('uv%d' % k)})
+                for k in (0, 1, 2):
+                    uv = sm.get('uv%d' % k) or []
+                    points = corners.setdefault((sm['name'], k), [])
+                    for tri in sm['triangles'][:256]:
+                        if max(tri) < len(uv):
+                            points.extend(uv[i] for i in tri)
+                            points.append(tuple(sum(uv[i][j] for i in tri) / 3.0 for j in (0, 1)))
     for name, m in gf_mats.items():
         regs = shader_regs.get(m.get('fsh'))
         units = m.get('tex_coords') or []
@@ -1155,6 +1163,16 @@ def _bake_plan(gf, gf_mats, tex_dict, shader_regs):
                     for k in range(3):
                         plain[k] += t[k]
                     alpha_gap += abs(c[3] - t[3]) / BAKE_GRID ** 2
+        if m.get('blend_enabled') and tex:
+            # how see-through it is where its triangles are, not over the whole texture: Dhelmise's glass lens is a
+            # corner of its body texture, clear only where the lens is (a third opaque)
+            seen = corners.get((name, base)) or []
+            if seen:
+                gap = 0.0
+                for u, v in seen:
+                    c = tev.run(prog, _unit_colours(m, tex_dict, u, v, base, sets, averages))
+                    gap += abs(c[3] - _sample(tex, tc, u, v)[3])
+                alpha_gap = max(alpha_gap, gap / len(seen))
         if m.get('blend_enabled') and clear:
             plan[name] = ('nothing', base, sets)
         elif not lit:
@@ -1180,6 +1198,44 @@ def _unit_set(unit, sets):
     if unit['mapping'] == 2:
         return None
     return unit['unit'] if unit['unit'] in sets else 0
+
+
+def _glows(gf_mats, tex_dict, shader_regs, names):
+    """{name: strength 0..1} of the added glows (blended onto what is behind, ONE) whose colour is a sphere map: a
+    soft spot the 3DS reads from the view, so the glow shows where its plates face the camera and fades at their
+    rims. Pasted on as a picture, every plate showed the whole spot, a solid blue hexagon (Xurkitree's electric
+    field). Their strength is their combiner's at rest, colour times alpha (Xurkitree's: 0.56 x 0.5)."""
+    out = {}
+    for name in names:
+        m = gf_mats.get(name)
+        regs = shader_regs.get(m.get('fsh')) if m else None
+        if not regs or not m.get('blend_enabled') or m.get('blend_dst') != 1:
+            continue
+        tc, tex = _pick_diffuse_texcoord(m, tex_dict)
+        if not tc or not tex or tc['mapping'] != 2:
+            continue
+        c = tev.run(tev.program(regs, m), [(1.0, 1.0, 1.0, 1.0)] * 3)
+        out[name] = max(0.0, min(1.0, c[3] * max(c[0], c[1], c[2])))
+    return out
+
+
+def _flat_plan(gf, gf_mats, tex_dict, shader_regs):
+    """The unblended materials with no texture of their own (every unit the blank DummyTex), whose colour is all their
+    combiner's constants: baked as _bake_plan's are, whatever the generation, by name: (kind, 0, set()). Drawn as they
+    were, they showed the blank texture, white: Golett's and Golurk's glowing eyes, cracks and hand spirals, yellow on
+    the 3DS. Unlit unless the colour reads the diffuse light or the vertex colour (a rim light alone doesn't count)."""
+    plan = {}
+    used = {sm['name'] for mesh in gf['meshes'] for sm in mesh['submeshes'] if sm['positions'] and sm['triangles']}
+    for name, m in gf_mats.items():
+        regs = shader_regs.get(m.get('fsh'))
+        units = m.get('tex_coords') or []
+        if (name not in used or not regs or m.get('blend_enabled')
+                or any(u['name'].lower() in tex_dict and not u['name'].lower().startswith('dummytex') for u in units)):
+            continue
+        rgb, _a = tev.depends(tev.program(regs, m))
+        light = any(s == 1 or (s == 0 and part == 'rgb') for s, part in rgb)
+        plan[name] = ('lit' if light else 'unlit', 0, set())
+    return plan
 
 
 def _bake_base(gf_mat, tex_dict, sets):
@@ -1372,7 +1428,7 @@ def _baked_texture(gf_mat, regs, tex_dict, max_size, base, sets):
     return {'name': gf_mat['name'] + 'Baked.tga', 'width': size, 'height': size, 'rgba_flipped': px}
 
 
-def _material_of(gf_mat, tex_dict, images, max_size, hideable=False, fire=False, baked=None):
+def _material_of(gf_mat, tex_dict, images, max_size, hideable=False, fire=False, baked=None, glow=None):
     if fire is not False:
         return _fire_core_material(gf_mat, tex_dict, images, max_size, hideable, only=None if fire is True else fire)
     if baked is None:
@@ -1389,12 +1445,13 @@ def _material_of(gf_mat, tex_dict, images, max_size, hideable=False, fire=False,
         return _detailed_material(detailed, images, max_size)
     if _multiplied(gf_mat):
         return _multiplied_material(gf_mat, tex_dict, images, max_size)
-    return _generic_material(gf_mat, tex_dict, images, max_size, hideable)
+    return _generic_material(gf_mat, tex_dict, images, max_size, hideable, glow=glow)
 
 
-def _generic_material(gf_mat, tex_dict, images, max_size, hideable, baked=None):
+def _generic_material(gf_mat, tex_dict, images, max_size, hideable, baked=None, glow=None):
     """A material drawn from its first texture, or (baked: (kind, its shader's registers, the coordinate set it is
-    laid out over, the sets its meshes have)) from its combiner's result baked into one (_bake_plan)."""
+    laid out over, the sets its meshes have)) from its combiner's result baked into one (_bake_plan). `glow`: how
+    strongly an added glow read through a sphere map is added (_glows); the map is read from the view (reflection)."""
     if baked:
         name = gf_mat['name'] + 'Baked.tga'
         tex = {'name': name} if name.lower() in images else _baked_texture(gf_mat, baked[1], tex_dict, max_size, *baked[2:])
@@ -1435,8 +1492,11 @@ def _generic_material(gf_mat, tex_dict, images, max_size, hideable, baked=None):
             alpha = 'opaque'
         elif alpha == 'opaque' and gf_mat and gf_mat.get('alpha_test'):
             alpha = 'cut'
+        if glow is not None:
+            mat_alpha = glow
+            wrap_s = wrap_t = WrapMode.CLAMP
         layers.append(IRTextureLayer(
-            image=ir_img, coord_type=CoordType.UV, uv_index=0,
+            image=ir_img, coord_type=CoordType.REFLECTION if glow is not None else CoordType.UV, uv_index=0,
             rotation=(0.0, 0.0, 0.0), scale=(1.0, 1.0, 1.0), translation=(0.0, 0.0, 0.0),
             wrap_s=wrap_s, wrap_t=wrap_t, repeat_s=1, repeat_t=1, interpolation=None,
             color_blend=LayerBlendMode.MIX,
@@ -2305,7 +2365,8 @@ def build(model_data, tex_blobs, battle_blobs, name, max_texture=256, log=print,
     the matching shiny variant (3DS shiny Pokémon share 100% of geometry, skeleton, and motions).
     `portraits`, a dict, gets the model's menu pictures drawn from it (portrait.py): 'body' and 'face' PNGs.
     `shader_regs`: its shaders' registers (tev.shaders), for the materials drawn from their combiner (_bake_plan).
-    `smoke_regs`: the same, for its smoke's colour (_stencil_fires), whatever its generation.
+    `smoke_regs`: the same, for its smoke's colour (_stencil_fires) and its untextured materials (_flat_plan), whatever
+    its generation.
     """
     gf = reuse['gf'] if reuse else gfmodel.read_gfmodel(model_data)
     gf_mats = {m['name']: m for m in gf['materials']}
@@ -2364,7 +2425,8 @@ def build(model_data, tex_blobs, battle_blobs, name, max_texture=256, log=print,
         fire_layers = {}
         shells, fire = _stencil_fires(gf, gf_mats, tex_dict, smoke_regs)
         clouds = _enclosing_cores(gf, gf_mats, fire)
-        plan = _bake_plan(gf, gf_mats, tex_dict, shader_regs or {})
+        plan = _flat_plan(gf, gf_mats, tex_dict, smoke_regs or shader_regs or {})
+        plan.update(_bake_plan(gf, gf_mats, tex_dict, shader_regs or {}))
         for mi, mesh in enumerate(gf['meshes']):
             mn = mesh['name']
             if mn in always_hidden:
@@ -2485,12 +2547,13 @@ def build(model_data, tex_blobs, battle_blobs, name, max_texture=256, log=print,
     bones = [IRBone(**bf) for bf in bone_fields]
     images = {}
     meshes = []
+    glows = _glows(gf_mats, tex_dict, smoke_regs or shader_regs or {}, {g[1] for g in geometry} - set(plan))
     for mn, mat_name, fields in geometry:
         kind = plan.get(mat_name)
         ir_mat = _material_of(gf_mats.get(mat_name), tex_dict, images, max_texture, mn in hideable,
                               fire=fire_layers.get(fields['id'], True) if fields.get('color_layers') else False,
-                              baked=(kind[0], shader_regs[gf_mats[mat_name]['fsh']], kind[1], kind[2])
-                              if kind and kind[0] in ('unlit', 'lit') else None)
+                              baked=(kind[0], (shader_regs or smoke_regs)[gf_mats[mat_name]['fsh']], kind[1], kind[2])
+                              if kind and kind[0] in ('unlit', 'lit') else None, glow=glows.get(mat_name))
         meshes.append(IRMesh(material=ir_mat, **fields))
 
     if portraits is not None:
