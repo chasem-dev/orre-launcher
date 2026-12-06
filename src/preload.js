@@ -144,6 +144,7 @@ contextBridge.exposeInMainWorld('colo', {
   soundtrackState: () => ipcRenderer.invoke('soundtrack-state'),
   soundtrackReplace: id => ipcRenderer.invoke('soundtrack-replace', id),
   soundtrackRestore: id => ipcRenderer.invoke('soundtrack-restore', id),
+  soundtrackSong: id => ipcRenderer.invoke('soundtrack-song', id),
   soundtrackOpen: () => ipcRenderer.invoke('soundtrack-open'),
   onJukeboxStop: callback => ipcRenderer.on('jukebox-stop', () => callback()),
   jukeboxWindowOpen: snapshot => ipcRenderer.invoke('jukebox-window-open', snapshot),

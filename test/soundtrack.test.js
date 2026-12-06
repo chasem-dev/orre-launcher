@@ -60,3 +60,50 @@ test('taking a song\'s file away gives the game its own song back', async () => 
   assert.deepEqual(fs.readdirSync(folder), ['pokecen.ogg']);
   assert.equal(await soundtrack.remove(folder, 'title'), 0);
 });
+
+// Files built here as the game reads them (the port's host/musicdecode.c): their loop, rate and ReplayGain
+const u32 = value => { const b = Buffer.alloc(4); b.writeUInt32LE(value); return b; };
+const vorbisComments = list => Buffer.concat([u32(4), Buffer.from('test'), u32(list.length), ...list.flatMap(text => [u32(Buffer.byteLength(text)), Buffer.from(text)])]);
+
+test('a WAV\'s loop is its smpl chunk\'s first, to the sample after its last', () => {
+  const fmt = Buffer.alloc(16);
+  fmt.writeUInt16LE(1, 0); fmt.writeUInt16LE(2, 2); fmt.writeUInt32LE(48000, 4);
+  const smpl = Buffer.alloc(60);
+  smpl.writeUInt32LE(1, 28); smpl.writeUInt32LE(1000, 44); smpl.writeUInt32LE(4999, 48);
+  const chunks = Buffer.concat([Buffer.from('fmt '), u32(16), fmt, Buffer.from('smpl'), u32(60), smpl, Buffer.from('data'), u32(4), Buffer.alloc(4)]);
+  const wav = Buffer.concat([Buffer.from('RIFF'), u32(4 + chunks.length), Buffer.from('WAVE'), chunks]);
+  assert.deepEqual(soundtrack.tags(wav, 'title.WAV'), { rate: 48000, loop: { start: 1000, end: 5000 }, gain: null });
+});
+
+test('a FLAC\'s loop and ReplayGain are its comments, in any case, and its rate its STREAMINFO\'s', () => {
+  const info = Buffer.alloc(34);
+  info.writeUIntBE(44100 << 4, 10, 3);
+  const said = vorbisComments(['loopstart=100', 'LoopLength=900', 'REPLAYGAIN_TRACK_GAIN=-6.02 dB', 'TITLE=x']);
+  const block = (type, body, last) => Buffer.concat([Buffer.from([type | (last ? 0x80 : 0)]), Buffer.from([body.length >> 16, body.length >> 8 & 255, body.length & 255]), body]);
+  const flac = Buffer.concat([Buffer.from('fLaC'), block(0, info), block(4, said, true)]);
+  assert.deepEqual(soundtrack.tags(flac, 'title.flac'), { rate: 44100, loop: { start: 100, end: 1000 }, gain: -6.02 });
+});
+
+test('an Ogg\'s comments are read across its pages, and LOOPEND ends a loop too', () => {
+  const identification = Buffer.concat([Buffer.from('\x01vorbis', 'latin1'), Buffer.alloc(4), Buffer.from([2]), u32(32000), Buffer.alloc(13)]);
+  const said = Buffer.concat([Buffer.from('\x03vorbis', 'latin1'), vorbisComments(['x='.padEnd(400, 'y'), 'LOOPSTART=10', 'LOOPEND=20'])]);
+  // a page per packet's piece, with its lacing: the comments split over two pages
+  const page = (pieces, ended) => {
+    const lacing = pieces.flatMap((piece, i) => {
+      const sizes = Array(Math.floor(piece.length / 255)).fill(255);
+      return [...sizes, ...(i < pieces.length - 1 || ended ? [piece.length % 255] : [])];
+    });
+    return Buffer.concat([Buffer.from('OggS'), Buffer.alloc(22), Buffer.from([lacing.length]), Buffer.from(lacing), ...pieces]);
+  };
+  const ogg = Buffer.concat([page([identification], true), page([said.subarray(0, 255)], false), page([said.subarray(255)], true)]);
+  assert.deepEqual(soundtrack.tags(ogg, 'title.ogg'), { rate: 32000, loop: { start: 10, end: 20 }, gain: null });
+});
+
+test('an MP3\'s ReplayGain is its ID3v2 TXXX frame; a loop it doesn\'t have, nor a file cut short', () => {
+  const frame = Buffer.concat([Buffer.from([0]), Buffer.from('replaygain_track_gain\0+2.50 dB\0', 'latin1')]);
+  const body = Buffer.concat([Buffer.from('TXXX'), Buffer.from([0, 0, 0, frame.length, 0, 0]), frame]);
+  const mp3 = Buffer.concat([Buffer.from('ID3'), Buffer.from([3, 0, 0, 0, 0, 0, body.length]), body, Buffer.alloc(16)]);
+  assert.deepEqual(soundtrack.tags(mp3, 'title.mp3'), { rate: 0, loop: null, gain: 2.5 });
+  assert.deepEqual(soundtrack.tags(Buffer.from('fLaC\x00\x00'), 'title.flac'), { rate: 0, loop: null, gain: null });
+  assert.deepEqual(soundtrack.tags(Buffer.alloc(0), 'title.ogg'), { rate: 0, loop: null, gain: null });
+});

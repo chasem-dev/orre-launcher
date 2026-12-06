@@ -2358,6 +2358,16 @@ async function replaceSong(id, owner) {
   log(`Custom soundtrack: ${name} plays for ${track.name}.`);
   return soundtrackState();
 }
+// A song's file of the player's, for the Jukebox to play in place of the disc's (the page decodes it): its bytes, and its loop and ReplayGain
+// as the game reads them (soundtrack.tags); null for a song the game plays its own of. A file without a loop of its own loops whole, as in the
+// game, but for a jingle (me_*), which plays once.
+async function soundtrackSongFile(id) {
+  requireFeature('soundtrack', 'The custom soundtrack');
+  const track = soundtrackSong(id), name = soundtrack.list(soundtrackDirectory()).get(track.file);
+  if (!name) return null;
+  const data = await fs.promises.readFile(path.join(soundtrackDirectory(), name));
+  return { name, data, ...soundtrack.tags(data, name), once: track.file.startsWith('me_') };
+}
 async function restoreSong(id) {
   const track = soundtrackSong(id);
   if (await soundtrack.remove(soundtrackDirectory(), track.file, toTrash)) log(`Custom soundtrack: the game's own ${track.name} plays again.`);
@@ -5335,6 +5345,7 @@ function registerHandlers() {
   ipcMain.handle('soundtrack-state', () => soundtrackState());
   ipcMain.handle('soundtrack-replace', (event, id) => replaceSong(id, BrowserWindow.fromWebContents(event.sender)));
   ipcMain.handle('soundtrack-restore', (_event, id) => restoreSong(id));
+  ipcMain.handle('soundtrack-song', (_event, id) => soundtrackSongFile(id));
   ipcMain.handle('soundtrack-open', () => {
     requireFeature('soundtrack', 'The custom soundtrack');
     fs.mkdirSync(soundtrackDirectory(), { recursive: true });
