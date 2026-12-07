@@ -173,3 +173,26 @@ test('it opens only with both saves there', () => {
   assert.throws(() => trades.open(), /Play xd once/);
   assert.equal(trades.view('colosseum').saves.xd.notice, 'Play xd once.');
 });
+
+test('later-generation and Alolan trade evolutions are foreseen and queued on arrival in both games', async () => {
+  const dir = folder();
+  const gen6 = game => ({ game, laterPokemon: true, laterMoves: true, laterItems: true, gen6Pokemon: true, gen6Moves: true, gen6Items: true });
+  const xdGravelerAlola = tc.convert('colosseum', colosseum({ species: 786, rnd: 0x22, nickname: 'GRAVELER' }), gen6('xd')).bytes;
+  const saves = {
+    colosseum: fakeSave('colosseum', [colosseum({ species: 642, rnd: 0x11, nickname: 'SHELMET' }), colosseum({ species: 197, rnd: 7 })]),
+    xd: fakeSave('xd', [xdGravelerAlola, xd({ species: 196, rnd: 11 })])
+  };
+  const arrivals = new Arrivals({ folder: path.join(dir, 'arrivals') });
+  const trades = new LocalTrades({ folder: dir, accessFor: game => saves[game].access, receiverFor: gen6, arrivals,
+    find: (read, identity) => read.find(identity) });
+  trades.open();
+  trades.pick('colosseum', { area: 'party', box: 0, slot: 0 });
+  trades.pick('xd', { area: 'party', box: 0, slot: 0 });
+  assert.equal(trades.view('colosseum').picks.colosseum.evolvesInto, 643, 'Shelmet -> Accelgor in Colosseum numbering');
+  assert.equal(trades.view('colosseum').picks.xd.evolvesInto, 787, 'Alolan Graveler -> Alolan Golem in Colosseum numbering');
+  assert.equal(trades.view('xd').picks.colosseum.evolvesInto, 645, 'Shelmet -> Accelgor in XD numbering');
+  assert.equal(trades.view('xd').picks.xd.evolvesInto, 789, 'Alolan Graveler -> Alolan Golem in XD numbering');
+  await trades.trade();
+  assert.deepEqual(arrivals.pending().map(each => [each.game, each.evolvesInto]).sort(),
+    [['colosseum', 787], ['xd', 645]]);
+});

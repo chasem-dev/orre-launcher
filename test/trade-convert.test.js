@@ -3,7 +3,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const tc = require('../src/trade-convert');
-const { tradeEvolution, summary, offerProblems } = require('../src/online-trades');
+const { tradeEvolution, summary, offerProblems, TRADE_EVOLUTIONS } = require('../src/online-trades');
+const generations = require('../src/generations');
+const evolutionWays = require('../src/evolution-ways');
 
 const name = (b, at, text) => [...text].forEach((c, i) => b.writeUInt16BE(c.charCodeAt(0), at + 2 * i));
 
@@ -104,8 +106,43 @@ test('a trade evolution is foreseen as the game would see it: the item, an Evers
   assert.equal(tradeEvolution('colosseum', colosseum({ species: 710, item: 0x2a3 })), 711);
   const xdSwirlix = tc.convert('colosseum', colosseum({ species: 710, item: 0x2a3 }), { ...anyReceiver('xd'), gen6Pokemon: true, gen6Moves: true, gen6Items: true }).bytes;
   assert.equal(tradeEvolution('xd', xdSwirlix), 713);
+  // Generation 5, 6 and Alolan plain trade evolutions (in Colosseum and XD's numbers)
+  const gen6Receiver = { ...anyReceiver('xd'), gen6Pokemon: true, gen6Moves: true, gen6Items: true };
+  for (const [from, into] of [[551, 552], [559, 560], [614, 615], [642, 643], [734, 735], [736, 737], [767, 770], [768, 771], [769, 772], [786, 787]]) {
+    assert.equal(tradeEvolution('colosseum', colosseum({ species: from })), into);
+    assert.equal(tradeEvolution('colosseum', colosseum({ species: from, item: 195 })), 0);
+    const inXd = tc.convert('colosseum', colosseum({ species: from }), gen6Receiver).bytes;
+    assert.equal(tradeEvolution('xd', inXd), into + 2);
+  }
   const card = summary('colosseum', colosseum(), 'xd');
   assert.deepEqual([card.species, card.nickname, card.level, card.otName, card.otId, card.evolvesInto], [64, 'KADABRA', 30, 'LEO', 0x618b, 0]);
+});
+
+test('every later-generation trade evolution in generations/ is in TRADE_EVOLUTIONS', () => {
+  const itemKey = text => String(text).toLowerCase().replace(/[^a-z']/g, '');
+  const itemIds = new Map(Object.entries(evolutionWays.ITEMS).map(([id, text]) => [itemKey(text), Number(id)]));
+  for (const { generation, hasSpecies } of generations.available()) {
+    if (!hasSpecies) continue;
+    const data = generations.load(generation);
+    const numbers = [];
+    for (let n = data.newSpecies[0]; n <= data.newSpecies[1]; n++) if (data.species[n]) numbers.push(n);
+    const forms = data.gen7Forms || data.forms;
+    if (forms) for (let n = forms[0]; n <= forms[1]; n++) if (data.species[n]) numbers.push(n);
+    for (const n of numbers) {
+      for (const raw of data.species[n].evolutions || []) {
+        const ev = generations.evolutionOf(data, raw, id => id, n);
+        if (!ev || !ev.trade) continue;
+        const fromId = generations.speciesId(n);
+        const intoNum = typeof ev.into === 'string' ? Number(ev.into.replace('generation:', '')) : ev.into;
+        const intoId = intoNum > 386 ? generations.speciesId(intoNum) : intoNum;
+        const itemId = ev.trade === true ? 0 : itemIds.get(itemKey(ev.trade));
+        assert.ok(itemId !== undefined, `unknown trade item ${ev.trade} for ${data.species[n].name}`);
+        const entries = TRADE_EVOLUTIONS.get(fromId) || [];
+        assert.ok(entries.some(([item, into]) => item === itemId && into === intoId),
+          `missing TRADE_EVOLUTIONS entry for ${data.species[n].name} (${fromId}) -> ${intoId} (item ${itemId})`);
+      }
+    }
+  }
 });
 
 test('a Generation 5 or 6 Pokémon, move or held item can be offered: the other player\'s game says whether it takes it', () => {
