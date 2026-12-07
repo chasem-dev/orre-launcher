@@ -111,6 +111,27 @@ function withLater(data, { available = true, shadows = { ok: true, pool: 48 } } 
     moves: [{ id: 358, name: 'Roost', available }], items: [{ id: 0x224, name: 'Life Orb', available }], shadows } };
 }
 
+test('a shop: the later games\' items with a price, in a Poké Dollar shop, sold once the settings put them in the game', () => {
+  const items = available => [{ id: 0x251, name: 'Life Orb', price: 200, group: 'gen4', available },
+    { id: 0x2a5, name: 'Venusaurite', price: 1000, group: 'mega', available }, { id: 0x2d6, name: 'Normalium Z', price: 0, group: 'z', available }];
+  const data = available => {
+    const base = coloData();
+    return { ...base, shops: [...base.shops, { id: 2, kind: 2, items: [13], locked: false }], later: { species: [], moves: [], items: items(available), shadows: { ok: true, pool: 48 } } };
+  };
+  const on = data(true);
+  const version = se.normalizeVersion({ name: 'Shops', shops: { 0: [13, 0x251, 0x2a5, 0x2d6], 2: [13, 0x2a5] } }, on);
+  assert.deepEqual(version.shops[0], [13, 0x251, 0x2a5], 'no Z-Crystal: the game gives it no price');
+  assert.deepEqual(version.shops[2], [13], 'a Poké Coupon exchange keeps to the disc\'s items');
+  assert.ok(se.compileEdits(on, version).text.includes(`shop 0 13 ${0x251} ${0x2a5}\n`));
+  const off = data(false), kept = se.normalizeVersion(version, off);
+  assert.deepEqual(kept.shops[0], [13, 0x251, 0x2a5], 'turned off, the version keeps them');
+  const left = se.compileEdits(off, kept);
+  assert.equal(left.skipped.items, 2);
+  assert.ok(!left.text.includes('shop 0'), 'without them the shop is the disc\'s');
+  assert.ok(se.compileEdits(off, se.normalizeVersion({ name: 'Shops', shops: { 0: [0x251, 13, 1] } }, off)).text.includes('shop 0 13 1\n'));
+  assert.ok(se.takesLaterItems({ kind: 0 }) && se.takesLaterItems({ kind: 6 }) && !se.takesLaterItems({ kind: 1 }) && !se.takesLaterItems({ kind: 3 }));
+});
+
 test('a later generation\'s or a pack\'s Pokémon: kept by an edit, played when it\'s on, left out (the disc\'s stays) when it\'s off', () => {
   const on = withLater(coloData());
   const version = se.normalizeVersion({ name: 'Later', trainers: { t20: [member({ species: 413, moves: [358, 33, 0, 0], item: 0x224 }), member({ species: 1, pack: 'frostfang' }), { shadow: 5 }, null, null, null] } }, on);

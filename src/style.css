@@ -2408,6 +2408,8 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .se-empty p { max-width: 460px; }
 .se-shop { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; max-width: 640px; }
 .se-shop-item { display: flex; align-items: center; gap: 10px; padding: 5px 8px 5px 12px; border: 1px solid var(--dex-line); border-radius: 9px; background: var(--dex-panel); }
+.se-shop-item.off .se-shop-name, .se-shop-item.off .se-price { opacity: .6; }
+.se-shop-card > .se-note { margin: 8px 4px 0; }
 .se-shop-name { flex: 1; font-weight: 650; font-size: 13px; }
 .se-price { color: var(--dex-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .se-price.free { color: var(--dex-locked-text); font-weight: 700; }

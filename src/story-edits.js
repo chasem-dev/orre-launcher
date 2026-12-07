@@ -608,6 +608,23 @@ function idsOf(data) {
   idSets.set(data, sets);
   return sets;
 }
+// A shop that may sell the later games' items (main.js storyLater's later.items): a Poké Dollar one (kind 0, and XD's
+// herb shops, 6), not a vending machine or a Poké Coupon exchange (the rows the game gives these items have Leftovers'
+// coupon price, or an Oran Berry's: none of their own), and only items with a price (the game's Z-Crystals have none, so
+// a shop would give them away). The game has the items only under the battle rules that bring them
+// (host/gen4.c colo_gen4_item_row): compileEdits leaves out those it hasn't now, as it does a Pokémon's held item.
+const LATER_SHOP_KINDS = new Set([0, 6]);
+const takesLaterItems = shop => LATER_SHOP_KINDS.has(shop?.kind);
+function shopItemIds(data, shop) {
+  const later = laterOf(data), own = new Set(data.items.map(item => item.id));
+  const sold = takesLaterItems(shop) ? later.items.filter(item => item.price > 0) : [];
+  const known = new Set(sold.map(item => item.id)), available = new Set(sold.filter(item => item.available).map(item => item.id));
+  // (without the later lists, `partial`, a shop keeps the later items it has, as a Pokémon does)
+  const lenient = takesLaterItems(shop) && Boolean(later.partial);
+  const first = data.game === 'xd' ? 0x252 : 0x224;   // (Diamond and Pearl's first item: XD's come past its own)
+  return { known: id => own.has(id) || known.has(id) || (lenient && id >= first), playable: id => own.has(id) || available.has(id) };
+}
+
 // A trainer whose Pokémon may be made Shadow Pokémon: the story's (XD: its story deck's)
 const takesAddedShadow = (trainer, data) => trainer?.group === 'Story' && (data.game !== 'xd' || trainer.deck === 1);
 
@@ -710,8 +727,8 @@ function normalizeVersion(input, data = null) {
     if (!data) { version.shops[id] = list; continue; }
     const shop = data.shops[Number(id)];
     if (!shop || shop.locked) continue;
-    const itemIds = new Set(data.items.map(item => item.id));
-    version.shops[id] = [...new Set(list.map(item => int(item, 1, 0xffff, 0)).filter(item => itemIds.has(item)))].slice(0, MAX_SHOP_ITEMS);
+    const { known } = shopItemIds(data, shop);
+    version.shops[id] = [...new Set(list.map(item => int(item, 1, 0xffff, 0)).filter(known))].slice(0, MAX_SHOP_ITEMS);
   }
   return version;
 }
@@ -872,8 +889,11 @@ function compileEdits(data, version) {
   }
   for (const [id, list] of Object.entries(version.shops)) {
     const shop = data.shops[Number(id)];
-    if (!shop || shop.locked || same(shop.items, list)) continue;
-    lines.push(`shop ${id} ${list.join(' ')}`.trim());
+    if (!shop || shop.locked) continue;
+    // (a later game's item the settings leave out now isn't sold: the game has no row for it)
+    const { playable } = shopItemIds(data, shop), sold = list.filter(item => playable(item) || (skipped.items++, false));
+    if (same(shop.items, sold)) continue;
+    lines.push(`shop ${id} ${sold.join(' ')}`.trim());
   }
   return { text: lines.join('\n') + '\n', changes: lines.length - 2, skipped };
 }
@@ -933,5 +953,5 @@ function competitiveSets(data, later = {}, chosen = {}) {
 }
 
 module.exports = { placeName, snagPair, FORMAT, FORMAT_VERSION, TEAM, MAX_SHOP_ITEMS, MAX_VERSIONS, NATURES, STATS, ADDED_SHADOWS, readStoryData, view, normalizeMember,
-  addedShadowLimit, takesAddedShadow, learnset, competitiveSets, setKey,
+  addedShadowLimit, takesAddedShadow, takesLaterItems, learnset, competitiveSets, setKey,
   normalizeVersion, normalizeStore, exportVersion, importVersion, compileEdits, summarize, versionName, newId, colosseumRow, xdRow };

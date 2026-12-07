@@ -118,6 +118,21 @@ function itemOptions(discItems, laterItems) {
     }).join('');
 }
 
+// A Poké Dollar shop's Add list (story-edits.js takesLaterItems): the disc's items, then the later games' with a price
+// by group, every one of them to choose (one the settings leave out now isn't sold until they put it in: compileEdits)
+const takesLaterItems = shop => shop?.kind === 0 || shop?.kind === 6;
+function laterShopOptions(discItems, laterItems) {
+  const sorted = list => [...list].sort((a, b) => a.name.localeCompare(b.name));
+  const optionsOf = list => sorted(list).map(item => `<option value="${item.id}">${escape(item.name)} · ₽${item.price}</option>`).join('');
+  const groups = ITEM_GROUPS.map(([key, label]) => [label, laterItems.filter(item => item.group === key && item.price > 0)]).filter(([, list]) => list.length);
+  if (!groups.length) return optionsOf(discItems);
+  return `<optgroup label="${state.data.game === 'xd' ? 'XD' : 'Colosseum'}'s items">${optionsOf(discItems)}</optgroup>`
+    + groups.map(([label, list]) => {
+      const off = list.every(item => item.available === false);
+      return `<optgroup label="${escape(off ? `${label} (sold with ${itemNeeds(list[0])})` : label)}">${optionsOf(list)}</optgroup>`;
+    }).join('');
+}
+
 // The <option> lists, and where every trainer, card, Shadow Pokémon and shop is
 function prepare() {
   const { natures, genders } = state.data, later = state.data.later || { species: [], moves: [], items: [] };
@@ -139,6 +154,7 @@ function prepare() {
     shadowMoves: '<option value="0">—</option>' + sorted(moves.filter(move => move.shadow)).map(move => `<option value="${move.id}">${escape(move.name)}</option>`).join(''),
     items: itemOptions(state.data.items, later.items),
     shopItems: sorted(state.data.items).map(item => `<option value="${item.id}">${escape(item.name)} · ₽${item.price}</option>`).join(''),
+    laterShopItems: laterShopOptions(state.data.items, later.items),
     natures: '<option value="">Random</option>' + natures.map((nature, i) => `<option value="${i}">${escape(nature)}</option>`).join(''),
     genders: '<option value="">Random</option>' + genders.map((gender, i) => `<option value="${i}">${escape(gender)}</option>`).join('')
   };
@@ -598,18 +614,22 @@ function shopHtml(shop, solo = false) {
     const item = lookup.items.get(id);
     const price = coupons ? `${item?.coupons ?? 0} coupons` : `₽${item?.price ?? 0}`;
     const free = coupons ? !item?.coupons : !item?.price;
-    return `<li class="se-shop-item"><span class="se-shop-name">${escape(item?.name || `Item ${id}`)}</span>
+    const need = itemNeeds(item);
+    return `<li class="se-shop-item${need ? ' off' : ''}"><span class="se-shop-name">${escape(item?.name || `Item ${id}`)}${need ? ' <small>(not sold yet)</small>' : ''}</span>
       <span class="se-price${free ? ' free' : ''}" title="${free ? 'The disc gives this item no price: it\'s free here' : ''}">${free ? `${escape(price)} · free` : escape(price)}</span>
       <span class="se-shop-buttons"><button class="subtle se-small" type="button" data-action="up" data-i="${i}" aria-label="Move up"${i ? '' : ' disabled'}>↑</button>
       <button class="subtle se-small" type="button" data-action="down" data-i="${i}" aria-label="Move down"${i < items.length - 1 ? '' : ' disabled'}>↓</button>
       <button class="subtle se-small" type="button" data-action="remove-item" data-i="${i}">Remove</button></span></li>`;
   }).join('');
-  const area = lookup.shops.get(shop.id);
+  const area = lookup.shops.get(shop.id), off = items.map(id => lookup.items.get(id)).filter(item => itemNeeds(item));
+  const needs = [...new Set(off.map(itemNeeds))], them = off.length === 1 ? 'it' : 'them';
+  const offNote = !off.length ? '' : `${off.length === 1 ? `${off[0].name} isn't` : `${off.length} of these items aren't`} sold until the game has ${them}: with ${needs.length === 1 ? needs[0] : 'the battle rules that bring them'}${shadowsTaken() ? ' (Settings → Later generations)' : ''}. The version keeps ${them} in the list.`;
   return `<article class="se-card se-shop-card${edited ? ' edited' : ''}${solo ? ' se-card-solo' : ''}" data-shop="${shop.id}">
     <header class="se-card-head"><div class="se-card-who"><h3>${escape(shop.name)}</h3><small>${shop.kind === 1 ? 'Vending machine' : coupons ? 'Poké Coupons' : 'Poké Dollars'} · ${plural(items.length, 'item')}${solo && area ? ` · ${escape(area.name)}` : ''}</small></div>
       <div class="se-card-tags">${edited ? '<span class="badge se-edited-badge">Edited</span><button class="subtle se-small" type="button" data-action="reset-shop">Reset</button>' : ''}</div></header>
     <ol class="se-shop">${rows || '<li class="helper">This shop sells nothing. Add an item below.</li>'}</ol>
-    <div class="se-shop-add"><select class="se-add-item" aria-label="Item to add to ${escape(shop.name)}">${options.shopItems}</select>
+    ${offNote ? `<p class="helper se-note">${escape(offNote)}</p>` : ''}
+    <div class="se-shop-add"><select class="se-add-item" aria-label="Item to add to ${escape(shop.name)}">${takesLaterItems(shop) ? options.laterShopItems : options.shopItems}</select>
       <button class="solid" type="button" data-action="add-item"${items.length >= 100 ? ' disabled' : ''}>Add to the shop</button></div>
   </article>`;
 }

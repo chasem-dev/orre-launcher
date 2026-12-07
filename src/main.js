@@ -2577,7 +2577,8 @@ function storyLaterLists(discData, disc, chosen, takes) {
     : id >= 0x2d6 && id <= 0x2f7 ? receiver.gen6Items || mechanics.includes('zMoves')
       : id >= 0x2ec ? receiver.gen7Items || mechanics.includes('gen7Items')
         : id >= 0x28a ? receiver.gen6Items || mechanics.includes('items') : receiver.laterItems;
-  const ownItems = new Set(discData.items.map(item => item.id)), items = [];
+  // (their price in a shop: the game's item rows', scripts/generation-data/item-prices.js)
+  const ownItems = new Set(discData.items.map(item => item.id)), items = [], prices = require('./generations/item-prices.json');
   for (const generation of [4, 6, 7]) {
     for (const item of require(`./generations/gen${generation}-items.json`).items) {
       const id = tradeConvert.itemFromColosseum(game, item.id);
@@ -2585,7 +2586,7 @@ function storyLaterLists(discData, disc, chosen, takes) {
       // (`group`: the list's heading and the setting that turns it on, story-editor-page.js ITEM_GROUPS)
       const group = item.id >= 0x2a5 && item.id <= 0x2d5 ? 'mega' : item.id >= 0x2d6 && item.id <= 0x2f7 ? 'z'
         : item.id >= 0x2ec ? 'gen7' : item.id >= 0x28a ? 'gen6' : 'gen4';
-      items.push({ id, name: item.name, price: 0, group, available: takes && holds(item.id) });
+      items.push({ id, name: item.name, price: prices[item.id] || 0, group, available: takes && holds(item.id) });
     }
   }
   return { species, moves, items, partial: false };
