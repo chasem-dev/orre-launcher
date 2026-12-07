@@ -104,6 +104,13 @@ test('an MP3\'s ReplayGain is its ID3v2 TXXX frame; a loop it doesn\'t have, nor
   const body = Buffer.concat([Buffer.from('TXXX'), Buffer.from([0, 0, 0, frame.length, 0, 0]), frame]);
   const mp3 = Buffer.concat([Buffer.from('ID3'), Buffer.from([3, 0, 0, 0, 0, 0, body.length]), body, Buffer.alloc(16)]);
   assert.deepEqual(soundtrack.tags(mp3, 'title.mp3'), { rate: 0, loop: null, gain: 2.5 });
+  // after a picture that takes it past the first 8 KB the game reads, the game doesn't hear it: nor does the Jukebox
+  const picture = Buffer.concat([Buffer.from('APIC'), Buffer.from([0, 0, 0x27, 0x10, 0, 0]), Buffer.alloc(10000)]);
+  const late = Buffer.concat([picture, body]), syncsafe = n => [n >> 21 & 127, n >> 14 & 127, n >> 7 & 127, n & 127];
+  const tagged = Buffer.concat([Buffer.from('ID3'), Buffer.from([3, 0, 0, ...syncsafe(late.length)]), late, Buffer.alloc(16)]);
+  assert.equal(soundtrack.tags(tagged, 'title.mp3').gain, null);
+  const early = Buffer.concat([body, picture]);
+  assert.equal(soundtrack.tags(Buffer.concat([Buffer.from('ID3'), Buffer.from([3, 0, 0, ...syncsafe(early.length)]), early]), 'title.mp3').gain, 2.5);
   assert.deepEqual(soundtrack.tags(Buffer.from('fLaC\x00\x00'), 'title.flac'), { rate: 0, loop: null, gain: null });
   assert.deepEqual(soundtrack.tags(Buffer.alloc(0), 'title.ogg'), { rate: 0, loop: null, gain: null });
 });

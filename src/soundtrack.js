@@ -159,11 +159,13 @@ function wavTags(data, found) {
     at = body + size + (size & 1);
   }
 }
-// An MP3's ID3v2 tag: a TXXX frame REPLAYGAIN_TRACK_GAIN (its name, a 0, then the value)
+// An MP3's ID3v2 tag: a TXXX frame REPLAYGAIN_TRACK_GAIN (its name, a 0, then the value). Only the file's first 8 KB are looked in, as the game
+// reads them (host/musicdecode.c): a frame past those, after a large picture, say, is not heard by the game, so it is not here either.
+const MP3_READ = 8192;
 function mp3Tags(data, found) {
   if (data.toString('latin1', 0, 3) !== 'ID3') return;
   const size = (data[6] & 0x7f) << 21 | (data[7] & 0x7f) << 14 | (data[8] & 0x7f) << 7 | (data[9] & 0x7f);
-  const tag = data.subarray(10, 10 + size), lower = tag.toString('latin1').toLowerCase(), name = 'replaygain_track_gain\0';
+  const tag = data.subarray(10, Math.min(10 + size, MP3_READ)), lower = tag.toString('latin1').toLowerCase(), name = 'replaygain_track_gain\0';
   const at = lower.indexOf(name);
   if (at < 0) return;
   const value = at + name.length, stop = tag.indexOf(0, value);
