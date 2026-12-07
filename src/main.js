@@ -2094,8 +2094,16 @@ function pokedexList(rom) {
         for (let i = 0; i < evolutionBytes.length / 6; i++) {
           const into = all.find(each => each.id === evolutionBytes.readUInt16BE(i * 6 + 4));
           const target = into && packs.find(entry => entry.key === `pack:${into.key}`);
-          if (!evolutionBytes[i * 6] || !target || from.evolutions.includes(target.key)) continue;
+          if (!evolutionBytes[i * 6] || !target) continue;
           const way = evolutionWays.describeBytes(evolutionBytes, i * 6), platinum = into.generation ? evolutionWays.platinumWay(from.national, into.national) : null;
+          // a second way into the same Pokémon, in the first's note (Rhydon at level 45, and with Gen 4 battle rules traded
+          // holding a Protector too; Feebas by Beauty, and traded holding a Prism Scale)
+          const had = from.evolutions.indexOf(target.key);
+          if (had >= 0) {
+            const first = from.evolutionWays[had];
+            if (first && first.text !== way.text) from.evolutionWays[had] = { ...first, note: [first.note, `Also: ${way.text}.`].filter(Boolean).join(' ') };
+            continue;
+          }
           from.evolutions = [...from.evolutions, target.key];
           from.evolutionWays = [...from.evolutionWays, platinum ? { ...way, note: [way.note, platinum].filter(Boolean).join(' ') } : way];
           if (['shadow', 'gift', 'evolve'].includes(from.status?.kind)) target.status = { ...target.status, note: `${target.status.note} Evolve ${from.name} to get it.` };
@@ -2511,11 +2519,86 @@ function writeStoryStore(store) {
   fs.writeFileSync(temporary, JSON.stringify(store));
   fs.renameSync(temporary, file);
 }
+// The disc's story data, with the later Pokémon, moves and items the editor has (storyLater)
 function storyDiscData(rom = port.validateRom(config.rom, config.game)) {
   const { size, mtimeMs } = fs.statSync(rom);
   if (!storyDisc || storyDisc.rom !== rom || storyDisc.size !== size || storyDisc.mtimeMs !== mtimeMs)
     storyDisc = { rom, size, mtimeMs, data: storyEdits.readStoryData(rom) };
-  return storyDisc.data;
+  return storyLater(storyDisc.data, rom);
+}
+
+// The Story editor's later generations' and packs' Pokémon, their moves and the later held items (story-edits.js
+// laterOf), by the game's own numbers: every one an edit may keep (all seven generations', the packs' there now), each
+// `available` as the player's settings give the game it now (as preparePlayPacks makes them, and the held items as Edit
+// Pokémon allows them); and Shadow Pokémon an edit adds. A game that doesn't take them (from before them) has none
+// available. Without Colosseum's disc to read them from (XD's later Pokémon are made from it), `partial`: an edit keeps
+// what it has, unnamed. Kept while nothing it's made from changes.
+let storyLaterMade = null;
+const STORY_ALL_GENERATIONS = { battleRules: 7, generationPokemon: [4, 6, 7] };
+function storyLater(discData, rom, root = config.repo) {
+  const game = discData.game;
+  let takes = true;
+  try { takes = !binaryReady(root) || onlineFeatures(root, game).storyLater; } catch (_) { /* not set up yet: as the next game will */ }
+  const shadows = { ok: takes, pool: storyEdits.ADDED_SHADOWS[game] };
+  const chosen = generations.normalize(withFairyType(config.settings || {}));
+  let disc = null, packsStamp = 0;
+  try { if (supports('pokemonPacks') || supports('generations')) disc = packsDisc(rom, 'The Story editor\'s later Pokémon are read'); } catch (_) { /* no Colosseum disc for XD's */ }
+  try { packsStamp = fs.statSync(pokemonPacksDirectory()).mtimeMs; } catch (_) { /* no packs folder */ }
+  const key = JSON.stringify([game, rom, disc, takes, chosen, packsStamp, tradeReceiver(game)]);
+  if (storyLaterMade?.key === key && storyLaterMade.disc === discData) return storyLaterMade.data;
+  let later = { species: [], moves: [], items: [], shadows, partial: !disc };
+  if (disc) {
+    try { later = { ...storyLaterLists(discData, disc, chosen, takes), shadows }; }
+    catch (error) { log(`Story editor: the later generations' Pokémon couldn't be read (${error.message}).`); later.partial = true; }
+  }
+  try { later.sets = storyEdits.competitiveSets(discData, later, chosen); }
+  catch (error) { log(`Story editor: the competitive movesets couldn't be read (${error.message}).`); }
+  const data = { ...discData, later };
+  storyLaterMade = { key, disc: discData, data };
+  return data;
+}
+function storyLaterLists(discData, disc, chosen, takes) {
+  const game = discData.game, own = new Set(discData.species.map(each => each.id));
+  // (XD's numbers: Colosseum's from 413 on, two more, the packs' too; its own Bonsly and Munchlax for Colosseum's: host/xd/packs.c)
+  const speciesId = id => game !== 'xd' ? id : id === 464 ? 413 : id === 472 ? 414 : id >= 413 ? id + 2 : id;
+  const moveId = id => tradeConvert.moveFromColosseum(game, id);
+  const name = text => pokedexNames.displayName(String(text || '').trim());
+  const all = readPokemonPacks(disc, { ...(config.settings || {}), ...STORY_ALL_GENERATIONS }, { respectBinary: false, listing: true });
+  const now = readPokemonPacks(disc, config.settings || {}, { listing: true });
+  const abilityNames = new Map((all.built.abilities || []).map(([abilityName, id]) => [id, abilityName]));
+  const nowIds = new Set([...now.pokemon, ...now.generationPokemon].map(each => each.id));
+  const species = [];
+  for (const each of [...all.generationPokemon, ...now.pokemon]) {
+    const id = speciesId(each.id);
+    if (own.has(id) || species.some(entry => entry.id === id)) continue;
+    const abilities = [each.row[0x32], each.row[0x33]].map(ability => ability ? discData.abilityNames?.[ability] || abilityNames.get(ability) || `Ability #${ability}` : '');
+    species.push({ id, name: `${name(each.name)}${each.form ? ` (${each.form})` : ''}`, national: each.national || each.base?.national || null,
+      generation: each.generation || null, pack: each.generation ? null : each.key, abilities: abilities[1] ? abilities : [abilities[0]],
+      setKey: each.generation ? storyEdits.setKey(each.id, each.national || each.base?.national) : 0,
+      learnset: storyEdits.learnset(each.row, 0xba).map(([level, move]) => [level, moveId(move)]),
+      sprite: each.images?.body ? listImageUrl(each.images.body) : null, available: takes && nowIds.has(each.id) });
+  }
+  const ownMoves = new Set(discData.moves.map(move => move.id)), nowMoves = new Set((now.built.moves || []).map(move => move.id));
+  const moves = (all.built.moves || []).filter(move => !ownMoves.has(moveId(move.id)))
+    .map(move => ({ id: moveId(move.id), name: name(move.name), available: takes && nowMoves.has(move.id) }));
+  // the held items Edit Pokémon lets a Pokémon hold with these settings (save-pokemon-edit.js's ranges)
+  const receiver = tradeReceiver(game), mechanics = chosen.mechanics || [];
+  const holds = id => id >= 0x2a5 && id <= 0x2d5 ? receiver.gen6Items || mechanics.includes('megaEvolution')
+    : id >= 0x2d6 && id <= 0x2f7 ? receiver.gen6Items || mechanics.includes('zMoves')
+      : id >= 0x2ec ? receiver.gen7Items || mechanics.includes('gen7Items')
+        : id >= 0x28a ? receiver.gen6Items || mechanics.includes('items') : receiver.laterItems;
+  const ownItems = new Set(discData.items.map(item => item.id)), items = [];
+  for (const generation of [4, 6, 7]) {
+    for (const item of require(`./generations/gen${generation}-items.json`).items) {
+      const id = tradeConvert.itemFromColosseum(game, item.id);
+      if (ownItems.has(id) || items.some(each => each.id === id) || item.id < 0x224) continue;
+      // (`group`: the list's heading and the setting that turns it on, story-editor-page.js ITEM_GROUPS)
+      const group = item.id >= 0x2a5 && item.id <= 0x2d5 ? 'mega' : item.id >= 0x2d6 && item.id <= 0x2f7 ? 'z'
+        : item.id >= 0x2ec ? 'gen7' : item.id >= 0x28a ? 'gen6' : 'gen4';
+      items.push({ id, name: item.name, price: 0, group, available: takes && holds(item.id) });
+    }
+  }
+  return { species, moves, items, partial: false };
 }
 // The game's entry of the store, with each version checked against the disc and summed up
 function storyEditorState() {
@@ -2543,10 +2626,14 @@ function prepareStoryEdits(rom, root, game, folder, coop = false) {
       log(`Story editor: this version of the game can't play your edits ("${chosen.name}"). Update the game to play with them.`);
       return null;
     }
-    const data = storyDiscData(rom), version = storyEdits.normalizeVersion(chosen, data), { text, changes } = storyEdits.compileEdits(data, version);
+    const data = storyDiscData(rom), version = storyEdits.normalizeVersion(chosen, data), { text, changes, skipped } = storyEdits.compileEdits(data, version);
     fs.writeFileSync(file, text);
     const { trainers, shadows, shops } = storyEdits.summarize(data, version);
     log(`Story editor: playing with "${version.name}" (${trainers} trainers, ${shadows} Shadow Pokémon and ${shops} shops changed; ${changes} lines for the game).`);
+    // what the edits have that this play doesn't: a generation's or a pack's Pokémon the settings leave out now
+    const left = [[skipped.pokemon, 'Pokémon', 'their places keep the disc\'s'], [skipped.moves, 'moves'], [skipped.items, 'held items'], [skipped.shadows, 'added Shadow Pokémon']]
+      .filter(([count]) => count).map(([count, what, how]) => `${count} ${what}${how ? ` (${how})` : ''}`);
+    if (left.length) log(`Story editor: left out ${left.join(', ')}: ${skipped.shadows && !data.later.shadows?.ok ? 'update the game to play with them' : 'turn their generations or packs on under Settings → Later generations to play with them'}.`);
     return file;
   } catch (error) {
     log(`Story editor: couldn't use your edits (${error.message}). The game plays as the disc has it.`);
@@ -3944,12 +4031,12 @@ function onlineFeatures(root, id = config.game) {
         // which games this one battles alike (host/battleversion.h, both games): rooms pair games by it (online.buildId)
         battle: battleVersion(bytes),
         // the Story editor's trainers and shops (host/storyedits.c)
-        storyEdits: bytes.includes('story edits: ') };
+        storyEdits: bytes.includes('story edits: '), storyLater: bytes.includes('story edits: shadows and later species') };
     }
     return onlineBinary;
   } catch (_) {
     return { online: false, story: false, members: false, rules: false, timers: false, picks: false, platinum: false, crossPlatinum: false, crossGen6: false, crossplay: false, spectate: false, replays: false,
-      looks: false, storyEdits: false, randomizer: false, randomizerGenerations: false, randomizerGen6: false, randomizerGen7: false, randomizerPacks: false, randomizerNoRepeats: false, randomizerBaseForms: false,
+      looks: false, storyEdits: false, storyLater: false, randomizer: false, randomizerGenerations: false, randomizerGen6: false, randomizerGen7: false, randomizerPacks: false, randomizerNoRepeats: false, randomizerBaseForms: false,
       randomizerSpread: false, fairy: false, mechanics: false, battle: null };
   }
 }

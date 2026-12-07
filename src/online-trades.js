@@ -22,24 +22,41 @@ const { TradeSession } = require('./trade-session');
 const STATE_VERSION = 1;
 const HISTORY = 30;
 const EVERSTONE = 195;
-// The trade evolutions both discs have (research-trade-evolution.md), by Colosseum's species: [item or 0, into].
-// The game decides (pokemonEvolutionCheck's trade mode); this only says which may, so a closed game's waits.
+// The trade evolutions, by Colosseum's species: [item or 0, into, or the species it must be traded for]. Both discs'
+// (research-trade-evolution.md), then the later generations' (generations/gen4.json to gen7.json): Generation 4's held
+// items (Gen 4 battle rules give the game them; without, those Pokémon evolve at a level instead), Generation 5 and 6's
+// (Karrablast and Shelmet only for each other), and the Alolan Graveler's. The game decides (pokemonEvolutionCheck's
+// trade mode, host/evolutions.c); this only says which may, so the trade window shows it and a closed game's waits.
 const TRADE_EVOLUTIONS = new Map([[61, [[187, 186]]], [64, [[0, 65]]], [67, [[0, 68]]], [75, [[0, 76]]], [79, [[187, 199]]],
   [93, [[0, 94]]], [95, [[199, 208]]], [117, [[201, 230]]], [123, [[199, 212]]], [137, [[218, 233]]], [328, [[0x2a2, 329]]],
-  [373, [[192, 374], [193, 375]]], [708, [[0x2a4, 709]]], [710, [[0x2a3, 711]]]]);
+  [373, [[192, 374], [193, 375]]],
+  // Generation 4: Rhydon (Protector), Electabuzz (Electirizer), Magmar (Magmarizer), Porygon2 (Dubious Disc), Dusclops (Reaper Cloth)
+  [112, [[617, 490]]], [125, [[570, 492]]], [126, [[597, 493]]], [233, [[567, 500]]], [362, [[623, 503]]],
+  // Generations 5 and 6: Boldore, Gurdurr, Karrablast (for a Shelmet), Shelmet (for a Karrablast), Spritzee (Sachet),
+  // Swirlix (Whipped Dream), Phantump, Pumpkaboo and its other three sizes' rows (src/form-rows.js)
+  [551, [[0, 552]]], [559, [[0, 560]]], [614, [[0, 615, 642]]], [642, [[0, 643, 614]]], [708, [[0x2a4, 709]]], [710, [[0x2a3, 711]]],
+  [734, [[0, 735]]], [736, [[0, 737]]], [767, [[0, 770]]], [768, [[0, 771]]], [769, [[0, 772]]],
+  // the Alola forms' rows: Alolan Graveler into Alolan Golem
+  [786, [[0, 787]]]]);
 
 const b64 = bytes => Buffer.from(bytes).toString('base64');
 const unb64 = text => Buffer.from(String(text || ''), 'base64');
 const atOf = game => game === 'xd' ? savePokemon.XD.at : savePokemon.COLOSSEUM.at;
 const identityOf = (game, bytes) => ({ species: bytes.readUInt16BE(0), rnd: bytes.readUInt32BE(atOf(game).rnd), trainer: bytes.readUInt32BE(atOf(game).trainer) });
 
-// Whether a Pokémon (this game's bytes) evolves by trade, as the game would see it: into what, or 0.
-function tradeEvolution(game, bytes) {
+// Whether a Pokémon (this game's bytes) evolves by trade, as the game would see it: into what, or 0. `partner`: the
+// Pokémon it's traded for, as the same game has it (the one that leaves this save), for Karrablast and Shelmet; without
+// it, theirs is 0.
+function tradeEvolution(game, bytes, partner = null) {
   const p = convert.read(game, bytes);
   if (p.item === EVERSTONE || p.egg || p.shadowNow) return 0;
-  const into = (TRADE_EVOLUTIONS.get(p.species) || []).find(([item]) => !item || item === p.item);
+  let withSpecies = 0;
+  try { withSpecies = partner ? convert.read(game, partner).species : 0; } catch (_) { withSpecies = 0; }
+  const into = (TRADE_EVOLUTIONS.get(p.species) || []).find(([item, , forSpecies]) => (!item || item === p.item) && (!forSpecies || forSpecies === withSpecies));
   return into ? convert.speciesFromColosseum(game, into[1]) : 0;
 }
+// The species (the game's own number) of a Pokémon's bytes, or 0: the partner the game's trade evolution checks
+const speciesOf = bytes => (bytes && bytes.length >= 2 ? bytes.readUInt16BE(0) : 0);
 
 // What would keep any game from taking a Pokémon (this game's bytes) whatever its settings: an egg, damaged data, a
 // Shadow, a pack Pokémon, a key item. Every later generation counts as turned on: whether the other player's game has
@@ -138,8 +155,10 @@ class OnlineTrades extends EventEmitter {
     const s = this.server, game = this.room?.game;
     const theirs = s?.peer.offer ? (() => {
       const data = unb64(s.peer.offer.data), judged = this.verdicts.get(s.peer.offer.hash);
+      // (its trade evolution with what this player offers now: Karrablast's and Shelmet's needs the other)
+      const evolvesInto = judged?.made && !judged.problems.length ? tradeEvolution(game, judged.made, this.mine ? unb64(this.mine.data) : null) : judged?.evolvesInto || 0;
       return { hash: s.peer.offer.hash, summary: summary(s.peer.offer.game, data, game), fromGame: s.peer.offer.game,
-        problems: judged?.problems || [], evolvesInto: judged?.evolvesInto || 0 };
+        problems: judged?.problems || [], evolvesInto };
     })() : null;
     const entry = s?.trade ? this.state.journal.find(each => each.tradeId === s.trade.tradeId) : null;
     return {
@@ -261,7 +280,7 @@ class OnlineTrades extends EventEmitter {
         const free = read.model.party.filter(each => !each).length + read.model.boxes.reduce((n, box) => n + box.pokemon.filter(each => !each).length, 0);
         if (!free && !this.mine && slots.length) problems.push({ code: 'full', text: 'The other player\'s party and boxes are full.' });
       }
-      return { problems, evolvesInto: made.bytes ? tradeEvolution(game, made.bytes) : 0 };
+      return { problems, made: made.bytes || null, evolvesInto: made.bytes ? tradeEvolution(game, made.bytes, this.mine ? unb64(this.mine.data) : null) : 0 };
     } catch (_) {
       return { problems: [{ code: 'invalid', text: 'That Pokémon\'s data is damaged.' }], evolvesInto: 0 };
     }
@@ -360,7 +379,7 @@ class OnlineTrades extends EventEmitter {
       }
       if (this.arrivals && entry.placed && !entry.received?.returned) {
         this.arrivals.add({ game: entry.game, kind: 'trade', from: entry.received.from || '', data: entry.placed.data, identity: entry.placed.identity,
-          place: entry.placed.place, evolvesInto: entry.evolvesInto || 0, tradeId: entry.tradeId });
+          place: entry.placed.place, evolvesInto: entry.evolvesInto || 0, partner: speciesOf(unb64(entry.sent.data)), tradeId: entry.tradeId });
         entry.stage = 'finished';
       } else entry.stage = entry.evolvesInto ? 'evolving' : 'finished';
       this.save();
@@ -389,7 +408,7 @@ class OnlineTrades extends EventEmitter {
     }
     entry.stage = 'given';
     entry.placed = { identity, place: given.area ? { area: given.area, box: given.box, slot: given.slot } : null, data: b64(made.bytes) };
-    entry.evolvesInto = entry.received.returned ? 0 : tradeEvolution(entry.game, made.bytes);
+    entry.evolvesInto = entry.received.returned ? 0 : tradeEvolution(entry.game, made.bytes, unb64(entry.sent.data));
     entry.message = null;
     this.save();
     this.log(entry.received.returned ? `Online Trades: ${entry.sent.summary.nickname} is back in the save (the trade was called off).`
@@ -401,7 +420,7 @@ class OnlineTrades extends EventEmitter {
     const access = this.accessFor(entry.game);
     if (!access?.evolve || !entry.placed) { entry.stage = 'finished'; return; }
     const place = entry.placed.place || { area: 'party', box: 0, slot: 0 };
-    const result = await access.evolve(entry.placed.identity, place);
+    const result = await access.evolve(entry.placed.identity, place, speciesOf(unb64(entry.sent.data)));
     if (result.ok || result.code === 'missing') {
       entry.stage = 'finished';
       entry.message = null;
@@ -444,4 +463,4 @@ class OnlineTrades extends EventEmitter {
   }
 }
 
-module.exports = { OnlineTrades, summary, tradeEvolution, offerProblems, TRADE_EVOLUTIONS };
+module.exports = { OnlineTrades, summary, tradeEvolution, speciesOf, offerProblems, TRADE_EVOLUTIONS };

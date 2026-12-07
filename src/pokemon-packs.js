@@ -54,15 +54,18 @@ const STATS = ['hp', 'attack', 'defense', 'spAttack', 'spDefense', 'speed'];
 const GROWTH = ['mediumFast', 'erratic', 'fluctuating', 'mediumSlow', 'fast', 'slow'];
 // How a Pokémon evolves: the game's own ways (2 and 3 are by friendship in the day or at night, which the game never
 // makes, as it keeps no time of day; 8 to 15 Tyrogue's, Wurmple's, Nincada's and Feebas's), then the port's (host/evolutions.c): knowing a move (its number), another Pokémon
-// in the party (its species), and a level for one gender.
+// in the party (its species), a level for one gender, and a trade for one species (Karrablast for a Shelmet).
 const EVOLVE = { friendship: 1, friendshipDay: 2, friendshipNight: 3, level: 4, trade: 5, tradeItem: 6, item: 7,
   attackAbove: 8, attackEqual: 9, defenseAbove: 10, personalityFirst: 11, personalitySecond: 12, alongside: 14, beauty: 15,
-  knowsMove: 16, withPokemon: 17, levelMale: 18, levelFemale: 19, heldItem: 20, friendshipTypeMove: 21, levelPartyType: 22 };
+  knowsMove: 16, withPokemon: 17, levelMale: 18, levelFemale: 19, heldItem: 20, friendshipTypeMove: 21, levelPartyType: 22, tradeFor: 23 };
 // Items that make a Pokémon evolve, by the game's numbers for them.
 const EVOLUTION_ITEMS = { 'sun stone': 93, 'moon stone': 94, 'fire stone': 95, 'thunder stone': 96, 'thunderstone': 96, 'water stone': 97,
   'leaf stone': 98, "king's rock": 187, 'deep sea tooth': 192, 'deepseatooth': 192, 'deep sea scale': 193, 'deepseascale': 193,
   'metal coat': 199, 'dragon scale': 201, 'up-grade': 218,
   'prism scale': 0x2a2, 'whipped dream': 0x2a3, 'sachet': 0x2a4, 'nevermeltice': 212, 'never-melt ice': 212 };
+// The fourth generation's items a Pokémon evolves traded holding, by the game's numbers: it has them with Gen 4 battle
+// rules (generations/gen4-items.json), and a Pokémon evolves at a level for them otherwise (laterItemLevel)
+const GEN4_TRADE_ITEMS = { protector: 617, electirizer: 570, magmarizer: 597, 'dubious disc': 567, 'reaper cloth': 623 };
 // The letters the game's font has for a name.
 const NAME_CHARACTERS = /^[A-Za-z0-9 .:'\-♂♀éÉ]+$/u;   // (: for Type: Null)
 
@@ -519,7 +522,8 @@ function packAbility(tables, value) {
 // (`target` finds it). "level" (with one of "gender": "male" or "female" for one gender, "stats": "attack", "equal" or
 // "defense" for Attack above, equal to or below Defense as Tyrogue's, "personality": 1 or 2 for one half of
 // personalities as Wurmple's, or "alongside": true for one that appears beside its other evolution, as Shedinja does
-// beside Ninjask), "item", "friendship" (true, "day" or "night"), "trade" (true, or the item it holds), "knowsMove" (a
+// beside Ninjask), "item", "friendship" (true, "day" or "night"), "trade" (true, or the item it holds; true with
+// "tradeFor", the Pokémon it must be traded for, as Karrablast for a Shelmet), "knowsMove" (a
 // move it knows as it levels up, by name or number), "withPokemon" (one in the party as it levels up), "beauty"
 // (Feebas's) or "heldItem" (an item it holds as it levels up, with a "level" to do it from where there is one: Cosmoem's
 // Sun Stone from 53).
@@ -556,7 +560,8 @@ function evolutionBytes(evolution, tables, target) {
   } else if (methods[0] === 'heldItem' && !EVOLUTION_ITEMS[key(evolution.heldItem)] && laterItemLevel(tables, evolution.heldItem)) {
     method = EVOLVE.level;
     condition = Math.max(laterItemLevel(tables, evolution.heldItem), heldLevel ? integer(evolution.level, 1, 100, 'an evolution\'s level') : 0);
-  } else if (methods[0] === 'trade' && evolution.trade !== true && !EVOLUTION_ITEMS[key(evolution.trade)] && laterItemLevel(tables, evolution.trade)) {
+  } else if (methods[0] === 'trade' && evolution.trade !== true && !EVOLUTION_ITEMS[key(evolution.trade)] && laterItemLevel(tables, evolution.trade) &&
+    !(GEN4_TRADE_ITEMS[key(evolution.trade)] && tables.later?.laterItems)) {
     method = EVOLVE.level;
     condition = laterItemLevel(tables, evolution.trade);
   } else if (methods[0] === 'item') {
@@ -591,13 +596,18 @@ function evolutionBytes(evolution, tables, target) {
     method = EVOLVE.withPokemon;
     condition = target(evolution.withPokemon);
   } else {
-    if (evolution.trade === true) method = EVOLVE.trade;
+    if (evolution.trade === true && evolution.tradeFor !== undefined) {
+      // (host/evolutions.c's kind 23: the game checks the Pokémon it was traded for)
+      method = EVOLVE.tradeFor;
+      condition = target(evolution.tradeFor);
+    } else if (evolution.trade === true) method = EVOLVE.trade;
     else {
       method = EVOLVE.tradeItem;
-      condition = EVOLUTION_ITEMS[key(evolution.trade)];
+      condition = EVOLUTION_ITEMS[key(evolution.trade)] || GEN4_TRADE_ITEMS[key(evolution.trade)];
       if (!condition) throw new Error('"trade" must be true, or the item it holds while traded');
     }
   }
+  if (evolution.tradeFor !== undefined && method !== EVOLVE.tradeFor) throw new Error('"tradeFor" goes with "trade": true');
   const out = Buffer.alloc(6);
   out[0] = method;
   out[1] = from;
@@ -1415,7 +1425,9 @@ function generationPokemon(tables, built, { modelsDirectory = null, modelsDirect
           const folder = form.folder && path.join(formDir, String(form.formOf), 'forms', form.folder);
           if (!folder || !fs.existsSync(path.join(folder, FILES.model))) continue;
           const looks = ownLooks(folder, tables, { faceReader: formDir === forms3ds ? threeDsFace : readerFor(baseSource), listing });
-          own = { ...own, assets: { ...own.assets, ...looks.assets }, images: { ...own.images, ...looks.images } };
+          // (and its form's box icon, made from the form's body.png as its body sprites are: XD's PC box and party list
+          // show it, where without it they show its base's, an orange Vulpix for an Alolan one)
+          own = { ...own, assets: { ...own.assets, ...looks.assets }, images: { ...own.images, ...looks.images }, icon: looks.icon || own.icon || null };
           if (formDir === forms3ds) assetSource = '3ds';
           break;
         }
@@ -1633,7 +1645,13 @@ function evolutionSpec(row, at, tables) {
     case EVOLVE.friendshipNight: return none({ friendship: 'night' });
     case EVOLVE.level: return level();
     case EVOLVE.trade: return none({ trade: true });
-    case EVOLVE.tradeItem: return itemName(condition) ? { into, trade: itemName(condition) } : null;
+    case EVOLVE.tradeItem: {
+      // (or one of the fourth generation's, Rhydon's Protector)
+      const later = require('./evolution-ways').LATER_ITEMS[condition];
+      const name = itemName(condition) || (later && GEN4_TRADE_ITEMS[key(later)] === condition ? later : null);
+      return name ? { into, trade: name } : null;
+    }
+    case EVOLVE.tradeFor: { const other = speciesRef(tables, condition); return other === null ? null : { into, trade: true, tradeFor: other }; }
     case EVOLVE.item: return itemName(condition) ? { into, item: itemName(condition) } : null;
     case EVOLVE.beauty: return condition <= 255 ? { into, beauty: condition } : null;
     case EVOLVE.knowsMove: { const move = condition && byMoveName(tables, condition); return move ? { into, knowsMove: move } : null; }

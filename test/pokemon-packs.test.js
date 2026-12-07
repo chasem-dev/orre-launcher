@@ -150,6 +150,28 @@ test('the port\'s evolutions: knowing a move, a Pokémon in the party, a level f
   assert.deepEqual(bytes({ into: 'Raichu', level: 30 }), [4, 30, 26], 'the game\'s own level for both');
 });
 
+test('a trade for one species (Karrablast for a Shelmet), and a fourth generation\'s held item where the game has it', () => {
+  const game = tables();
+  const target = value => game.species.find(each => each.name === value || each.national === value).id;
+  const bytes = (evolution, on = game) => { const b = packs.evolutionBytes(evolution, on, target); return [b[0], b.readUInt16BE(2), b.readUInt16BE(4)]; };
+  assert.deepEqual(bytes({ into: 'Raichu', trade: true, tradeFor: 'Umbreon' }), [23, 197, 26], 'the port\'s kind 23: the species it\'s traded for');
+  assert.deepEqual(bytes({ into: 'Raichu', trade: true }), [5, 0, 26]);
+  assert.throws(() => bytes({ into: 'Raichu', level: 20, tradeFor: 'Umbreon' }), /"tradeFor" goes with "trade": true/);
+  // a Protector: held in a trade where the game has the fourth generation's items, else the level that stands in for it
+  const later = items => ({ ...game, later: { itemLevel: name => (name === 'Protector' ? 45 : null), laterItems: items, move: () => null } });
+  assert.deepEqual(bytes({ into: 'Raichu', trade: 'Protector' }, later(true)), [6, 617, 26]);
+  assert.deepEqual(bytes({ into: 'Raichu', trade: 'Protector' }, later(false)), [4, 45, 26]);
+  assert.deepEqual(bytes({ into: 'Raichu', trade: 'Protector' }), [6, 617, 26], 'the game\'s own Pokémon\'s rows (ownSpecies asks for it only with the items)');
+  // and back, for Make a pack
+  const row = Buffer.alloc(0x11c);
+  row[0x9c] = 23; row.writeUInt16BE(197, 0x9e); row.writeUInt16BE(26, 0xa0);
+  row[0xa2] = 6; row.writeUInt16BE(617, 0xa4); row.writeUInt16BE(26, 0xa6);
+  const ways = require('../src/evolution-ways');
+  assert.equal(ways.describeBytes(row, 0x9c, { speciesName: id => (id === 197 ? 'Umbreon' : null) }).text, 'Trade for an Umbreon');
+  assert.equal(ways.describeBytes(row, 0xa2).text, 'Trade holding Protector');
+  assert.equal(ways.describe(24, 197, { game: 'xd', speciesName: () => 'Shelmet' }).text, 'Trade for a Shelmet', 'XD\'s kinds come one later');
+});
+
 test('the game\'s own Pokémon get a generation\'s level-up moves, and its evolutions after their own', () => {
   const game = tables();
   // Pikachu evolves into Raichu by Thunder Stone on the disc (the game's 7, 96)

@@ -221,6 +221,7 @@ FAINT_END = (FAINT_EFFECT + 99) / 60.0
 # sheet's eight expressions, ten frames each, with no joints. The games sample them to set a face, and blink with them
 # from code, so no idle animation has a blink in it. HALF_SHUT and SHUT are the frames of the half-closed and closed eyes.
 FACE_TABLES = (19, 20, 21)
+MOUTH_TABLE = 22   # (the mouth's, the same way)
 HALF_SHUT, SHUT = 15, 25
 # Colosseum's three eye animations (pkx header 0x18 falling asleep, 0x1C waking, 0x20 a blink when idle), which XD plays
 # as its part animations too: (frame, face table frame, or None for the eyes as they rest). Falling asleep ends shut, as
@@ -512,6 +513,65 @@ def _iris_hole(gf_mat, tex_dict):
     if not tex or all(a >= 128 for a in tex['rgba_flipped'][3::4]):
         return None
     return units[1], tex
+
+
+IRIS_OVER = '#iris'   # an eye's iris, drawn over it as a part of its own (_iris_eyes)
+
+
+def _iris_eyes(gf_mats, tex_dict, regs):
+    """gf_mats with each eye that draws its iris itself split in two. Such an eye (Watchog's, Bronzor's and Unown's,
+    PDC_Iris_OpaALW and pm_unknown_IrisALW) is one solid part whose combiner starts with lerp(t0, t1, t2's alpha): its
+    iris (Iris1, its own small repeat of the eye's coordinates) where the eye is open (EyeNor's alpha), its eye sheet
+    (Eye1, the lids) elsewhere; the face tables move the sheet and the mask, not the iris. Drawn from its first texture
+    alone, the eye was the iris all over: it never closed, and its blinks only took away what was over it (Watchog's
+    glowing pupils), which showed the bare iris's rings. Now the eye is its sheet, and its iris is NAME + IRIS_OVER, an
+    iris as the other Pokémon have them (_iris_mask): see-through, seen through the mask, which moves with the sheet
+    (`faces_of` names the eye, whose tracks those are)."""
+    out = dict(gf_mats)
+    for name, m in gf_mats.items():
+        units = m.get('tex_coords') or []
+        r = (regs or {}).get(m.get('fsh'))
+        if (not r or m.get('blend_enabled') or 'iris' not in (m.get('shader') or '').lower() or len(units) < 3
+                or any(u['mapping'] != 0 or u['name'].lower() not in tex_dict for u in units[:3])):
+            continue
+        src, op, cmb = tev.program(r, m)[0][0][:3]
+        if (cmb & 15) != 4 or (src & 0xFFF) != 0x543 or (op >> 8 & 15) != 2:   # stage 0: lerp(t0, t1, t2 alpha)
+            continue
+        iris, eye, mask = units[:3]
+        out[name] = dict(m, tex_coords=[eye])
+        out[name + IRIS_OVER] = dict(m, name=name + IRIS_OVER, faces_of=name, blend_enabled=True, blend_src=6,
+                                     blend_dst=7, alpha_test=True, alpha_func=6, alpha_ref=0, depth_write=False,
+                                     tex_coords=[iris, dict(iris, name='DummyTex.tga', unit=1), mask])
+    return out
+
+
+def _draw_order(geometry, gf_mats):
+    """The see-through parts that write no depth (the game's XLU pass, which draws a joint's parts in their order) put
+    in the order the 3DS draws them, by their material's render layer and then priority, each where one of them was;
+    the rest stay as they are. In the file's order Venomoth's eyes were drawn over their pupils (its eye shell,
+    priority 1, is on the eyeball and its pupils, priority 2, in front of it, and nothing of them writes depth): its
+    eyes were blank pale blue balls."""
+    def see_through(m):
+        return bool(m) and m.get('blend_enabled') and not m.get('depth_write', True)
+    def key(g):
+        return gf_mats[g[1]].get('render_layer', 0), gf_mats[g[1]].get('render_priority', 0)
+    slots = [i for i, (_mn, mat_name, _f) in enumerate(geometry) if see_through(gf_mats.get(mat_name))]
+    parts = sorted((geometry[i] for i in slots), key=key)
+    out = list(geometry)
+    for i, part in zip(slots, parts):
+        out[i] = part
+    # The game draws a joint's parts, then its children's (parts on many joints, weighted, are the root's): where that
+    # still puts them out of order, those on a joint of their own go on the root too (weighted wholly to their joint),
+    # so that their order here is the order they are drawn in (Venomoth's eye shells are its head's, its pupils the root's).
+    drawn = sorted(slots, key=lambda i: (out[i][2]['parent_bone_index'], i))
+    if [key(out[i]) for i in drawn] != sorted(key(out[i]) for i in drawn):
+        for i in slots:
+            mn, mat_name, fields = out[i]
+            if fields['bone_weights'].type == SkinType.RIGID and fields['parent_bone_index'] != 0:
+                bone = fields['bone_weights'].bone_name
+                out[i] = (mn, mat_name, dict(fields, parent_bone_index=0, bone_weights=IRBoneWeights(
+                    type=SkinType.WEIGHTED, assignments=[(vi, [(bone, 1.0)]) for vi in range(len(fields['vertices']))])))
+    return out
 
 
 def _chandela_fire_mask(gf_mat, tex_dict):
@@ -917,9 +977,10 @@ def _special_material(gf_mat, tex_dict=None, images=None, max_size=256):
       shaders, added): glows whose strength is a constant the animations set; at rest it is 0, so nothing is drawn
       (and they are left out). Where EffA is lit at rest (Zygarde 50%'s green hexagonal glow), it tints its mask
       by stage 2's constant colour instead of drawing the raw white mask texture.
-    - Primal Kyogre's glowing lines (kyogresp Lay1 Core): meshes inside its body, drawn see-through over it without
-      a depth test, but only where its own shell is in front (the stencil). Here: the same colour and see-through,
-      with no depth test; the shell's outline isn't kept, so they would show over anything in front of Kyogre too.
+    - Primal Kyogre's glowing cores (kyogresp Lay1 Core, yellow and red): meshes inside its body, drawn see-through
+      over it without a depth test, but only where its glass (Lay0 Shell) is (the stencil). Here: the same colour and
+      see-through, laid on the glass by _window_cores and drawn with a depth test, so Kyogre's own fins and anything
+      in front of it hide them. Drawn with no depth test they showed through everything, as white smears.
     """
     if not gf_mat or not gf_mat.get('constants'):
         return None
@@ -972,15 +1033,116 @@ def _special_material(gf_mat, tex_dict=None, images=None, max_size=256):
         return nothing if max(_stage_constant(gf_mat, 3)[:3]) <= 0 else None
     if 'kyogresp_lay1_core' in shader:
         # stage 1: its colour; 2: toward its pale colour by the vertex shader's alpha (FIRE_GLOW, as for fire);
-        # 3: plus a dark one times its alpha; 5: times (stage 2's alpha + white), so twice; alpha: stage 4's
+        # 3: plus a dark one times its alpha; 5: times (the buffer's alpha + white) clamped to 1, so unchanged (taken as
+        # twice, the yellow and red came out white); alpha: stage 4's
         k1, k2, k3 = (_stage_constant(gf_mat, i) for i in (1, 2, 3))
-        twice = 1.0 + _stage_constant(gf_mat, 2)[3]
-        colour = [min(1.0, min(1.0, k2[c] * FIRE_GLOW + k1[c] * (1.0 - FIRE_GLOW) + k3[c] * k3[3]) * twice) for c in range(3)]
+        colour = [min(1.0, k2[c] * FIRE_GLOW + k1[c] * (1.0 - FIRE_GLOW) + k3[c] * k3[3]) for c in range(3)]
         mat = _plain_material(tuple(colour) + (_stage_constant(gf_mat, 4)[3],), translucent=True,
-                              blending=_drawn_as(OutputBlendEffect.ALPHA_BLEND, BlendFactor.SRC_ALPHA, BlendFactor.INV_SRC_ALPHA, 7))
+                              blending=_drawn_as(OutputBlendEffect.ALPHA_BLEND, BlendFactor.SRC_ALPHA, BlendFactor.INV_SRC_ALPHA, 3))
         mat.no_depth_update = True
         return mat
     return None
+
+
+def _window_cores(gf, gf_mats):
+    """Lay parts the 3DS draws only through glass onto that glass (Primal Kyogre's yellow and red cores, kyogresp Lay1
+    Core, under the windows of its Lay0 Shell): changes `gf`'s submeshes in place.
+
+    The 3DS draws such a part (stencil test 'equal') over everything, with no depth test, but only where the glass that
+    writes its number was drawn; a part that tests the number another such part leaves (red under yellow: yellow
+    counts the stencil down by one) goes through that one to its glass. The GameCube has no stencil, and drawn with no
+    depth test they showed through Kyogre's fins and everything in front of it. So each of its points moves to the
+    nearest point of its glass, a little in front of it, and only its triangles that face out through the glass are
+    kept (the 3DS culls their backs); one that goes through another keeps only its triangles that land on that one's
+    (Kyogre's red, over all of its back as a pink film otherwise). Drawn with a depth test, it is then seen only on
+    the glass."""
+    testers = {name: m['stencil'] for name, m in gf_mats.items()
+               if m.get('stencil') and m['stencil'][0] == 2 and 'kyogresp_lay1_core' in m['shader'].lower()}
+    if not testers:
+        return
+    writes = {}   # the stencil number a part leaves: glass replaces it (2) with its own; cores count it down (7) or up (6)
+    for name, m in gf_mats.items():
+        st = m.get('stencil')
+        if st and st[0] == 1 and st[2] == 2:
+            writes.setdefault(st[1], (name, 0))
+    for _ in range(4):
+        for name, st in testers.items():
+            if st[1] in writes and st[2] in (6, 7):
+                glass, depth = writes[st[1]]
+                writes.setdefault(st[1] + (1 if st[2] == 6 else -1), (glass, depth + 1))
+    sub = lambda x, y: (x[0] - y[0], x[1] - y[1], x[2] - y[2])
+    cross = lambda x, y: (x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0])
+    dot = lambda x, y: x[0] * y[0] + x[1] * y[1] + x[2] * y[2]
+    glasses = {glass for glass, _depth in writes.values()}
+    glass_tris = collections.defaultdict(list)   # by material: (a, b, c, unit normal, middle, radius)
+    points = []
+    for mesh in gf['meshes']:
+        for sm in mesh['submeshes']:
+            pos = sm['positions']
+            points.extend(pos)
+            for tri in (sm['triangles'] if sm['name'] in glasses else ()):
+                if max(tri) < len(pos):
+                    a, b, c = (pos[i] for i in tri)
+                    n = cross(sub(b, a), sub(c, a))
+                    length = math.sqrt(dot(n, n))
+                    if length > 1e-12:
+                        mid = tuple((a[k] + b[k] + c[k]) / 3.0 for k in range(3))
+                        glass_tris[sm['name']].append((a, b, c, tuple(k / length for k in n), mid,
+                                                       max(math.dist(mid, q) for q in (a, b, c))))
+    if not points:
+        return
+    size = math.dist([min(p[k] for p in points) for k in range(3)], [max(p[k] for p in points) for k in range(3)])
+    lift = size * 0.002   # (in front of the glass by this much per core it goes through: no flicker against it)
+
+    def nearest(p, tris):
+        best = None
+        for a, b, c, n, mid, radius in tris:
+            if best is not None and math.dist(p, mid) - radius >= best[0]:
+                continue
+            wa, wb, wc = _nearest_on_triangle(p, a, b, c)
+            q = tuple(wa * a[k] + wb * b[k] + wc * c[k] for k in range(3))
+            d = math.dist(p, q)
+            if best is None or d < best[0]:
+                best = (d, q, n)
+        return best
+
+    landed = collections.defaultdict(list)   # the triangles laid on the glass, by the stencil number they leave
+    order = sorted(((writes.get(st[1], (None, 0))[1], mi, si) for mi, mesh in enumerate(gf['meshes'])
+                    for si, sm in enumerate(mesh['submeshes']) for st in [testers.get(sm['name'])] if st))
+    for _rank, mi, si in order:   # (a core another goes through first)
+        sm = gf['meshes'][mi]['submeshes'][si]
+        st = testers[sm['name']]
+        glass, depth = writes.get(st[1], (None, 0))
+        tris = sorted(glass_tris.get(glass, []), key=lambda t: t[4])
+        if not tris or not sm['positions']:
+            sm['triangles'] = []
+            continue
+        moved, outward = [], []
+        for p in sm['positions']:
+            _d, q, n = nearest(p, tris)
+            # the glass's normal faces out of Kyogre (its back faces are culled, cull_mode 2, as the cores')
+            moved.append(tuple(q[k] + n[k] * lift * (depth + 1) for k in range(3)))
+            outward.append(n)
+        pos = sm['positions']
+        kept = []
+        for tri in sm['triangles']:
+            if max(tri) >= len(pos):
+                continue
+            a, b, c = (pos[i] for i in tri)
+            facing = cross(sub(b, a), sub(c, a))
+            out = tuple(sum(outward[i][k] for i in tri) for k in range(3))
+            if dot(facing, out) > 0:
+                kept.append(tri)
+        if depth:   # only where the part it goes through landed
+            under = [(a, b, c, None, tuple((a[k] + b[k] + c[k]) / 3.0 for k in range(3)),
+                      max(math.dist(tuple((a[k] + b[k] + c[k]) / 3.0 for k in range(3)), q) for q in (a, b, c)))
+                     for a, b, c in landed[st[1]]]
+            near = [bool(under) and nearest(q, under)[0] < lift * 3 for q in moved]
+            kept = [tri for tri in kept if all(near[i] for i in tri)]
+        if st[2] in (6, 7):
+            landed[st[1] + (1 if st[2] == 6 else -1)].extend(tuple(moved[i] for i in tri) for tri in kept)
+        sm['positions'] = moved
+        sm['triangles'] = kept
 
 
 def _outlined(gf_mat, tex_dict):
@@ -1346,7 +1508,7 @@ def _bake_plan(gf, gf_mats, tex_dict, shader_regs):
         if base is None:
             continue
         shader = (m.get('shader') or '').lower()
-        if 'firecore' in shader or 'firesten' in shader or m.get('stencil'):
+        if 'firecore' in shader or 'firesten' in shader or (m.get('stencil') and not _baked_anyway(m)):
             continue
         if (m.get('fsh') or '').lower().startswith('firegeom'):
             # twinkles a geometry shader makes of these points as it draws them, facing the view (Cosmog's and
@@ -1404,6 +1566,32 @@ def _bake_plan(gf, gf_mats, tex_dict, shader_regs):
                         and max(abs(a - b) for a, b in zip(share(baked), share(plain))) > TINT)):
                 plan[name] = ('lit', base, sets)
     return plan
+
+
+# Materials drawn from their combiner's result whatever the Pokémon's generation (_bake_plan), by shader name: Primal
+# Kyogre's body (kyogresp Lay2 BodyEnv: its blue body texture under a sphere map tinted by its constant colours, which
+# alone was pasted on as a picture, a pale glassy white) and its glass (kyogresp Lay0 Shell: its lines and windows, a
+# mask times its constant colours plus a sphere map, where the map alone was a white blob on its back)
+BAKED_ANYWAY = ('pm_kyogresp_lay0_', 'pm_kyogresp_lay2_bodyenv')
+
+
+def _baked_anyway(m):
+    return any(k in (m.get('shader') or '').lower() for k in BAKED_ANYWAY)
+
+
+# The lighting inputs the bake takes for these shaders, where tev.py's won't do: (the vertex shaders' alpha, which is the
+# view, 0 where a part faces the camera and toward 1 at its edges; the fragment's secondary colour). Primal Kyogre's body
+# adds the view to its blue before tinting its sphere map cyan, a rim: at tev.py's half all of it was the rim's cyan,
+# where the 3DS games show it deep blue. And its texture, where its mask shows it (its lines and dark top), is lit by the
+# secondary colour's red, which tev.py takes as nothing: the lines came out dull teal (green on the shiny).
+BAKED_LIGHT = {'pm_kyogresp_lay2_bodyenv': (0.0, (1.0, 0.0, 0.0, 0.0))}
+
+
+def _bake_light(m):
+    """(primary vertex colour, fragment secondary colour) the bake runs the material's combiner with"""
+    shader = (m.get('shader') or '').lower()
+    view, fsec = next((v for k, v in BAKED_LIGHT.items() if k in shader), (0.5, (0.0, 0.0, 0.0, 0.0)))
+    return (1.0, 1.0, 1.0, view), fsec
 
 
 def _unit_set(unit, sets):
@@ -1556,6 +1744,7 @@ def _baked_texture(gf_mat, regs, tex_dict, max_size, base, sets):
     prog = tev.program(regs, gf_mat)
     fn = tev.compile_program(prog)
     solid = not gf_mat.get('blend_enabled') and not gf_mat.get('alpha_test')
+    prim, fsec = _bake_light(gf_mat)
 
     # Prepare the 3 texture units once (constant average vs separable X/Y table vs rotated UV sampler)
     unit_info = []
@@ -1588,7 +1777,7 @@ def _baked_texture(gf_mat, regs, tex_dict, max_size, base, sets):
     get_cache = cache.get
 
     def eval_bytes(t0, t1, t2):
-        c = fn(t0, t1, t2)
+        c = fn(t0, t1, t2, prim, (1.0, 1.0, 1.0, 1.0), fsec)
         if solid:
             return bytes((int(round(c[0] * 255)), int(round(c[1] * 255)), int(round(c[2] * 255)), 255))
         return bytes((int(round(c[0] * 255)), int(round(c[1] * 255)), int(round(c[2] * 255)), int(round(c[3] * 255))))
@@ -2515,23 +2704,22 @@ def _sample_animations(gf_skel, order, bone_fields, unique_names, parsed_motions
             tracks.append(IRMaterialTrack(material_mesh_name=fields['id'], alpha=alpha, loop=loop))
         mat_tracks[mot_idx] = tracks
 
-    return sampled, mat_tracks, lengths
+    return sampled, mat_tracks, lengths, timelines
 
 
 def _face_layers(geometry, gf_mats, tex_dict, battle_blobs):
-    """The texture layers the face tables (FACE_TABLES) move, by mesh: [(mesh id, [(layer, offset at a table frame)])].
-    A layer is the eye's or mouth's texture (layer 0) or an iris's mask (layer 1: the eye's open part, which moves with
-    the eye, so the pupil shows where the eye is open), as _material_of makes them. The model's UVs already read each
-    texture where the idle puts it (_idle_materials), so a table frame's place is an offset from there: the HSD texture
-    translation T, read at UV - T, is scale * (translation at that frame - translation at rest), as u' = scale * (u - t)."""
+    """The texture layers of the face, by mesh: [(mesh id, [(layer, unit, key, mirrored)])], those the face tables
+    (FACE_TABLES, MOUTH_TABLE) walk. A layer is the eye's or mouth's texture (layer 0) or an iris's mask (layer 1: the
+    eye's open part, which moves with the eye, so the pupil shows where the eye is open), as _material_of makes them;
+    `unit` its 3DS texture coordinate and `key` the material whose tracks move it (an eye's own iris moves by the eye's:
+    _iris_eyes). Returns the face tables' tracks too, as {material: {unit: channels}} each, for the blinks."""
     tables = []
-    for index in FACE_TABLES:
+    for index in FACE_TABLES + (MOUTH_TABLE,):
         blob = battle_blobs[index] if index < len(battle_blobs) else None
         motion = gfmotion.read_gfmotion(blob) if blob else None
-        if motion and motion['uv']:
-            tables.append(motion['uv'])
-    if not tables:
-        return []
+        tables.append(motion['uv'] if motion and motion['uv'] else {})
+    if not any(tables):
+        return [], []
     out = []
     for mesh_name, mat_name, fields in geometry:
         gf_mat = gf_mats.get(mat_name)
@@ -2551,30 +2739,77 @@ def _face_layers(geometry, gf_mats, tex_dict, battle_blobs):
         if _iris_hole(gf_mat, tex_dict):   # (the pupil's hole: it moves with the iris's colour)
             units.append(gf_mat['tex_coords'][1])
         layers = []
+        key = gf_mat.get('faces_of', mat_name)
         for layer, unit in enumerate(units):
-            channels = next((t[mat_name][unit['unit']] for t in tables
-                             if unit['unit'] in t.get(mat_name, {})), None)
-            if not channels:
+            if not any(unit['unit'] in t.get(key, {}) for t in tables):
                 continue
-
             # A layer mirrored up and down (Morelull's eyes): HSD adds its V scale over its repeat (1 here) to a
             # mirrored layer's V translation (MakeTextureMtx), and the exporter takes that into the layer's own
             # translation but not into an animation's keys, so whenever an animation held the face the sheet moved its
             # whole height, which the mirrored wrap shows upside down: Morelull's eyes rested squeezed shut (the
             # sheet's bottom row for its top one), and its blinks opened them. The keys carry it here instead.
             mirrored = 1.0 if PICA_WRAP.get(unit['wrap_v']) == WrapMode.MIRROR else 0.0
-
-            def offset(frame, unit=unit, channels=channels, mirrored=mirrored):
-                if frame is None:
-                    return (0.0, mirrored)
-                d = [gfmotion.evaluate_track(channels[3 + k], frame, unit['translation'][k]) - unit['translation'][k]
-                     for k in range(2)]
-                u, v = (0.0 if abs(v) < 1e-6 else unit['scale'][k] * v for k, v in enumerate(d))
-                return (u, v + mirrored)
-            layers.append((layer, offset))
+            layers.append((layer, unit, key, mirrored))
         if layers:
             out.append((fields['id'], layers))
+    return out, tables[:len(FACE_TABLES)]
+
+
+def _cell_value(kfs, frame, rest):
+    """A face track's value at `frame`: its last key's at or before it. The sheets' cells are keyed a frame or two
+    apart, and what lies between two keys is no cell (the curve between them drifts off it), so a cell holds until
+    the next key."""
+    if not kfs:
+        return rest
+    value = kfs[0][1]
+    for f, v, _ in kfs:
+        if f > frame + 1e-6:
+            break
+        value = v
+    return value
+
+
+def _face_offset(unit, channels, frame, mirrored):
+    """Where a face layer reads its sheet at `frame` of the tracks `channels` (None: where it rests), as the HSD
+    texture translation T: the model's UVs already read each texture where the idle puts it (_idle_materials), and T,
+    read at UV - T, is scale * (translation at that frame - translation at rest), as u' = scale * (u - t)."""
+    if channels is None or frame is None:
+        return (0.0, mirrored)
+    d = [_cell_value(channels[3 + k], frame, unit['translation'][k]) - unit['translation'][k] for k in range(2)]
+    u, v = (0.0 if abs(v) < 1e-6 else unit['scale'][k] * v for k, v in enumerate(d))
+    return (u, v + mirrored)
+
+
+def _faces_moved(faces, channels_of, hold=False):
+    """The face layers channels_of(key, unit index) gives tracks for, as (mesh id, [(layer, offset(frame))]); `hold`
+    keeps the others too, where they rest."""
+    out = []
+    for mesh_id, layers in faces:
+        moved = []
+        for layer, unit, key, mirrored in layers:
+            channels = channels_of(key, unit['unit'])
+            if channels is None and not hold:
+                continue
+            moved.append((layer, lambda frame, unit=unit, channels=channels, mirrored=mirrored:
+                          _face_offset(unit, channels, frame, mirrored)))
+        if moved:
+            out.append((mesh_id, moved))
     return out
+
+
+def _expression_keys(timeline):
+    """keys_of for _face_tracks over a body motion: the layer's place at each frame sampled (`timeline`, the motion's
+    frame for each), where it changes, and at the end."""
+    def keys_of(offset):
+        keys = []
+        for i, f in enumerate(timeline):
+            at = offset(f)
+            if not keys or keys[-1][1] != at:
+                keys.append((i, at))
+        if keys[-1][0] != len(timeline) - 1:
+            keys.append((len(timeline) - 1, keys[-1][1]))
+        return keys
+    return keys_of
 
 
 def _uv_keys(values):
@@ -2650,6 +2885,8 @@ def build(model_data, tex_blobs, battle_blobs, name, max_texture=256, log=print,
     """
     gf = reuse['gf'] if reuse else gfmodel.read_gfmodel(model_data)
     gf_mats = {m['name']: m for m in gf['materials']}
+    if not reuse:
+        _window_cores(gf, gf_mats)
     tex_dict = _decode_texture_pack(tex_blobs)
 
     if reuse:
@@ -2659,13 +2896,14 @@ def build(model_data, tex_blobs, battle_blobs, name, max_texture=256, log=print,
         bone_fields = _clone_bone_fields(reuse['bone_fields'])
         parsed_motions = reuse['parsed_motions']
         slot_actions = reuse['slot_actions']
-        gf_mats = _idle_materials(gf_mats, parsed_motions, slot_actions)
+        gf_mats = _iris_eyes(_idle_materials(gf_mats, parsed_motions, slot_actions), tex_dict, smoke_regs)
         used_indices = reuse['used_indices']
         hideable = reuse['hideable']
         geometry = reuse['geometry']
         sampled = _clone_sampled(reuse['sampled'])
         mat_tracks = reuse['mat_tracks']
         lengths = reuse['lengths']
+        timelines = reuse['timelines']
         plan = reuse['plan']
         fire_layers = reuse['fire_layers']
         portrait_cache = reuse.get('portrait_cache')
@@ -2673,7 +2911,7 @@ def build(model_data, tex_blobs, battle_blobs, name, max_texture=256, log=print,
         portrait_cache = {} if portraits is not None else None
         order, orig_to_pos, unique_names, bone_fields = _prepare_skeleton(gf['skeleton'])
         parsed_motions, slot_actions, used_indices = _select_battle_motions(battle_blobs)
-        gf_mats = _idle_materials(gf_mats, parsed_motions, slot_actions)
+        gf_mats = _iris_eyes(_idle_materials(gf_mats, parsed_motions, slot_actions), tex_dict, smoke_regs)
         if not used_indices:
             # Create a minimal 2-frame static idle animation if a model has no motions
             parsed_motions = {0: {'frames': 1, 'loop': True, 'bones': {}, 'visibility': {}}}
@@ -2706,6 +2944,7 @@ def build(model_data, tex_blobs, battle_blobs, name, max_texture=256, log=print,
         shells, fire = _stencil_fires(gf, gf_mats, tex_dict, smoke_regs)
         clouds = _enclosing_cores(gf, gf_mats, fire)
         plan = _flat_plan(gf, gf_mats, tex_dict, smoke_regs or shader_regs or {})
+        plan.update(_bake_plan(gf, {n: m for n, m in gf_mats.items() if _baked_anyway(m)}, tex_dict, smoke_regs or {}))
         plan.update(_bake_plan(gf, gf_mats, tex_dict, shader_regs or {}))
         for mi, mesh in enumerate(gf['meshes']):
             mn = mesh['name']
@@ -2834,6 +3073,17 @@ def build(model_data, tex_blobs, battle_blobs, name, max_texture=256, log=print,
                         geometry.append((mn, sm['name'], part))
                 else:
                     geometry.append((mn, sm['name'], fields))
+                over = gf_mats.get(sm['name'] + IRIS_OVER)
+                if over:   # the eye's iris, over it (_iris_eyes): the iris's coordinates, and the mask's
+                    corners = [vi for f in faces for vi in f]
+                    at = [raw_uv0[vi] if vi < len(raw_uv0) else (0.0, 0.0) for vi in corners]
+                    geometry.append((mn, sm['name'] + IRIS_OVER, dict(
+                        fields, name=mesh_id + '_iris', id=mesh_id + '_iris', faces=[list(f) for f in faces],
+                        uv_layers=[IRUVLayer(name='UVMap', uvs=[_apply_uv_transform(u, v, over['tex_coords'][0])
+                                                                for u, v in at]),
+                                   IRUVLayer(name='UVMap.1', uvs=[_apply_uv_transform(u, v, over['tex_coords'][2])
+                                                                  for u, v in at])])))
+        geometry = _draw_order(geometry, gf_mats)
 
         # The puffs (_puffs): each on a joint of its own at its point, turned to the camera (JOBJ_BILLBOARD), a square
         # picture coloured as its smoke's cores are
@@ -2883,7 +3133,7 @@ def build(model_data, tex_blobs, battle_blobs, name, max_texture=256, log=print,
             log('  puffs: %d, turned to the camera' % len(puff_ids))
 
         hit = slot_actions[8][1][0] if slot_actions[8][1] else None
-        sampled, mat_tracks, lengths = _sample_animations(
+        sampled, mat_tracks, lengths, timelines = _sample_animations(
             gf['skeleton'], order, bone_fields, unique_names, parsed_motions, used_indices, geometry, hideable,
             hit_motion=hit if hit == HIT_MOTION else None
         )
@@ -2940,27 +3190,31 @@ def build(model_data, tex_blobs, battle_blobs, name, max_texture=256, log=print,
         for m in meshes:
             _undeform_normals(m, bones)
 
-    # Blinking: the game keeps a texture animation on until another names that texture, so every body animation holds
-    # the face where it rests, and the eye animations (EYE_ACTIONS) move it, from the face tables.
-    faces = _face_layers(geometry, gf_mats, tex_dict, battle_blobs)
+    # Faces: the game keeps a texture animation on until another names that texture, so every body animation names the
+    # face's layers, holding them where they rest or making its own faces with them (the 3DS battle motions key the eye
+    # and mouth sheets: a determined look to attack, eyes squeezed shut and the mouth open when hit, dazed and then shut
+    # eyes to faint), and the eye animations (EYE_ACTIONS) blink with the face tables.
+    faces, tables = _face_layers(geometry, gf_mats, tex_dict, battle_blobs)
     animation_sets = []
     for mot_idx in used_indices:
         tracks = sampled.get(mot_idx, [])
         loop = mot_idx in IDLE_SLOTS
-        last = lengths[mot_idx] - 1
-        held = _face_tracks(faces, lambda offset: [(0, offset(None)), (last, offset(None))], loop)
+        uv = parsed_motions[mot_idx].get('uv') or {}
+        moved = _faces_moved(faces, lambda key, unit: uv.get(key, {}).get(unit), hold=True)
+        expressions = _face_tracks(moved, _expression_keys(timelines[mot_idx]), loop)
         animation_sets.append(IRBoneAnimationSet(
             name='%s_m%02d' % (name, mot_idx),
             tracks=tracks,
             loop=loop,
-            material_tracks=_merged(mat_tracks.get(mot_idx, []) + held),
+            material_tracks=_merged(mat_tracks.get(mot_idx, []) + expressions),
         ))
         log('  m%02d        %3d frames, %d bones animated, %d keys' % (
             mot_idx, lengths[mot_idx], len(tracks),
             sum(len(k) for tr in tracks for ch in (tr.rotation, tr.location, tr.scale) for k in ch),
         ))
+    eyes = _faces_moved(faces, lambda key, unit: next((t[key][unit] for t in tables if unit in t.get(key, {})), None))
     eye_sets = []
-    for k, action in enumerate(EYE_ACTIONS if faces else ()):
+    for k, action in enumerate(EYE_ACTIONS if eyes else ()):
         last = action[-1][0]
         # Its joints hold still: the root at its rest, keyed over it, as retail eye animations' joints are (the game plays
         # only its texture animation; the launcher's Pokédex takes an animation's length from its joints). No alpha
@@ -2975,9 +3229,9 @@ def build(model_data, tex_blobs, battle_blobs, name, max_texture=256, log=print,
         eye_sets.append(len(animation_sets))
         animation_sets.append(IRBoneAnimationSet(
             name='%s_%s' % (name, ('sleep', 'wake', 'blink')[k]), tracks=[still], loop=False,
-            material_tracks=_face_tracks(faces, lambda offset: [(f, offset(at)) for f, at in action], False)))
+            material_tracks=_face_tracks(eyes, lambda offset: [(f, offset(at)) for f, at in action], False)))
     if faces:
-        log('  eyes: blink, sleep and wake on %d meshes' % len(faces))
+        log('  faces: expressions on %d meshes, blink, sleep and wake on %d' % (len(faces), len(eyes)))
 
     ir_model = IRModel(name=name, bones=bones, meshes=meshes, bone_animations=animation_sets)
     scene = IRScene(models=[ir_model], lights=[], cameras=[], fogs=[])
@@ -3038,6 +3292,7 @@ def build(model_data, tex_blobs, battle_blobs, name, max_texture=256, log=print,
             'plan': plan,
             'fire_layers': fire_layers,
             'lengths': lengths,
+            'timelines': timelines,
             'portrait_cache': portrait_cache,
             'undeformed_normals': [m.normals for m in meshes],
         }

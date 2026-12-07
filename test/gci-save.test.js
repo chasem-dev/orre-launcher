@@ -162,6 +162,13 @@ test('refuses a truncated export or a wrong block count', () => {
   assert.throws(() => convertGci(blocks), /block count/);
 });
 
+test('says how big a wrong-size file is, and names a raw save without the header', () => {
+  const { convertGciFor } = require('../src/gci-save');
+  assert.throws(() => convertGci(Buffer.alloc(0x40 + 100)), /This file is 164 bytes, where a \.gci export is 393,280\./);
+  assert.throws(() => convertGci(fixture().subarray(0x40)), /raw save without the \.gci header/);
+  assert.throws(() => convertGciFor(Buffer.alloc(43 * BLOCK), 'xd'), /XD: Gale of Darkness \.gci export .*raw save without the \.gci header/);
+});
+
 test('reads only .gci files', t => {
   const dir = tempDir(t);
   const file = path.join(dir, 'save.gci');

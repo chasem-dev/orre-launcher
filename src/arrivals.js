@@ -4,8 +4,9 @@
 // trade made with the game closed is shown the next time it runs, and a trade evolution waits for it too.
 //
 // An arrival: { id, game, kind: 'trade'|'shadowtrade'|'local', from, data (base64: the Pokémon as this game has it),
-// identity, place, evolvesInto (0 or the species it evolves into by trade), tradeId, at, saveTrainer (the trainer id of
-// the save it went into), restored (times it was put back) }.
+// identity, place, evolvesInto (0 or the species it evolves into by trade), partner (the species, the game's number, of
+// the Pokémon it was traded for: Karrablast and Shelmet evolve only for each other), tradeId, at, saveTrainer (the
+// trainer id of the save it went into), restored (times it was put back) }.
 //
 // A Pokémon the game can't find in its save ("error missing": a game left running from before saved over the trade, or
 // an older copy of the save was loaded) is never let go: its bytes are kept here, and the launcher puts it back into
@@ -98,10 +99,10 @@ class Arrivals {
     if (access.arrive) {
       let shown = { lines: [], art: [] };
       try { shown = this.describe(entry) || shown; } catch (error) { this.log(`Trades: couldn't describe the Pokémon (${error.message}).`); }
-      return access.arrive(entry.identity, entry.place, { evolve: Boolean(entry.evolvesInto), lines: shown.lines, art: shown.art });
+      return access.arrive(entry.identity, entry.place, { evolve: Boolean(entry.evolvesInto), partner: entry.partner || 0, lines: shown.lines, art: shown.art });
     }
     if (entry.evolvesInto && access.evolve) {
-      const result = await access.evolve(entry.identity, entry.place || { area: 'party', box: 0, slot: 0 });
+      const result = await access.evolve(entry.identity, entry.place || { area: 'party', box: 0, slot: 0 }, entry.partner || 0);
       if (result.ok) result.evolved = result.area === 'evolved' ? entry.evolvesInto : 0;   // ("ok evolved party 0 1 into N")
       return result;
     }

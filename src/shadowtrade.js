@@ -220,6 +220,8 @@ function liveAccess({ game, live, cardTrainerId, randomized = false, wait = ms =
     }
   }
   const command = (lines, before = null) => live.exclusive(() => commandNow(lines, before));
+  // (a trade evolution's partner, a line of its own after the command's: only for a game that reads it)
+  const partnerLine = partner => (partner && live.link?.has?.('trade-partner.1') ? `\npartner ${(partner >>> 0).toString(16)}` : '');
   async function commandNow(lines, before) {
     const now = current();
     if (!now?.head.loaded) throw new Error('Load your save in the game first.');
@@ -273,9 +275,11 @@ function liveAccess({ game, live, cardTrainerId, randomized = false, wait = ms =
       return command(`trade-take ${place.area} ${place.box} ${place.slot} ${hex(identity.species)} ${hex(identity.rnd)} ${hex(identity.trainer)}`);
     },
     tradeGive(data) { return command(`trade-give ${data.toString('hex')}`); },
-    evolve(identity, place) {
+    // partner: the species (this game's number) of the Pokémon it was traded for, which the game's trade evolution checks
+    // for Karrablast and Shelmet (a game whose hello says trade-partner.1; an older one never evolves those two)
+    evolve(identity, place, partner = 0) {
       const hex = n => (n >>> 0).toString(16);
-      return command(`evolve ${place.area} ${place.box} ${place.slot} ${hex(identity.species)} ${hex(identity.rnd)} ${hex(identity.trainer)}`);
+      return command(`evolve ${place.area} ${place.box} ${place.slot} ${hex(identity.species)} ${hex(identity.rnd)} ${hex(identity.trainer)}${partnerLine(partner)}`);
     },
     has(identity) {
       const now = current();
@@ -284,9 +288,9 @@ function liveAccess({ game, live, cardTrainerId, randomized = false, wait = ms =
     // A Pokémon that came from a trade, shown by the game (a game whose hello says arrive.1; arrivals.js): its notice, its
     // trade evolution when evolve, the card from `lines` (arrival-show.js) with the pictures in `art`, "Open PC" or "Close".
     ...(live.link?.has?.('arrive.1') ? {
-      arrive(identity, place, { evolve = false, lines = [], art = [] } = {}) {
+      arrive(identity, place, { evolve = false, partner = 0, lines = [], art = [] } = {}) {
         const hex = n => (n >>> 0).toString(16), at = place || { area: 'party', box: 0, slot: 0 };
-        return command([`arrive ${at.area} ${at.box} ${at.slot} ${hex(identity.species)} ${hex(identity.rnd)} ${hex(identity.trainer)} ${evolve ? 1 : 0}`, ...lines].join('\n'),
+        return command([`arrive ${at.area} ${at.box} ${at.slot} ${hex(identity.species)} ${hex(identity.rnd)} ${hex(identity.trainer)} ${evolve ? 1 : 0}${partnerLine(evolve && partner)}`, ...lines].join('\n'),
           () => art.forEach((picture, slot) => picture && live.link.send('art', { slot, w: picture.width, h: picture.height }, picture.rgba)));
       }
     } : {})

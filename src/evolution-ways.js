@@ -12,10 +12,14 @@
 const ITEMS = { 93: 'Sun Stone', 94: 'Moon Stone', 95: 'Fire Stone', 96: 'Thunder Stone', 97: 'Water Stone', 98: 'Leaf Stone',
   187: 'King\'s Rock', 192: 'Deep Sea Tooth', 193: 'Deep Sea Scale', 199: 'Metal Coat', 201: 'Dragon Scale', 218: 'Up-Grade',
   212: 'NeverMeltIce', 516: 'Sun Shard', 517: 'Moon Shard', 0x2a2: 'Prism Scale', 0x2a3: 'Whipped Dream', 0x2a4: 'Sachet' };
+// The fourth generation's items a Pokémon evolves traded holding, which the game has with Gen 4 battle rules (by their
+// numbers in Colosseum: generations/gen4-items.json). Only named here: without those rules the Pokémon evolve at a level,
+// and the Pokédex says how Platinum has it (platinumWay, which looks at ITEMS alone).
+const LATER_ITEMS = { 567: 'Dubious Disc', 570: 'Electirizer', 597: 'Magmarizer', 617: 'Protector', 623: 'Reaper Cloth' };
 const NO_CLOCK = 'The game keeps no time of day, so it can\'t evolve this way here.';
 const TYPE_NAMES = { 18: 'Fairy', 17: 'Dark', 14: 'Ice', 11: 'Grass' };
 
-const itemName = id => ITEMS[id] || 'an item';
+const itemName = id => ITEMS[id] || LATER_ITEMS[id] || 'an item';
 const article = name => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
 
 // The move the port's kind 16 names: Colosseum's numbers to 354, then a later generation's, numbered 3 past its own
@@ -59,6 +63,7 @@ function describe(kind, condition, { game = 'colosseum', speciesName = () => nul
     case 20: return from ? { text: `Level ${from} holding ${article(itemName(condition))}`, level: from } : { text: `Level up holding ${itemName(condition)}` };
     case 21: return { text: `High friendship, knowing ${article(TYPE_NAMES[condition] || 'a')}-type move` };
     case 22: return { text: `Level ${condition}, a Dark type in the party`, level: condition };
+    case 23: return { text: `Trade for ${article(speciesName(condition) || 'one Pokémon')}` };
   }
   return { text: 'A way of its own' };
 }
@@ -88,13 +93,11 @@ const capital = text => text[0].toUpperCase() + text.slice(1);
 const describeBytes = (row, at, options) => describe(row[at], row.readUInt16BE(at + 2), { ...options, from: row[at + 1] });
 
 // How the 3DS and DS games have a generation 5 or 6 Pokémon evolve, where this game does it another way: what the
-// game has no way for (time of day, rain, the console upside down, a trade for one species, affection, the Dusk and
-// Shiny Stones), by the Pokémon it evolves into (its National Pokédex number)
+// game has no way for (time of day, rain, the console upside down, affection, the Dusk and Shiny Stones), by the Pokémon
+// it evolves into (its National Pokédex number)
 const CANON_WAYS = {
   573: 'In Black and White, it evolves with a Shiny Stone. This game has none, so it evolves at level 35.',
-  589: 'In Black and White, it evolves when traded for a Shelmet. Here, any trade does.',
   609: 'In Black and White, it evolves with a Dusk Stone. This game has none, so it evolves at level 35.',
-  617: 'In Black and White, it evolves when traded for a Karrablast. Here, any trade does.',
   671: 'In X and Y, it evolves with a Shiny Stone. This game has none, so it evolves at level 35.',
   681: 'In X and Y, it evolves with a Dusk Stone. This game has none, so it evolves at level 35.',
   687: 'In X and Y, it evolves at level 30 while the 3DS is held upside down. This game has nothing like it, so level 30 alone does.',
@@ -159,4 +162,4 @@ function platinumOnly(into) {
   return out;
 }
 
-module.exports = { describe, describeBytes, overlappingLevels, platinumWay, platinumOnly, regionalOnly, ITEMS };
+module.exports = { describe, describeBytes, overlappingLevels, platinumWay, platinumOnly, regionalOnly, ITEMS, LATER_ITEMS };

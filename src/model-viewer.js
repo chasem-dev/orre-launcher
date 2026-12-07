@@ -151,7 +151,7 @@ export function createViewer(canvas, { onFrame = null, portrait = false } = {}) 
       }
       return variants.get(key);
     };
-    const makeMesh = shape => {
+    const makeMesh = (shape, index) => {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(shape.position.length), 3).setUsage(THREE.DynamicDrawUsage));
       geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(shape.normal.length), 3).setUsage(THREE.DynamicDrawUsage));
@@ -166,9 +166,10 @@ export function createViewer(canvas, { onFrame = null, portrait = false } = {}) 
       mesh.frustumCulled = false;
       // The game's passes in its order (HSD_JObjDispAll): solid parts, then cut-out and see-through ones that write
       // the depth, then those that don't (RENDER_XLU | RENDER_NO_ZUPDATE). Sorted only by distance, Gastly's gas was
-      // drawn over the puffs around it.
+      // drawn over the puffs around it. In each pass the parts go in the model's order, as the game draws them, not
+      // nearest last: sorted by distance, Venomoth's pupils showed through the pale shell the game draws over them.
       const source = data.materials[shape.material];
-      mesh.renderOrder = !source.xlu ? 0 : source.zUpdate ? 1 : 2;
+      mesh.renderOrder = (!source.xlu ? 0 : source.zUpdate ? 1 : 2) * 0x10000 + index;
       turntable.add(mesh);
       return { shape, mesh, geometry };
     };

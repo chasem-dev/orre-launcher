@@ -131,6 +131,7 @@ How a Pokémon evolves, for `evolutions` and `evolvesFrom`:
 | `"item": "Moon Stone"` | With that item used on it. |
 | `"friendship": true` | Levelling up with high friendship. `"day"` and `"night"` never happen, as the game keeps no time of day. |
 | `"trade": true` | When traded, or `"trade": "Metal Coat"` traded holding that item. |
+| `"trade": true, "tradeFor": "Shelmet"` | When traded for that Pokémon only, as Karrablast does. |
 | `"knowsMove": "Ancient Power"` | Levelling up while it knows that move. |
 | `"withPokemon": "Remoraid"` | Levelling up with that Pokémon in the party. |
 | `"beauty": 170` | Levelling up with that much Beauty, which this game has no way to raise, as Feebas. |
@@ -146,7 +147,8 @@ Evolution items are the Sun, Moon, Fire, Thunder, Water and Leaf Stones, King's 
 Coat, Dragon Scale, Up-Grade, NeverMeltIce, Prism Scale, Whipped Dream and Sachet. The game has no others, so an item from
 Generation 4 on evolves the Pokémon at a level instead, as the later generations' own Pokémon do: the Dusk, Dawn and Shiny
 Stones, Razor Claw, Razor Fang and Ice Stone at 35, the Oval Stone at 25, the Electirizer, Magmarizer, Reaper Cloth and
-Dubious Disc at 40, and the Protector at 45, whether it's used, held or traded.
+Dubious Disc at 40, and the Protector at 45, whether it's used, held or traded. With Generation 4 battle rules the game has
+the Electirizer, Magmarizer, Reaper Cloth, Dubious Disc and Protector, so `"trade"` with one of them is a trade holding it.
 
 With `evolvesFrom`, give a way the Pokémon's own evolutions don't use. A Kirlia that reaches level 30 becomes Gardevoir,
 so another evolution at level 30 clashes with it; a stone, a held item in a trade, or a move it has to know doesn't. A

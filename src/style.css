@@ -2325,6 +2325,12 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .se-portrait:not(.ready) { animation: se-portrait-wait 1.2s ease-in-out infinite alternate; }
 @keyframes se-portrait-wait { from { opacity: .55; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .se-portrait:not(.ready) { animation: none; } }
+/* Story editor: a Pokémon made a Shadow Pokémon (its switch), one whose generation or pack is off, the Shadow list's headings */
+.se-check.se-shadow-toggle { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; font-size: 13px; }
+.se-check.se-shadow-toggle small { color: var(--dex-muted); font-weight: 400; margin-left: 4px; }
+.se-tile.off { opacity: .55; }
+.se-tile.off .se-tile-name b { text-decoration: line-through; }
+.se-list-label { margin: 10px 8px 4px; color: var(--dex-muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .se-portrait.small { width: 38px; height: 38px; border-radius: 9px; }
 .se-result:has(> .se-portrait) { grid-template-columns: auto minmax(0, 1fr); column-gap: 9px; }
 .se-result > .se-portrait { grid-row: 1 / span 3; align-self: center; }

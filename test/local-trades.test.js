@@ -173,3 +173,35 @@ test('it opens only with both saves there', () => {
   assert.throws(() => trades.open(), /Play xd once/);
   assert.equal(trades.view('colosseum').saves.xd.notice, 'Play xd once.');
 });
+
+test('Karrablast and Shelmet traded for each other both evolve, each game told what it was traded for; for another Pokémon they don\'t', async () => {
+  const later = game => ({ ...anyReceiver(game), gen6Pokemon: true, gen6Moves: true, gen6Items: true });
+  const xdOf = options => tc.convert('colosseum', colosseum(options), later('xd')).bytes;
+  const run = async (xdPick) => {
+    const dir = folder();
+    const saves = { colosseum: fakeSave('colosseum', [colosseum({ species: 614, rnd: 0x21, nickname: 'KARRABLAST' }), colosseum({ species: 197, rnd: 7 })]),
+      xd: fakeSave('xd', [xdPick, xdOf({ species: 196, rnd: 11 })]) };
+    const arrivals = new Arrivals({ folder: path.join(dir, 'arrivals') });
+    const trades = new LocalTrades({ folder: dir, accessFor: game => saves[game].access, receiverFor: later, arrivals, find: (read, identity) => read.find(identity) });
+    trades.open();
+    trades.pick('colosseum', { area: 'party', box: 0, slot: 0 });
+    trades.pick('xd', { area: 'party', box: 0, slot: 0 });
+    const view = trades.view('colosseum');
+    await trades.trade();
+    return { view, waiting: arrivals.pending().map(each => [each.game, each.evolvesInto, each.partner]).sort(), arrivals };
+  };
+  const pair = await run(xdOf({ species: 642, rnd: 0x31, nickname: 'SHELMET' }));
+  assert.equal(pair.view.picks.colosseum.evolvesInto, 615, 'Karrablast becomes Escavalier in XD (the page in Colosseum\'s numbers)');
+  assert.equal(pair.view.picks.xd.evolvesInto, 643, 'Shelmet becomes Accelgor in Colosseum');
+  // each game's partner is the Pokémon that left its save, in its own numbers: Colosseum gave a Karrablast (614), XD a Shelmet (644)
+  assert.deepEqual(pair.waiting, [['colosseum', 643, 614], ['xd', 617, 644]]);
+  // the game is asked with the partner: a game that shows arrivals gets it with the arrive command
+  const asked = [];
+  const entry = pair.arrivals.pending('xd')[0];
+  await pair.arrivals.show(entry, { arrive: async (identity, place, options) => { asked.push(options.partner); return { ok: true }; } });
+  await pair.arrivals.show(entry, { evolve: async (identity, place, partner) => { asked.push(partner); return { ok: true, area: 'evolved' }; } });
+  assert.deepEqual(asked, [644, 644]);
+  const other = await run(xdOf({ species: 25, rnd: 0x41, nickname: 'PIKACHU' }));
+  assert.equal(other.view.picks.colosseum.evolvesInto, 0, 'Karrablast for a Pikachu: no evolution');
+  assert.deepEqual(other.waiting.map(([game, into]) => [game, into]), [['colosseum', 0], ['xd', 0]]);
+});

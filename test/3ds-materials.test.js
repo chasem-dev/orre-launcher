@@ -201,3 +201,130 @@ print(json.dumps({'puffs': [[p[1], p[3], p[4], round(p[5], 1), p[6]] for p in pu
   assert.deepEqual(out.keys, [[0, -0], [4, -0.125], [8, -0.25], [12, -0.375], [16, -0.5], [20, -0.625], [24, -0.75], [28, -0.875], [32, -0], [36, -0.125]]);
   assert.equal(out.hidden, 0);
 });
+
+test('3DS models: Primal Kyogre\'s cores are laid on its glass, only where the 3DS shows them', { skip: !python }, () => {
+  const out = JSON.parse(run(`
+import ast, json, math, collections
+src = open(sys.argv[1] + '/convert.py', encoding='utf-8').read()
+want = {'_window_cores', '_nearest_on_triangle', '_bake_light'}
+body = [n for n in ast.parse(src).body if (isinstance(n, ast.FunctionDef) and n.name in want)
+        or (isinstance(n, ast.Assign) and any(getattr(t, 'id', '') == 'BAKED_LIGHT' for t in n.targets))]
+scope = {'math': math, 'collections': collections}
+exec(compile(ast.Module(body=body, type_ignores=[]), 'convert.py', 'exec'), scope)
+glass = {'shader': 'PDC_pm_kyogresp_Lay0_ShellALW', 'stencil': (1, 251, 2)}
+yellow = {'shader': 'PDC_pm_kyogresp_Lay1_Core_YellowGRE', 'stencil': (2, 251, 7)}
+red = {'shader': 'PDC_pm_kyogresp_Lay1_Core_RedGRE', 'stencil': (2, 250, 6)}
+def sm(name, positions, triangles):
+    return {'name': name, 'positions': positions, 'triangles': triangles}
+gf = {'meshes': [{'submeshes': [
+    sm('Glass', [(-10, -10, 10), (10, -10, 10), (10, 10, 10), (-10, 10, 10)], [(0, 1, 2), (0, 2, 3)]),   # faces +z
+    # under the glass: a triangle facing it, and one facing away (its back, which the 3DS culls)
+    sm('Yellow', [(0, 0, 0), (4, 0, 0), (0, 4, 0)], [(0, 1, 2), (0, 2, 1)]),
+    # red goes through yellow: a triangle over it, and one beside it (no yellow there)
+    sm('Red', [(1, 1, -2), (2, 1, -2), (1, 2, -2), (-9, -9, -2), (-8, -9, -2), (-9, -8, -2)], [(0, 1, 2), (3, 4, 5)])]}]}
+scope['_window_cores'](gf, {'Glass': glass, 'Yellow': yellow, 'Red': red})
+subs = {s['name']: s for s in gf['meshes'][0]['submeshes']}
+print(json.dumps({n: [[[round(c, 3) for c in subs[n]['positions'][i]] for i in t] for t in subs[n]['triangles']]
+                  for n in ('Yellow', 'Red')} | {'light': scope['_bake_light']({'shader': 'PDC_pm_kyogresp_Lay2_BodyEnvGRE'}),
+                                                 'other': scope['_bake_light']({'shader': 'PDC_pm0792_Body'})}))
+`));
+  // lift = 0.2% of the model's size (sqrt(20^2 + 20^2 + 12^2) = 30.7): yellow just in front of the glass, red in front of it
+  assert.deepEqual(out.Yellow, [[[0, 0, 10.061], [4, 0, 10.061], [0, 4, 10.061]]]);
+  assert.deepEqual(out.Red, [[[1, 1, 10.123], [2, 1, 10.123], [1, 2, 10.123]]]);
+  // the body baked face-on and lit (its texture by the secondary colour's red); the others as tev.py takes them
+  assert.deepEqual(out.light, [[1, 1, 1, 0], [1, 0, 0, 0]]);
+  assert.deepEqual(out.other, [[1, 1, 1, 0.5], [0, 0, 0, 0]]);
+});
+
+test('3DS models: an eye that draws its iris itself becomes its lid sheet with the iris over it (Watchog\'s blink)', { skip: !python }, () => {
+  const out = JSON.parse(run(`
+import ast, json, tev
+src = open(sys.argv[1] + '/convert.py', encoding='utf-8').read()
+body = [n for n in ast.parse(src).body if (isinstance(n, ast.FunctionDef) and n.name == '_iris_eyes')
+        or (isinstance(n, ast.Assign) and any(getattr(t, 'id', '') == 'IRIS_OVER' for t in n.targets))]
+scope = {'tev': tev}
+exec(compile(ast.Module(body=body, type_ignores=[]), 'convert.py', 'exec'), scope)
+# stage 0: lerp(t0, t1, t2's alpha) (sources 3, 4, 5; the third operand its alpha), the others pass it on
+LERP = {0xC0: 0x00000543, 0xC1: 0x00000200, 0xC2: 0x00000004, **{b: 0x000F000F for b in tev.STAGES[1:]}}
+PLAIN = {0xC0: 0x000E0003, **{b: 0x000F000F for b in tev.STAGES[1:]}}
+unit = lambda name, k, scale=(1.0, 1.0): {'name': name, 'unit': k, 'mapping': 0, 'scale': scale, 'rotation': 0.0, 'translation': (1.0, 0.0), 'wrap_u': 2, 'wrap_v': 2}
+units = [unit('Iris1.tga', 0, (-4.0, 4.0)), unit('Eye1.tga', 1), unit('EyeNor.tga', 2)]
+mats = {'LEye': {'name': 'LEye', 'shader': 'PDC_Iris_OpaALW', 'fsh': 'L', 'tex_coords': units, 'constants': [], 'constant_of': []},
+        'Body': {'name': 'Body', 'shader': 'PTS_Def_BodyALW', 'fsh': 'P', 'tex_coords': units, 'constants': [], 'constant_of': []},
+        'Plain': {'name': 'Plain', 'shader': 'PDC_Iris_OpaALW', 'fsh': 'P', 'tex_coords': units, 'constants': [], 'constant_of': []}}
+tex = {'iris1.tga': {}, 'eye1.tga': {}, 'eyenor.tga': {}}
+got = scope['_iris_eyes'](mats, tex, {'L': LERP, 'P': PLAIN})
+over = got.get('LEye#iris')
+print(json.dumps({'names': sorted(got), 'eye': [u['name'] for u in got['LEye']['tex_coords']],
+                  'iris': [u['name'] for u in over['tex_coords']], 'faces_of': over['faces_of'],
+                  'drawn': [over['blend_enabled'], over['depth_write']], 'plain': [u['name'] for u in got['Plain']['tex_coords']]}))
+`));
+  // the eye is its sheet alone (the face tables move it); its iris another part, an iris seen through the eye's mask
+  // that moves by the eye's tracks; a body, or an iris shader whose first stage isn't that blend, stays as it was
+  assert.deepEqual(out, { names: ['Body', 'LEye', 'LEye#iris', 'Plain'], eye: ['Eye1.tga'], iris: ['Iris1.tga', 'DummyTex.tga', 'EyeNor.tga'],
+    faces_of: 'LEye', drawn: [true, false], plain: ['Iris1.tga', 'Eye1.tga', 'EyeNor.tga'] });
+});
+
+test('3DS models: see-through parts are drawn in the 3DS\'s order, on one joint where needed (Venomoth\'s pupils)', { skip: !python }, () => {
+  const out = JSON.parse(run(`
+import ast, json
+from types import SimpleNamespace as NS
+src = open(sys.argv[1] + '/convert.py', encoding='utf-8').read()
+body = [n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == '_draw_order']
+scope = {'SkinType': NS(RIGID='rigid', WEIGHTED='weighted'), 'IRBoneWeights': lambda **k: NS(**k)}
+exec(compile(ast.Module(body=body, type_ignores=[]), 'convert.py', 'exec'), scope)
+see = lambda p: {'blend_enabled': True, 'depth_write': False, 'render_layer': 1, 'render_priority': p}
+mats = {'Body': {'depth_write': True}, 'Pupil': see(2), 'Shell': see(1), 'Glint': see(3)}
+part = lambda bone, rigid: {'parent_bone_index': bone, 'vertices': [(0, 0, 0)] * 2,
+                            'bone_weights': NS(type='rigid' if rigid else 'weighted', bone_name='Head' if rigid else None)}
+def order(geometry):
+    out = scope['_draw_order'](geometry, mats)
+    return [[g[1], g[2]['parent_bone_index'], g[2]['bone_weights'].type] for g in out]
+venomoth = [('A', 'Body', part(0, False)), ('B', 'Pupil', part(0, False)), ('C', 'Shell', part(4, True)), ('D', 'Glint', part(4, True))]
+same_joint = [('A', 'Body', part(0, False)), ('B', 'Pupil', part(4, True)), ('C', 'Shell', part(4, True))]
+in_order = [('C', 'Shell', part(0, False)), ('B', 'Pupil', part(4, True))]
+shell = scope['_draw_order'](venomoth, mats)[1][2]['bone_weights']
+print(json.dumps({'venomoth': order(venomoth), 'same joint': order(same_joint), 'in order': order(in_order),
+                  'weights': shell.assignments}))
+`));
+  // the shell (priority 1) before the pupils (2) and the glints (3), all on the root so the game draws them in that order
+  assert.deepEqual(out.venomoth, [['Body', 0, 'weighted'], ['Shell', 0, 'weighted'], ['Pupil', 0, 'weighted'], ['Glint', 0, 'weighted']]);
+  assert.deepEqual(out.weights, [[0, [['Head', 1.0]]], [1, [['Head', 1.0]]]]);
+  // on one joint already: only the order changes; already drawn in order: nothing does
+  assert.deepEqual(out['same joint'], [['Body', 0, 'weighted'], ['Shell', 4, 'rigid'], ['Pupil', 4, 'rigid']]);
+  assert.deepEqual(out['in order'], [['Shell', 0, 'weighted'], ['Pupil', 4, 'rigid']]);
+});
+
+test('3DS models: a battle motion\'s faces play from its eye and mouth tracks, a cell held to the next key (Tepig\'s attack)', { skip: !python }, () => {
+  const out = JSON.parse(run(`
+import ast, json
+src = open(sys.argv[1] + '/convert.py', encoding='utf-8').read()
+want = {'_cell_value', '_face_offset', '_faces_moved', '_expression_keys'}
+body = [n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name in want]
+scope = {}
+exec(compile(ast.Module(body=body, type_ignores=[]), 'convert.py', 'exec'), scope)
+# an eye sheet two cells wide (scale 2), resting at translation (1, 0); a mouth at (1, 0.75), scale 1
+eye = {'unit': 0, 'scale': (2.0, 1.0), 'translation': (1.0, 0.0)}
+mouth = {'unit': 0, 'scale': (1.0, 1.0), 'translation': (1.0, 0.75)}
+faces = [('eye', [(0, eye, 'Eye', 0.0)]), ('mouth', [(0, mouth, 'Mouth', 0.0)])]
+# the attack: the eye's translation U keyed 1 -> 0.5 (the determined column) at frame 3 and back at 6, with a slope
+# that drifts the curve between keys off the cells; no mouth track
+step = lambda keys: [(f, v, 0.3) for f, v in keys]
+uv = {'Eye': {0: [[], [], [], step([(0, 1.0), (2, 1.0), (3, 0.5), (5, 0.5), (6, 1.0)]), []]}}
+moved = scope['_faces_moved'](faces, lambda key, unit: uv.get(key, {}).get(unit), hold=True)
+keys = scope['_expression_keys']([0, 1, 2, 3, 4, 5, 6, 7])
+# a hit drawn out (_hit_timeline): fractional frames, a cell until the next key
+slow = scope['_expression_keys']([0, 1.5, 2.5, 2.9, 3.0, 6.0])
+blink = scope['_faces_moved'](faces, lambda key, unit: uv.get(key, {}).get(unit))
+print(json.dumps({'attack': {m: [[f, list(o)] for f, o in keys(off)] for m, ((_, off),) in moved},
+                  'hit': [[f, list(o)] for f, o in slow(moved[0][1][0][1])],
+                  'blink': [m for m, _ in blink]}))
+`));
+  // the eye reads the next column (-1 = 2 x (0.5 - 1)) from frame 3 to 5, exactly, and its keys are only where it changes
+  assert.deepEqual(out.attack.eye, [[0, [0, 0]], [3, [-1, 0]], [6, [0, 0]], [7, [0, 0]]]);
+  // a layer the motion doesn't move is still named, where it rests (the game keeps the last animation's place)
+  assert.deepEqual(out.attack.mouth, [[0, [0, 0]], [7, [0, 0]]]);
+  assert.deepEqual(out.hit, [[0, [0, 0]], [4, [-1, 0]], [5, [0, 0]]]);
+  // the blinks move only the layers a face table names
+  assert.deepEqual(out.blink, ['eye']);
+});

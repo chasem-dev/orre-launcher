@@ -369,4 +369,4 @@ function create() {
 const DOLL_ARCHIVE = 'pkx_migawari.fsys';
 
 module.exports = { DOLL_ARCHIVE, create, readPokedex, discLooks, classify, displayName, messageText, png, relData, readMessages, readDol, dolOffset, spritesOf, withShinySprite,
-  SPECIES, TYPES, TYPE_NAMES, ABILITY_MESSAGES, GIFTS, BONUS_DISC_GIFTS };
+  SPECIES, TYPES, TYPE_NAMES, MESSAGES, ABILITY_MESSAGES, GIFTS, BONUS_DISC_GIFTS };

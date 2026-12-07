@@ -16,7 +16,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const savePokemon = require('./save-pokemon');
 const convert = require('./trade-convert');
-const { summary, tradeEvolution } = require('./online-trades');
+const { summary, tradeEvolution, speciesOf } = require('./online-trades');
 
 const STATE_VERSION = 1;
 const HISTORY = 30;
@@ -131,11 +131,12 @@ class LocalTrades {
   }
 
   // What the other game would make of a Pokémon of `game`'s (its bytes): its problems, and its trade evolution there.
-  judge(game, bytes) {
+  // partner: the Pokémon the other game gives for it (that game's bytes), which Karrablast's and Shelmet's need.
+  judge(game, bytes, partner = null) {
     const to = otherGame(game);
     try {
       const made = convert.convert(game, bytes, { ...this.receiverFor(to), game: to });
-      return { problems: made.problems.map(problem => problem.text), bytes: made.bytes, evolvesInto: made.bytes && !made.problems.length ? tradeEvolution(to, made.bytes) : 0 };
+      return { problems: made.problems.map(problem => problem.text), bytes: made.bytes, evolvesInto: made.bytes && !made.problems.length ? tradeEvolution(to, made.bytes, partner) : 0 };
     } catch (_) { return { problems: ['That Pokémon\'s data is damaged.'], bytes: null, evolvesInto: 0 }; }
   }
 
@@ -219,7 +220,7 @@ class LocalTrades {
       for (const side of order) {
         if (side.given) continue;
         const from = entry.sides.find(each => each !== side);
-        const made = this.judge(from.game, unb64(from.data));
+        const made = this.judge(from.game, unb64(from.data), unb64(side.data));
         if (!made.bytes || made.problems.length) {
           // the game's settings changed since (a later generation turned off): both go back
           entry.stage = 'returning';
@@ -262,7 +263,7 @@ class LocalTrades {
       for (const side of entry.sides) {
         const from = entry.sides.find(each => each !== side);
         this.arrivals.add({ game: side.game, kind: 'local', from: `your ${label(from.game)} save`, data: side.placed.data, identity: side.placed.identity,
-          place: side.placed.place, evolvesInto: side.evolvesInto || 0, tradeId: `${entry.tradeId}:${side.game}` });
+          place: side.placed.place, evolvesInto: side.evolvesInto || 0, partner: speciesOf(unb64(side.data)), tradeId: `${entry.tradeId}:${side.game}` });
       }
     }
     this.state.journal = this.state.journal.filter(each => each !== entry);
@@ -307,7 +308,8 @@ class LocalTrades {
         model: this.isOpen && read ? this.modelView(game, read.model, viewer) : null };
       const pick = this.picks[game];
       if (pick && this.isOpen) {
-        const bytes = unb64(pick.data), judged = this.judge(game, bytes);
+        const other = this.picks[otherGame(game)];
+        const bytes = unb64(pick.data), judged = this.judge(game, bytes, other ? unb64(other.data) : null);
         picks[game] = { place: pick.place, summary: summary(game, bytes, viewer), problems: judged.problems,
           evolvesInto: judged.evolvesInto ? speciesFor(viewer, otherGame(game), judged.evolvesInto) : 0 };
       } else picks[game] = null;

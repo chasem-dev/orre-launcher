@@ -429,7 +429,7 @@ export function createParticles(particles) {
     const mesh = new THREE.Mesh(geometry, batch.material);
     mesh.frustumCulled = false;
     // after the model, in the order the files have them (the game draws its particles in a pass after the models)
-    mesh.renderOrder = 10 + [...batches.keys()].indexOf(batch.def);
+    mesh.renderOrder = 3 * 0x10000 + [...batches.keys()].indexOf(batch.def);   // (model-viewer.js puts the model's passes below 3 * 0x10000)
     group.add(mesh);
     Object.assign(batch, { capacity, mesh, geometry });
   }

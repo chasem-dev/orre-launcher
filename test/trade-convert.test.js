@@ -108,6 +108,70 @@ test('a trade evolution is foreseen as the game would see it: the item, an Evers
   assert.deepEqual([card.species, card.nickname, card.level, card.otName, card.otId, card.evolvesInto], [64, 'KADABRA', 30, 'LEO', 0x618b, 0]);
 });
 
+test('the later generations\' trade evolutions are foreseen too, in both games\' numbers', () => {
+  const later = { ...anyReceiver('xd'), gen6Pokemon: true, gen6Moves: true, gen6Items: true, gen7Pokemon: true, gen7Moves: true, gen7Items: true };
+  const inXd = bytes => tc.convert('colosseum', bytes, later).bytes;
+  // traded: Boldore, Gurdurr, Phantump, Pumpkaboo and its other sizes' rows, and the Alolan Graveler's row
+  for (const [from, into] of [[551, 552], [559, 560], [734, 735], [736, 737], [767, 770], [768, 771], [769, 772], [786, 787]]) {
+    assert.equal(tradeEvolution('colosseum', colosseum({ species: from })), into, `${from} in Colosseum`);
+    assert.equal(tradeEvolution('xd', inXd(colosseum({ species: from }))), into + 2, `${from} in XD`);
+    assert.equal(tradeEvolution('colosseum', colosseum({ species: from, item: 195 })), 0, 'an Everstone stops it');
+  }
+  // traded holding a fourth generation's item (Gen 4 battle rules give the game them): Rhydon, Electabuzz, Magmar,
+  // Porygon2, Dusclops
+  for (const [from, item, into] of [[112, 617, 490], [125, 570, 492], [126, 597, 493], [233, 567, 500], [362, 623, 503]]) {
+    assert.equal(tradeEvolution('colosseum', colosseum({ species: from, item })), into);
+    assert.equal(tradeEvolution('colosseum', colosseum({ species: from })), 0, 'not without the item');
+    assert.equal(tradeEvolution('xd', inXd(colosseum({ species: from, item }))), into + 2, 'XD numbers the item and the Pokémon its own way');
+  }
+});
+
+test('Karrablast and Shelmet evolve only when traded for each other', () => {
+  const later = { ...anyReceiver('xd'), gen6Pokemon: true, gen6Moves: true, gen6Items: true };
+  const karrablast = colosseum({ species: 614 }), shelmet = colosseum({ species: 642, rnd: 0x77 }), kadabra = colosseum({ species: 64, rnd: 5 });
+  assert.equal(tradeEvolution('colosseum', karrablast, shelmet), 615, 'Karrablast for a Shelmet: Escavalier');
+  assert.equal(tradeEvolution('colosseum', shelmet, karrablast), 643, 'Shelmet for a Karrablast: Accelgor');
+  assert.equal(tradeEvolution('colosseum', karrablast, kadabra), 0, 'for another Pokémon: no evolution');
+  assert.equal(tradeEvolution('colosseum', shelmet, colosseum({ species: 642, rnd: 9 })), 0, 'nor for another Shelmet');
+  assert.equal(tradeEvolution('colosseum', karrablast), 0, 'nor with the other unknown');
+  assert.equal(tradeEvolution('colosseum', colosseum({ species: 614, item: 195 }), shelmet), 0, 'an Everstone stops it');
+  // in XD, with XD's numbers on both sides (the partner is the one leaving that save)
+  const xdKarrablast = tc.convert('colosseum', karrablast, later).bytes, xdShelmet = tc.convert('colosseum', shelmet, later).bytes;
+  assert.equal(tradeEvolution('xd', xdKarrablast, xdShelmet), 617);
+  assert.equal(tradeEvolution('xd', xdShelmet, xdKarrablast), 645);
+  assert.equal(tradeEvolution('xd', xdShelmet, tc.convert('colosseum', kadabra, later).bytes), 0);
+});
+
+test('every trade evolution of the later generations\' files is foreseen, as the game\'s rows have it', () => {
+  const generations = require('../src/generations');
+  const { TRADE_EVOLUTIONS } = require('../src/online-trades');
+  const items = { 'Prism Scale': 0x2a2, 'Whipped Dream': 0x2a3, Sachet: 0x2a4, Protector: 617, Electirizer: 570, Magmarizer: 597,
+    'Dubious Disc': 567, 'Reaper Cloth': 623 };
+  // the third generation's own (their rows are the disc's), by National number: Colosseum's number
+  const hoenn = { 349: 328, 350: 329, 356: 362, 366: 373, 367: 374, 368: 375 };
+  const id = national => (national <= 251 ? national : national <= 386 ? hoenn[national] : generations.speciesId(national));
+  const seen = [];
+  for (const { generation, hasSpecies } of generations.available()) {
+    if (!hasSpecies) continue;
+    const data = generations.load(generation);
+    for (const [number, entry] of Object.entries(data.species)) {
+      for (const evolution of entry.evolutions || []) {
+        if (evolution.trade === undefined) continue;
+        const from = id(Number(number)), into = id(evolution.into);
+        const item = evolution.trade === true ? 0 : items[evolution.trade] ?? null;
+        if (item === null) continue;   // (the disc's own: King's Rock, Metal Coat and the rest, checked above)
+        const made = generations.evolutionOf(data, evolution, n => n, Number(number));
+        const partner = made?.tradeFor ? id(Number(String(made.tradeFor).replace('generation:', ''))) : 0;
+        const entries = TRADE_EVOLUTIONS.get(from) || [];
+        assert.ok(entries.some(([i, to, p]) => i === item && to === into && (p || 0) === partner),
+          `${entry.name} (${from}) into ${into}${item ? ` holding item ${item}` : ''}${partner ? ` for ${partner}` : ''}`);
+        seen.push(from);
+      }
+    }
+  }
+  for (const from of [112, 551, 614, 642, 736, 769, 786]) assert.ok(seen.includes(from), `${from} checked`);
+});
+
 test('a Generation 5 or 6 Pokémon, move or held item can be offered: the other player\'s game says whether it takes it', () => {
   const codes = (game, bytes) => offerProblems(game, bytes).map(p => p.code);
   assert.deepEqual(codes('colosseum', colosseum({ species: 710 })), []);                        // Swirlix

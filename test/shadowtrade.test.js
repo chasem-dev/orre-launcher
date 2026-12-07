@@ -334,12 +334,12 @@ test('received Pokémon are checked before they go into a save', () => {
 
 // A game on the other end of a real launcher link (src/game-link.js): it sends its live picture and does each
 // command at its next frame (or holds it, while `held`), as host/shadowtrade_io.c does.
-async function linkedGame(t, plain, { trainer = A_ID } = {}) {
+async function linkedGame(t, plain, { trainer = A_ID, caps = 'shadowtrade.2' } = {}) {
   const link = new GameLink();
   await link.listen();
   const socket = net.connect(link.port, '127.0.0.1');
   t.after(() => { socket.destroy(); link.close(); });
-  const game = { held: false, pending: null, done: new Map(), commands: 0 };
+  const game = { held: false, pending: null, done: new Map(), commands: 0, texts: [] };
   const send = (verb, data) => socket.write(Buffer.concat([Buffer.from(`${verb} bytes=${data.length}\n`), data]));
   game.live = () => {
     const body = plain.subarray(8), head = Buffer.alloc(0x40);
@@ -353,7 +353,9 @@ async function linkedGame(t, plain, { trainer = A_ID } = {}) {
     const words = line.split(' ');
     const ctx = { game: 'colosseum', plain, extra: null };
     let result;
-    if (words[0] === 'take') {
+    game.texts.push(text.trim().split('\n').slice(1).join('\n'));
+    if (words[0] === 'evolve') result = 'ok none';
+    else if (words[0] === 'take') {
       const done = sp.takeFrom(ctx, { species: parseInt(words[4], 16), rnd: parseInt(words[5], 16), trainer: parseInt(words[6], 16) }, { area: words[1], box: Number(words[2]), slot: Number(words[3]) });
       result = done ? `ok ${done.area} ${done.box} ${done.slot}` : 'error missing';
     } else {
@@ -376,7 +378,7 @@ async function linkedGame(t, plain, { trainer = A_ID } = {}) {
   socket.on('data', chunk => push(chunk));
   const hello = new Promise(resolve => link.once('hello', resolve));
   await new Promise(resolve => socket.once('connect', resolve));
-  socket.write(`hello link=1 token=${link.token} game=colosseum caps=shadowtrade.2\n`);
+  socket.write(`hello link=1 token=${link.token} game=colosseum caps=${caps}\n`);
   await hello;
   const live = new LiveGame(link);
   const first = new Promise(resolve => link.once('message:live', resolve));
@@ -403,6 +405,17 @@ test('the running game: commands go to it over the link, and only for the card\'
   const other = liveAccess({ game: 'colosseum', live, cardTrainerId: 0x9999, wait });
   await assert.rejects(other.take({ species: 296, rnd: 2, trainer: A_ID }, { area: 'party', box: 0, slot: 1 }), /isn't saved yet/);
   assert.deepEqual(parseResult('id 0123456789abcdef\nerror last-pokemon\n'), { id: '0123456789abcdef', ok: false, code: 'last-pokemon', message: '' });
+});
+
+test('the running game: a trade evolution says what it was traded for, to a game that reads it', async t => {
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const karrablast = { species: 614, rnd: 0x21, trainer: A_ID }, place = { area: 'party', box: 0, slot: 1 };
+  const newer = await linkedGame(t, plainSave(A_ID, [UMBREON, MAKUHITA]), { caps: 'shadowtrade.2,trade.1,evolve.1,trade-partner.1' });
+  await liveAccess({ game: 'colosseum', live: newer.live, cardTrainerId: A_ID, wait }).evolve(karrablast, place, 642);
+  assert.deepEqual(newer.game.texts, [`evolve party 0 1 266 21 ${A_ID.toString(16)}\npartner 282`]);
+  const older = await linkedGame(t, plainSave(A_ID, [UMBREON, MAKUHITA]), { caps: 'shadowtrade.2,trade.1,evolve.1' });
+  await liveAccess({ game: 'colosseum', live: older.live, cardTrainerId: A_ID, wait }).evolve(karrablast, place, 642);
+  assert.deepEqual(older.game.texts, [`evolve party 0 1 266 21 ${A_ID.toString(16)}`], 'a game without it: the command as before');
 });
 
 test('the running game: a command it never reached is cancelled, and never happens after', async t => {

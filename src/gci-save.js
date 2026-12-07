@@ -126,11 +126,22 @@ function newestSave(data, fix) {
   return { ...summary(plain, count), damaged };
 }
 
+// The wrong-size message, with what the file is: a save editor's raw save (the card data without the 64-byte header
+// Dolphin's .gci has) is named as such, so the player knows to export a .gci from it instead.
+function gciSizeError(title, blocks, bytes) {
+  const want = HEADER + blocks * BLOCK;
+  const length = Buffer.isBuffer(bytes) ? bytes.length : 0;
+  let found = `This file is ${length.toLocaleString('en-US')} bytes, where a .gci export is ${want.toLocaleString('en-US')}.`;
+  if (length === blocks * BLOCK)
+    found = 'This file is a raw save without the .gci header: save or export it from your save editor as a .gci file.';
+  return new Error(`Choose a ${title} .gci export (64-byte header and ${blocks} save blocks). ${found}`);
+}
+
 // GCI is a big-endian GameCube directory entry followed by the unchanged card file data. The port keeps that data as
 // it is, and its .stat is the game's CARDStat, big-endian too (host/card.c). Saves move between cards: the card ID in
 // a save is only compared with the one loaded from that same save, and the game writes its own at the next save.
 function convertGci(bytes) {
-  const sizeError = () => new Error(`Choose a ${TITLE} .gci export (64-byte header and ${BLOCKS} save blocks).`);
+  const sizeError = () => gciSizeError(TITLE, BLOCKS, bytes);
   if (!Buffer.isBuffer(bytes) || bytes.length < HEADER) throw sizeError();
   const game = bytes.toString('latin1', 0, 6);
   const filename = bytes.subarray(8, 40);
@@ -300,7 +311,7 @@ function exportName(gameId = 'colosseum') {
 }
 
 function convertOtherGci(bytes, other) {
-  const sizeError = () => new Error(`Choose a ${other.title} .gci export (64-byte header and ${other.blocks} save blocks).`);
+  const sizeError = () => gciSizeError(other.title, other.blocks, bytes);
   if (!Buffer.isBuffer(bytes) || bytes.length < HEADER) throw sizeError();
   const game = bytes.toString('latin1', 0, 6);
   const filename = bytes.subarray(8, 40);

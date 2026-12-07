@@ -395,6 +395,13 @@ function fallbackLevel(data, fromNumber, level) {
 // Whether an item is one of the game's that a Pokémon can evolve holding (evolution-ways.js ITEMS)
 const gameHoldsItem = name => Object.values(require('./evolution-ways').ITEMS).includes(name);
 
+// The Pokémon that evolve only when traded for one species, by their National Pokédex numbers: Karrablast for a Shelmet
+// and Shelmet for a Karrablast (the port's kind 23, host/evolutions.c: the game checks the Pokémon it was traded for)
+const TRADED_FOR = { 588: 616, 616: 588 };
+// The fourth generation's items a Pokémon evolves traded holding, which the game has with Gen 4 battle rules
+// (generations/gen4-items.json): without them it evolves at a level instead (gen4-colosseum.json evolutionItems)
+const GEN4_TRADE_ITEMS = ['Protector', 'Electirizer', 'Magmarizer', 'Dubious Disc', 'Reaper Cloth'];
+
 function evolutionOf(data, evolution, usable, fromNumber = 0) {
   const into = intoOf(evolution.into), gender = evolution.gender ? { gender: evolution.gender } : {};
   if (evolution.other) return null;   // the third generation's, which the game's own Pokémon have as it has them
@@ -409,7 +416,7 @@ function evolutionOf(data, evolution, usable, fromNumber = 0) {
   if (evolution.friendship) return { into, friendship: true };
   if (evolution.knowsMove) { const move = usable(evolution.knowsMove); return move ? { into, knowsMove: move } : null; }
   if (evolution.withPokemon) return { into, withPokemon: intoOf(evolution.withPokemon) };
-  if (evolution.trade === true) return { into, trade: true };
+  if (evolution.trade === true) return { into, trade: true, ...(TRADED_FOR[fromNumber] ? { tradeFor: intoOf(TRADED_FOR[fromNumber]) } : {}) };
   const item = evolution.item || evolution.heldItem || evolution.trade;
   if (item) {
     const level = data.colosseum.evolutionItems[item];
@@ -432,8 +439,10 @@ function evolutionOf(data, evolution, usable, fromNumber = 0) {
 // Ancient Power, Murkrow into Honchkrow). [{ id, national, levelUp, evolutions }], as src/pokemon-packs.js ownRows
 // writes them into the game's rows.
 // `data` is the generation whose level-up moves they learn, `evolveData` the one whose Pokémon are imported (their
-// evolutions into those: none without).
-function ownSpecies(tables, data, moves, evolveData = data) {
+// evolutions into those: none without). With `heldItems` (Gen 4 battle rules: the game has the fourth generation's
+// items), a Pokémon that evolves at a level for a trade holding one of them (Rhydon at 45, for a Protector) also
+// evolves traded holding it.
+function ownSpecies(tables, data, moves, evolveData = data, heldItems = false) {
   const playable = new Set(moves.map(move => move.number));
   const usable = n => n < FIRST_NEW_MOVE ? n : playable.has(n) ? colosseumMove(n) : null;
   const out = [];
@@ -442,7 +451,8 @@ function ownSpecies(tables, data, moves, evolveData = data) {
     if (!entry || !each.row) continue;
     const evolveFrom = evolveData?.species[each.national];
     const evolutions = (evolveFrom?.evolutions || []).filter(evolution => evolution.into > 386 || evolution.trade === 'Prism Scale')
-      .map(evolution => evolutionOf(evolveData, evolution, usable, each.national)).filter(Boolean);
+      .flatMap(evolution => [evolutionOf(evolveData, evolution, usable, each.national),
+        ...(heldItems && GEN4_TRADE_ITEMS.includes(evolution.trade) ? [{ into: intoOf(evolution.into), trade: evolution.trade }] : [])]).filter(Boolean);
     out.push({ id: each.id, national: each.national, levelUp: levelUpMoves(entry, usable), evolutions });
   }
   return out;
@@ -546,7 +556,9 @@ const withoutFairy = types => types.includes('Fairy') ? (types.filter(type => ty
 
 function build(tables, settings) {
   const chosen = normalize(settings), out = { rules: null, moves: [], abilities: [], species: [], ownSpecies: [], types: null,
-    speciesChanges: [], mechanics: chosen.mechanics, notes: [] };
+    speciesChanges: [], mechanics: chosen.mechanics, notes: [],
+    // the fourth generation's held items are the game's with its battle rules (main.js tradeReceiver's laterItems)
+    laterItems: chosen.battleRules >= 4 };
   // With the Fairy type, the game has a 19th type, after Dark
   if (chosen.fairyType) tables = { ...tables, types: [...tables.types.slice(0, FAIRY_TYPE), key(loadFairy().type)] };
   const learned = learnsetGeneration(chosen);
@@ -594,7 +606,7 @@ function build(tables, settings) {
   // the game's own Pokémon learn (and evolve) as the chosen learnsets' generation has them
   if (learnData) {
     const evolveData = chosen.generationPokemon.length ? load(Math.max(...chosen.generationPokemon)) : null;
-    out.ownSpecies = ownSpecies(tables, learnData, out.moves, evolveData);
+    out.ownSpecies = ownSpecies(tables, learnData, out.moves, evolveData, out.laterItems);
     // only into the Pokémon imported (generations 5 and 6's without the fourth's: no Magnezone)
     const imported = new Set(out.species.map(each => intoOf(each.number)));
     for (const each of out.ownSpecies) each.evolutions = each.evolutions.filter(evolution => typeof evolution.into !== 'string' || imported.has(evolution.into));
@@ -683,8 +695,9 @@ function laterNames(built) {
   }
   const find = into => value => (typeof value === 'string' ? into.names.get(loose(value)) : Number.isInteger(value) ? into.numbers.get(value) : null) || null;
   const byId = into => { const ids = new Map([...into.numbers.values()].map(entry => [entry.id, entry.name])); return id => ids.get(id) ?? null; };
+  // (laterItems: the game has the fourth generation's held items, so a pack's Pokémon can evolve traded holding one)
   return { moves, abilities, move: find(moves), ability: find(abilities), moveName: byId(moves), abilityName: byId(abilities),
-    species: find(species), itemLevel: item => itemLevels.get(key(item)) ?? null };
+    species: find(species), itemLevel: item => itemLevels.get(key(item)) ?? null, laterItems: Boolean(built?.laterItems) };
 }
 
 // One of a later generation's Pokémon (laterNames' species) as build makes it with its generation turned on, under the
