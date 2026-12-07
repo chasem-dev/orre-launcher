@@ -237,14 +237,40 @@ function colosseumPkx(x) {
 
 // --- Sound: the sound table, its files, and streams -----------------------------------------------------------------
 
-// Every archive's number (an FSYS header's word at +8, the number GSfsys.toc and the file table use) -> its disc file.
+// Every archive's number -> its disc file. The number is the one the file table uses, which is GSfsys.toc's (the game finds each archive by it):
+// an FSYS header's word at +8 is the same for all but two of XD's songs, stm_bgm_windycity (0 in its header, 0x925 in the toc) and
+// stm_bgm_country (0x90c, 0x924), Agate Village's and Realgam Tower's. A file the toc doesn't list has its header's number, unless that is taken.
+function tocNumbers(disc) {
+  const numbers = new Map();
+  if (!disc.files.has('gsfsys.toc')) return numbers;
+  const toc = Buffer.from(disc.file('gsfsys.toc'));
+  if (toc.length < 0x20 || toc.toString('latin1', 0, 4) !== 'GLLA') return numbers;
+  const count = toc.readUInt32BE(8), table = toc.readUInt32BE(0x10);
+  for (let i = 0; i < count && table + i * 16 + 8 <= toc.length; i++) {
+    const at = toc.readUInt32BE(table + i * 16 + 4);
+    if (at >= toc.length) continue;
+    const end = toc.indexOf(0, at);
+    numbers.set(toc.toString('latin1', at, end < 0 ? toc.length : end).toLowerCase(), toc.readUInt32BE(table + i * 16));
+  }
+  return numbers;
+}
+// An archive's number in its own FSYS header (its word at +8), or null
+function headerNumber(disc, name) {
+  const found = disc.files.get(name.toLowerCase());
+  if (!found || found.size < 0x10) return null;
+  const head = disc.read(found.offset, 0x10);
+  return head.toString('latin1', 0, 4) === 'FSYS' ? head.readUInt32BE(8) : null;
+}
 function archiveNames(disc, prefix = 'stm_') {
-  const names = new Map();
+  const names = new Map(), toc = tocNumbers(disc), unlisted = [];
   for (const [name, { offset, size }] of disc.files) {
     if (!name.startsWith(prefix) || !name.endsWith('.fsys') || size < 0x60) continue;
     const head = disc.read(offset, 0x10);
-    if (head.toString('latin1', 0, 4) === 'FSYS') names.set(head.readUInt32BE(8), name);
+    if (head.toString('latin1', 0, 4) !== 'FSYS') continue;
+    const listed = toc.get(name.replace(/\.fsys$/, '').toLowerCase());
+    if (listed !== undefined) names.set(listed, name); else unlisted.push([head.readUInt32BE(8), name]);
   }
+  for (const [number, name] of unlisted) if (!names.has(number)) names.set(number, name);
   return names;
 }
 
@@ -385,7 +411,7 @@ const SONG_NAMES = {
   xdbattle01: 'Normal Battle', xdbattle02: 'Cipher Battle', xdbattle03: 'Cipher Admin Battle',
   tool_minnade: 'VS Battle Mode (Version 1)', tool_imasugu: 'VS Battle Mode (Version 3)', tool_imasugu2: 'VS Battle Mode (Version 2)',
   tool_music: 'VS Mode Menu', tool_battle: 'VS Selection Screen', clubtea: 'Krabby Klub',
-  darkside: 'Pyrite Town', ev_ore: 'ONBS',
+  darkside: 'Pyrite Town', ev_ore: 'ONBS', windycity: 'Agate Village', country: 'Realgam Tower',
   // copies of other songs' audio
   b_paira: 'Colosseum - 1st Round (Pyrite)', b_raruga: 'Colosseum - 2nd Round (Realgam)', b_nikeldark: 'Rider Willie Battle (Citadark)',
   xd_battle8: 'Rider Willie Battle (copy)', xd_battle0: 'Battle Sim (copy)', musicsoft: 'VS Mode Menu (copy)',
@@ -425,9 +451,42 @@ function readSongs(disc) {
     if (!head) continue;
     const header = Buffer.from(head.data());
     if (header.toString('latin1', 0, 4) !== 'I_SF' || header.readUInt32BE(0x0c) < SHORTEST_SONG * header.readUInt32BE(8)) continue;
-    tracks.push({ id: String(sound), sound, name: songTitle(name), file: songFile(name), seconds: header.readUInt32BE(0x0c) / header.readUInt32BE(8) });
+    // file: the name of a file of the player's that plays in its place. The game's custom soundtrack (host/music.c) finds a song's archive by
+    // the number in its FSYS header, so a song whose header's number isn't GSfsys.toc's (Agate Village's and Realgam Tower's) can't be
+    // replaced in the game yet, and has none
+    const track = { id: String(sound), sound, name: songTitle(name), seconds: header.readUInt32BE(0x0c) / header.readUInt32BE(8) };
+    if (headerNumber(disc, name) === stream.archive) track.file = songFile(name);
+    tracks.push(track);
   }
-  return tracks;
+  return [...tracks, ...unusedSongs(disc, tables, names)];
+}
+
+// The songs on the disc that no sound id plays, after the others: each is played by its stream, `stream:` and its archive's number, and has no
+// `file`, since the game never asks for it and a file of the player's for it would not be heard. Neither is in GSfsys.toc, so the game can't load
+// them: an 80-second take of Master Greevil's final battle, and xd_12tone_battle, which is b_rugia's audio sample for sample and so is left out
+// (the game plays b_rugia for the Shadow Lugia battle).
+const UNUSED_NAMES = { xd_lastbattle: 'Master Greevil Final Battle (short version, unused)' };
+const UNUSED_COPIES = new Set(['xd_12tone_battle']);
+function unusedSongs(disc, tables, names) {
+  const played = new Set();
+  for (let sound = 0; sound < tables.sounds; sound++) { const stream = streamOf(tables, sound); if (stream) played.add(stream.archive); }
+  const songs = [];
+  for (const [archive, name] of names) {
+    if (played.has(archive) || !name.startsWith('stm_bgm_') || UNUSED_COPIES.has(songFile(name))) continue;
+    const head = fsys.entries(disc.file(name)).find(entry => entry.type === 0x14);
+    if (!head) continue;
+    const header = Buffer.from(head.data());
+    if (header.toString('latin1', 0, 4) !== 'I_SF' || header.readUInt32BE(0x0c) < SHORTEST_SONG * header.readUInt32BE(8)) continue;
+    const stem = songFile(name);
+    songs.push({ id: `stream:${archive}`, sound: `stream:${archive}`, name: UNUSED_NAMES[stem] || `${songTitle(name)} (unused)`, unused: true,
+      seconds: header.readUInt32BE(0x0c) / header.readUInt32BE(8) });
+  }
+  return songs.sort((a, b) => a.name.localeCompare(b.name));
+}
+// A sound id's stream, or an unused song's (`stream:` and its archive's number: its first header and data, as the game's own rows give 0 for)
+function streamFor(tables, sound) {
+  const match = /^stream:(\d+)$/.exec(String(sound));
+  return match ? { archive: Number(match[1]), head: 0, data: 0 } : streamOf(tables, sound);
 }
 
 // What renders XD's songs: { render(sound) -> { left, right, rate, loop } }, as jukebox-render.js's for Colosseum
@@ -435,7 +494,7 @@ function readSongs(disc) {
 function songRenderer(disc) {
   const data = relOf(disc), tables = soundTables(data), names = archiveNames(disc, 'stm_');
   function render(sound, options = {}) {
-    const stream = streamOf(tables, sound), entries = stream && streamEntries(disc, names, stream);
+    const stream = streamFor(tables, sound), entries = stream && streamEntries(disc, names, stream);
     if (!entries) throw new Error('That song is not on the disc.');
     const most = Math.round((options.most ?? 600) * entries.head.readUInt32BE(8));
     const { rate, channels, loop } = decodeStream(entries.head, entries.data, most);

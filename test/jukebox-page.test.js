@@ -43,3 +43,11 @@ test('every button in the player does something when pressed', () => {
   assert.ok(buttons.includes('jukebox-star'));
   for (const id of buttons) assert.match(script, new RegExp(`\\$\\('${id}'\\)\\.addEventListener\\('click'`), `${id} has no click handler`);
 });
+
+test('a song with the player\'s own music plays it, as the game would, and is made again when it changes', () => {
+  assert.match(preload, /soundtrackSong: id => ipcRenderer\.invoke\('soundtrack-song', id\)/);
+  assert.match(main, /ipcMain\.handle\('soundtrack-song', \(_event, id\) => soundtrackSongFile\(id\)\)/);
+  assert.match(script, /yoursOf\(tracks\?\.find\(each => each\.id === id\)\) \? await yourSong\(id\)/);
+  assert.match(script, /decodeAudioData/);
+  assert.match(script, /if \(changed\) \{\s*songs\.delete\(id\);/);
+});

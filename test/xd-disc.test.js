@@ -158,12 +158,47 @@ test('XD\'s Jukebox: its own sound test\'s songs, streamed', withDisc, () => {
     const tracks = songs.read(disc);
     assert.ok(tracks.length > 80, `${tracks.length} songs`);
     assert.equal(new Set(tracks.map(track => track.id)).size, tracks.length);
-    assert.ok(tracks.some(track => track.name === 'Title screen'));
+    assert.ok(tracks.some(track => track.name === 'Title Screen'));
+    assert.equal(tracks.filter(track => !track.file && track.kind !== 'sfx').length, 3);   // Agate Village, Realgam Tower and the unused one
     const song = render.create(disc).render(1468);   // the Orre Colosseum, which loops
     assert.ok(song.rate > 31000 && song.rate <= 32000);
     assert.ok(song.loop && song.loop.start > 0 && song.loop.end > song.loop.start && song.loop.end <= song.left.length / song.rate);
     let smooth = 0, energy = 0;
     for (let i = 1; i < song.left.length; i++) { smooth += song.left[i] * song.left[i - 1]; energy += song.left[i] * song.left[i]; }
     assert.ok(smooth / energy > 0.9, 'music, not noise');
+  } finally { disc.close(); }
+});
+
+test('XD\'s Jukebox also lists the song on its disc that the game never plays, to hear but not to replace', withDisc, () => {
+  const { Disc } = require('../src/disc');
+  const songs = require('../src/jukebox-songs'), render = require('../src/jukebox-render');
+  const disc = new Disc(rom);
+  try {
+    const unused = songs.read(disc).filter(track => track.unused);
+    assert.deepEqual(unused.map(track => track.name),
+      ['Master Greevil Final Battle (short version, unused)']);
+    assert.ok(unused.every(track => !track.file && /^stream:\d+$/.test(track.id) && track.seconds > 50));
+    const short = unused[0], song = render.create(disc).render(short.sound);
+    assert.ok(Math.abs(song.left.length / song.rate - short.seconds) < 0.1);
+    assert.ok(song.loop && song.loop.start > 0 && song.loop.end > song.loop.start);
+  } finally { disc.close(); }
+});
+
+test('XD\'s Jukebox has Agate Village and Realgam Tower, which the game finds by GSfsys.toc\'s numbers, not their headers\'', withDisc, () => {
+  const { Disc } = require('../src/disc');
+  const songs = require('../src/jukebox-songs'), render = require('../src/jukebox-render');
+  const disc = new Disc(rom);
+  try {
+    const names = xdDisc.archiveNames(disc, 'stm_');
+    assert.equal(names.get(0x925), 'stm_bgm_windycity.fsys');
+    assert.equal(names.get(0x924), 'stm_bgm_country.fsys');
+    const tracks = songs.read(disc);
+    for (const name of ['Agate Village', 'Realgam Tower']) {
+      const track = tracks.find(each => each.name === name);
+      // (not to replace yet: the game's custom soundtrack finds them by their headers' numbers)
+      assert.ok(track && track.file === undefined && /^\d+$/.test(track.id), name);
+      const song = render.create(disc).render(track.sound);
+      assert.ok(Math.abs(song.left.length / song.rate - track.seconds) < 0.1 && song.loop, name);
+    }
   } finally { disc.close(); }
 });
