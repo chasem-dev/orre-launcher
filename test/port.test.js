@@ -901,8 +901,15 @@ test("on macOS the converters count the memory Activity Monitor calls free, not 
   // a report it can't read falls back to Node's figure, as on other systems
   assert.equal(port.macAvailableMemory(''), 0);
   assert.equal(port.macAvailableMemory('Pages free: 12.'), 0);
-  assert.equal(port.availableMemory('darwin', () => ''), os.freemem());
-  assert.equal(port.availableMemory('linux', () => { throw new Error('not read on Linux'); }), os.freemem());
+  // (Node's figure is held still: read live, it can change by a page between two calls)
+  const freemem = os.freemem;
+  os.freemem = () => 3221225472;
+  try {
+    assert.equal(port.availableMemory('darwin', () => ''), 3221225472);
+    assert.equal(port.availableMemory('linux', () => { throw new Error('not read on Linux'); }), 3221225472);
+  } finally {
+    os.freemem = freemem;
+  }
 });
 
 test("the setup guide's settings take only its own keys, and new battle rules start from their preset", () => {
