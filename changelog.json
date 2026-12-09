@@ -1,6 +1,8 @@
 {
   "beta": {
-    "launcher": [],
+    "launcher": [
+      "Fixed the darker patches and rings on 3DS models, round necks, under chins and on legs, tails and paws: the 3DS games paint those parts in their shadow colour, which blended in only with the 3DS's own cel shading, so they now take the colour round them and the game's light shades them. The 3DS HD textures are updated to match."
+    ],
     "game": []
   },
   "releases": [
