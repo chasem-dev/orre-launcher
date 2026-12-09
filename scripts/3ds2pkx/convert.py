@@ -57,6 +57,7 @@ from exporter.phases.package.package import package_output                      
 import boundbox                                                                           # noqa: E402
 import fast_addon                                                                         # noqa: E402
 import portrait                                                                           # noqa: E402
+import shading                                                                            # noqa: E402
 import textures                                                                           # noqa: E402
 import shared.texture_encoder                                                             # noqa: E402
 import gfmodel                                                                            # noqa: E402
@@ -2962,6 +2963,7 @@ def build(model_data, tex_blobs, battle_blobs, name, max_texture=256, log=print,
         parsed_motions = reuse['parsed_motions']
         slot_actions = reuse['slot_actions']
         gf_mats = _iris_eyes(_idle_materials(gf_mats, parsed_motions, slot_actions), tex_dict, smoke_regs)
+        shading.lift(gf_mats, tex_dict, smoke_regs)
         used_indices = reuse['used_indices']
         hideable = reuse['hideable']
         geometry = reuse['geometry']
@@ -2978,6 +2980,7 @@ def build(model_data, tex_blobs, battle_blobs, name, max_texture=256, log=print,
         _stand_on_floor(gf, parsed_motions, idle_box, log)
         order, orig_to_pos, unique_names, bone_fields = _prepare_skeleton(gf['skeleton'])
         gf_mats = _iris_eyes(_idle_materials(gf_mats, parsed_motions, slot_actions), tex_dict, smoke_regs)
+        shading.lift(gf_mats, tex_dict, smoke_regs)
         if not used_indices:
             # Create a minimal 2-frame static idle animation if a model has no motions
             parsed_motions = {0: {'frames': 1, 'loop': True, 'bones': {}, 'visibility': {}}}
