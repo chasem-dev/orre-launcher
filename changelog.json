@@ -1,6 +1,8 @@
 {
   "beta": {
-    "launcher": [],
+    "launcher": [
+      "A copy button next to the launcher and game versions at the top of the window copies them, ready to paste into a support request."
+    ],
     "game": []
   },
   "releases": [

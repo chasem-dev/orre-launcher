@@ -2327,6 +2327,17 @@ async function showWhatsNew() {
 $('changelog-page').addEventListener('click', () => window.colo.openChangelogPage().catch(error => setMessage(errorText(error))));
 // The invite opens in the browser, even while the game builds or runs.
 $('discord').addEventListener('click', () => window.colo.openDiscord().catch(error => setMessage(errorText(error))));
+// Copies the header's version line, for pasting into a support ticket.
+const copyVersions = $('copy-versions');
+let copiedTimer = null;
+copyVersions.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText($('version-summary').textContent);
+  } catch (error) { setMessage(`Couldn't copy the versions: ${errorText(error)}`, true); return; }
+  copyVersions.classList.add('copied');
+  clearTimeout(copiedTimer);
+  copiedTimer = setTimeout(() => copyVersions.classList.remove('copied'), 1500);
+});
 // --- Graphics presets (src/presets.js). Choosing one sets its picture settings; the settings
 // file keeps the choice only while they still match it (port.js), so a change by hand shows Custom.
 if (globalThis.ColoPresets) $('graphicsPreset').replaceChildren(...ColoPresets.CHOICES.map(({ id, label }) => {
