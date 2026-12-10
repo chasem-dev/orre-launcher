@@ -1,7 +1,9 @@
 {
   "beta": {
     "launcher": [],
-    "game": []
+    "game": [
+      "When the game stops responding on Windows, even on the health and safety screen as it starts, the activity log now notes where it stopped after 3 seconds, before Windows offers to close it, so a bug report sent with Send logs shows what froze it even if you close the game straight away."
+    ]
   },
   "releases": [
     {
