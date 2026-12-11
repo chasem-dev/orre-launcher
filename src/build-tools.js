@@ -201,8 +201,50 @@ function saidLine(pattern, error) {
   return line && line.trim().replace(/\s+/g, ' ').slice(0, 200).replace(/[.\s]+$/, '');
 }
 
-function outOfSpace(error) {
-  return Boolean(error?.code === 'ENOSPC' || saidLine(DISK_FULL, error));
+// Windows' tar (bsdtar) says only "Write failed" for each file it can't write on a full drive, which antivirus
+// can cause too, so those lines count as a full drive only when the drive is short of space:
+//   x msys64/usr/bin/testpkg.exe: Write failed
+const WRITE_FAILED = /\bWrite failed\b|\bwrite error\b|\bshort write\b/i;
+
+// Free bytes on the drive holding `folder` (or the nearest folder above it that exists), or null when that
+// can't be read.
+function freeSpace(folder, { statfs = fs.statfsSync } = {}) {
+  if (!folder || typeof statfs !== 'function') return null;
+  try {
+    let at = path.resolve(folder);
+    while (!fs.existsSync(at) && path.dirname(at) !== at) at = path.dirname(at);
+    const found = statfs(at);
+    const free = Number(found.bavail) * Number(found.bsize);
+    return Number.isFinite(free) && free >= 0 ? free : null;
+  } catch (_) { return null; }
+}
+
+// The space setting up the build tools takes: the archive, about six and a half times its size once unpacked
+// (the Linux tools: 551 MB, 3.4 GB unpacked), and room to spare; 4 GiB when the archive's size isn't known.
+function toolsSpaceNeeded(platform = process.platform, arch = process.arch) {
+  const size = Number((platform === 'darwin' ? macAssets.platforms[arch] : assets.platforms[platform])?.size);
+  return size > 0 ? size * 8 : 4 * 1024 ** 3;
+}
+
+function sizeText(bytes) {
+  return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`;
+}
+
+// The first of `folders` whose drive has less free space than the build tools need, as { folder, free }, for
+// a failed step that only says a write failed (or failed unpacking the build tools, error.unpackFailed),
+// or null. A drive whose free space can't be read is not counted.
+function spaceShortage(error, { folders = [], free = freeSpace, needed = toolsSpaceNeeded() } = {}) {
+  if (!error || !(error.unpackFailed || saidLine(WRITE_FAILED, error))) return null;
+  for (const folder of folders.filter(Boolean)) {
+    const bytes = free(folder);
+    if (bytes !== null && bytes !== undefined && bytes < needed) return { folder, free: bytes };
+  }
+  return null;
+}
+
+// `options` (folders, free, needed: spaceShortage) also counts writes that failed on a drive short of space.
+function outOfSpace(error, options) {
+  return Boolean(error?.code === 'ENOSPC' || saidLine(DISK_FULL, error) || (options && spaceShortage(error, options)));
 }
 
 function forkFailed(error, platform = process.platform) {
@@ -446,9 +488,15 @@ function driveName(folder, platform) {
 // The error to show for a step that ran out of disk space, or null. It names the
 // launcher's data folder (where the build tools, and, by default,
 // the game go) and the game folder when that is on another drive.
-function outOfSpaceError(error, { dataFolder, gameFolder, platform = process.platform } = {}) {
-  if (error?.buildHint || !outOfSpace(error)) return null;
-  const why = saidLine(DISK_FULL, error) || 'ENOSPC';
+// A step whose writes failed (or that failed unpacking the build tools) counts when either drive has less free
+// space than the build tools need (spaceShortage; `free` and `needed` are for tests).
+function outOfSpaceError(error, { dataFolder, gameFolder, platform = process.platform, free = freeSpace,
+  needed = toolsSpaceNeeded(platform) } = {}) {
+  if (error?.buildHint) return null;
+  const said = error?.code === 'ENOSPC' || saidLine(DISK_FULL, error);
+  const short = !said && spaceShortage(error, { folders: [dataFolder, gameFolder], free, needed });
+  if (!said && !short) return null;
+  const why = saidLine(DISK_FULL, error) || (short ? `only ${sizeText(short.free)} free` : 'ENOSPC');
   const where = (folder, what) => {
     const drive = driveName(folder, platform);
     return drive ? `your ${drive} drive (${what}, ${folder})` : `the drive holding ${what} (${folder})`;
@@ -462,8 +510,8 @@ function outOfSpaceError(error, { dataFolder, gameFolder, platform = process.pla
 }
 
 // A clearer error for a failed step whose cause the player can fix, or null.
-function hintedError(error, { dataFolder, gameFolder, platform = process.platform } = {}) {
-  return outOfSpaceError(error, { dataFolder, gameFolder, platform }) || forkFailedError(error, platform) ||
+function hintedError(error, { dataFolder, gameFolder, platform = process.platform, free, needed } = {}) {
+  return outOfSpaceError(error, { dataFolder, gameFolder, platform, free, needed }) || forkFailedError(error, platform) ||
     dllInitFailedError(error, platform);
 }
 
@@ -683,6 +731,10 @@ function unpackAdvice(problems, folder) {
   const said = problems.join('\n');
   const where = folder || 'the build tools folder';
   if (/no space/i.test(said) || DISK_FULL.test(said)) return `The drive holding ${where} is full: free up space on it, then try again.`;
+  // bsdtar's only word for a full drive, which hintedError turns into the full-drive message when it is.
+  if (WRITE_FAILED.test(said))
+    return `The drive holding ${where} may be full, or antivirus blocked writing them: free up space on it, or allow ` +
+      `${where} in your antivirus, then try again.`;
   if (/denied|EPERM|EACCES|virus|unwanted software|used by another process|locked/i.test(said))
     return `Antivirus, or Windows Security's Controlled folder access, blocked writing them: allow ${where} there ` +
       '(or move the launcher to a folder such as C:\\Games), then try again.';
@@ -829,13 +881,20 @@ async function prepare(userData, { platform = process.platform, run, progress = 
     const links = platform !== 'win32' || hardLinksWork(staging);
     if (!links) progress(null, `The drive holding ${parent} can't make hard links (it is likely exFAT or FAT32, ` +
       'as SD cards and USB drives often are), so the build tools unpack more slowly, with copies in place of links…');
-    if (links && nativeTar && fs.existsSync(nativeTar) && commandWorks(nativeTar, ['--version'])) {
-      // Windows includes bsdtar; its native extraction avoids slow per-file JS filesystem work.
-      const { args, cwd } = nativeUnpackArgs(archive, staging, top, parent);
-      await unpackNative(nativeTar, args, progress, { folder: parent, cwd });
-    } else {
-      await unpackScript(archive, staging, entry => entry === top || entry.startsWith(`${top}/`) ||
-        entry === 'THIRD-PARTY-NOTICES.md' || entry.startsWith('package-sources/'), progress, { copyLinks: !links });
+    // A failed unpack is marked, so the launcher checks whether the drive is full (outOfSpaceError) once the
+    // staging folder is gone: bsdtar says only "Write failed" then.
+    try {
+      if (links && nativeTar && fs.existsSync(nativeTar) && commandWorks(nativeTar, ['--version'])) {
+        // Windows includes bsdtar; its native extraction avoids slow per-file JS filesystem work.
+        const { args, cwd } = nativeUnpackArgs(archive, staging, top, parent);
+        await unpackNative(nativeTar, args, progress, { folder: parent, cwd });
+      } else {
+        await unpackScript(archive, staging, entry => entry === top || entry.startsWith(`${top}/`) ||
+          entry === 'THIRD-PARTY-NOTICES.md' || entry.startsWith('package-sources/'), progress, { copyLinks: !links });
+      }
+    } catch (error) {
+      if (error && typeof error === 'object') error.unpackFailed = true;
+      throw error;
     }
     if (!fs.existsSync(path.join(staging, top))) throw new Error('Build tool archive is incomplete.');
     if (compared && fs.existsSync(root)) {
@@ -919,7 +978,7 @@ async function pruneToolsets(userData, keep = [], { platform = process.platform,
 }
 
 module.exports = { TOOLSET, toolsetFor, platformId, rootFor, legacyRootFor, privateReady, missingTools, deletedToolsError, blockedToolError,
-  outOfSpace, forkFailed, outOfSpaceError, forkFailedError, dllInitFailed, dllInitFailedError, hintedError,
+  outOfSpace, freeSpace, toolsSpaceNeeded, spaceShortage, forkFailed, outOfSpaceError, forkFailedError, dllInitFailed, dllInitFailedError, hintedError,
   failedStep, buildCrashed, fewerJobs, failedTheSameWay, errorSummary, toolException, sameToolException, unstableBuildError,
   compilerCrashSite, compilerCrashSites, sameCompilerCrash, compilerCrashError, changedPrograms, buildSteadily, builtUnsteadily, status, environment, environmentAtRoot, check,
   fetchVerified, hashFile, assetFor, prepare, pruneToolsets, unpackNative, nativeUnpackArgs, renameRetrying, hardLinksWork, unpackScript };
