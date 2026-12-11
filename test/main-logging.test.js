@@ -280,16 +280,16 @@ test('XD gets the later generations the settings ask for, and its packs, made fr
   assert.ok(bytes.includes(Buffer.from('MECH')), 'the rules go in');
   assert.ok(bytes.includes(Buffer.from('ROWS')), 'and the game\'s own Pokémon\'s rows, for their evolutions and moves');
   assert.equal(runtime.teamDiscReady(), true);
-  // Colosseum's rules and no later Pokémon: nothing to read
+  // XD's Move Teacher still gets Egg Moves with no later Pokémon.
   runtime.setConfig({ game: 'xd', rom: xd, settings: { battleRules: 3, generationPokemon: [] }, games: { colosseum: { rom: colosseum } } });
-  assert.deepEqual({ ...runtime.preparePlayPacks(xd, folder) }, { file: null, own: 0 });
+  assert.equal(fs.readFileSync(runtime.preparePlayPacks(xd, folder).file).toString('ascii', 16, 20), 'EGGS');
   assert.equal(read.length, 1);
   // An online battle in XD has no settings' generations: its room's Gen 3 rules make nothing
   runtime.setConfig({ game: 'xd', rom: xd, settings, games: { colosseum: { rom: colosseum } } });
   assert.deepEqual({ ...runtime.preparePlayPacks(xd, folder, { rules: { battleRules: 3 } }) }, { file: null, own: 0 });
   // Without Colosseum's disc XD plays by Gen 3, and the activity log says why
   runtime.setConfig({ game: 'xd', rom: xd, settings, games: {} });
-  assert.deepEqual({ ...runtime.preparePlayPacks(xd, folder) }, { file: null, own: 0 });
+  assert.equal(fs.readFileSync(runtime.preparePlayPacks(xd, folder).file).toString('ascii', 16, 20), 'EGGS');
   assert.match(runtime.activityLog.snapshot().map(entry => entry.text).join('\n'),
     /Pokémon packs weren't loaded: XD's Pokémon packs and later generations are made from Pokémon Colosseum's disc\. Choose Colosseum on the Play page/);
   assert.equal(runtime.teamDiscReady(), false);

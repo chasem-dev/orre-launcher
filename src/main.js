@@ -1911,15 +1911,17 @@ function preparePokemonPacks(rom, folder, settings = config.settings) {
   // later generation's when that's on, and the Fairy moves it's past the level for
   // with the Fairy type (Gardevoir's Moonblast).
   const relearner = supports('moveRelearner') && settings.moveRelearner !== false;
+  const chosen = generations.normalize(withFairyType(settings));
+  const eggMoves = relearner || config.game === 'xd'
+    ? generations.eggMoves(generations.learnsetGeneration(chosen), moves, loaded.built.species) : new Map();
   const ownLooks = ownModelLooks(loaded.tables);
-  if (!pokemon.length && !moves.length && !rules && !ownRows.length && !ownLooks.length && !relearner && !types && !speciesChanges.length && !formModelsFor(loaded.tables, pokemon).length) return { file: null, own: 0 };
+  if (!eggMoves.size && !pokemon.length && !moves.length && !rules && !ownRows.length && !ownLooks.length && !relearner && !types && !speciesChanges.length && !formModelsFor(loaded.tables, pokemon).length) return { file: null, own: 0 };
   if (loaded.registryChanged) pokemonPacks.writeRegistry(currentSaveDirectory(), loaded.registry);
   const file = path.join(folder, 'pokemon-packs.bin');
   const forms = formModelsFor(loaded.tables, pokemon);
-  logOwnModels(writePacksFile(file, { pokemon, moves, rules, ownRows, relearner, looks: ownLooks, types, speciesChanges, forms }));
+  logOwnModels(writePacksFile(file, { pokemon, moves, rules, ownRows, relearner, eggMoves, looks: ownLooks, types, speciesChanges, forms }));
   logFormModels(forms);
   if (loaded.pokemon.length) log(`Pokémon packs: ${loaded.pokemon.map(each => `${pokedexNames.displayName(each.name)}${each.form ? ` (${each.form})` : ''} from ${each.key}`).join(', ')}.`);
-  const chosen = generations.normalize(withFairyType(settings));
   if (chosen.generationPokemon.length) log(`Later generations: ${generationCounts(chosen.generationPokemon, loaded.generationPokemon)}, and ${moves.length} new moves.`);
   if (rules) log(`Battle rules: generation ${rules.generation}${mechanicsLogText(chosen.battleRules, loaded.built.mechanics)}.`);
   if (types) log(`Gen 6 types: ${types.species.length} of the game's Pokémon and ${types.moves.length} of its moves are Fairy types, with ${moves.filter(move => move.row[generations.MV.type] === generations.FAIRY_TYPE).length} Fairy-type moves.`);
@@ -2031,7 +2033,17 @@ function preparePlayPacks(rom, folder, battle = null, settings = config.settings
   }
   if (supports('pokemonPacks')) {
     try { return preparePokemonPacks(packsDisc(rom, `${activeGame().shortName}'s Pokémon packs and later generations are made`), folder, settings); }
-    catch (error) { if (error.stopsPlay) throw error; log(`Pokémon packs weren't loaded: ${error.message}`); return { file: null, own: 0 }; }
+    catch (error) {
+      if (error.stopsPlay) throw error;
+      log(`Pokémon packs weren't loaded: ${error.message}`);
+      // XD can teach Gen 3 Egg Moves even without a Colosseum disc.
+      if (config.game === 'xd') {
+        const file = path.join(folder, 'pokemon-packs.bin');
+        writePacksFile(file, { eggMoves: generations.eggMoves(3, []) });
+        return { file, own: 0 };
+      }
+      return { file: null, own: 0 };
+    }
   }
   if (!supports('generations')) return { file: null, own: 0 };
   try { return { file: prepareGenerations(teamDisc(`${activeGame().shortName}'s later generations are made`), folder, settings), own: 0 }; }
