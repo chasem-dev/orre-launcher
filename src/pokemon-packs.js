@@ -907,7 +907,7 @@ function loadPacks(dir, tables, registry) {
 // ownRows its ownSpecies, ownModels the looks), or just the Pokémon. `relearner` has the Move Deleter offer to make a
 // Pokémon remember a move too.
 function compile(contents) {
-  const { pokemon = [], moves = [], rules = null, ownRows: own = [], relearner = false, looks = [], types = null, speciesChanges = [], forms: formLooks = [] } = Array.isArray(contents) ? { pokemon: contents } : contents;
+  const { pokemon = [], moves = [], rules = null, ownRows: own = [], eggMoves = new Map(), relearner = false, looks = [], types = null, speciesChanges = [], forms: formLooks = [] } = Array.isArray(contents) ? { pokemon: contents } : contents;
   const padded = buffer => Buffer.concat([buffer, Buffer.alloc((4 - buffer.length % 4) % 4)]);
   const utf16 = text => { const out = Buffer.alloc(text.length * 2); [...text].forEach((c, i) => out.writeUInt16BE(c.charCodeAt(0), i * 2)); return out; };
   const u32 = value => { const out = Buffer.alloc(4); out.writeUInt32BE(value >>> 0, 0); return out; };
@@ -962,6 +962,17 @@ function compile(contents) {
     species.forEach((each, i) => { list.writeUInt16BE(each.id, 4 + i * 4); list[6 + i * 4] = each.abilities[0]; list[7 + i * 4] = each.abilities[1]; });
     parts.push(list);
     chunk('MECH', parts);
+  }
+  if (eggMoves.size) {
+    // EGGS entries until the end of the chunk, all u16: National number, count, move IDs.
+    const entries = [];
+    for (const [national, list] of eggMoves) {
+      if (list.length > 32) throw new Error(`Too many Egg Moves for Pokémon #${national}.`);
+      const entry = Buffer.alloc(4 + list.length * 2);
+      [national, list.length, ...list].forEach((value, i) => entry.writeUInt16BE(value, i * 2));
+      entries.push(entry);
+    }
+    chunk('EGGS', entries);
   }
   if (own.length || relearner) {
     // u32 count, u32 flags (1: the relearner), then each: u16 species, u16 0, its 5 evolutions, u16 0, its 20 level-up moves
