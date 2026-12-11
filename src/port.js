@@ -291,6 +291,8 @@ function normalizeSettings(input = {}, platform = process.platform, arch = gameA
     pokemonFollow: Boolean(input.pokemonFollow),
     // XD: a Poké Spot draws from every Pokémon a player could find in the wild, not only its own three. Off unless chosen.
     pokeSpotPool: input.pokeSpotPool !== false,
+    // XD: a Poké Spot's visitor eats one snack as it comes and stays until the player meets it. On unless turned off.
+    pokeSpotStay: input.pokeSpotStay !== false,
     // A New Game asks who to play as (Wes, or a Game Boy Advance hero Mt. Battle shows) before the name, and the save
     // keeps the choice. On unless turned off; off, a New Game is Wes's, and a save made before keeps its hero.
     chooseHero: input.chooseHero !== false,
@@ -518,7 +520,7 @@ const FEATURE_ENVIRONMENT = {
   follower: ['COLO_FOLLOWER', 'COLO_POKEMON_WALKS'],
   muteAlarm: ['COLO_MUTE_ALARM'],
   mtBattleQuestion: ['COLO_SKIP_MT_BATTLE_QUESTION'],
-  pokeSpots: ['COLO_POKESPOT_POOL'],
+  pokeSpots: ['COLO_POKESPOT_POOL', 'COLO_POKESPOT_STAY'],
   coop: ['COLO_COOP', 'COLO_COOP_HERO', 'COLO_COOP_SPLIT', 'COLO_COOP_PADS'],
   playAs: ['COLO_CHOOSE_HERO', 'COLO_PLAYER', 'COLO_HERO_MODEL', 'COLO_HERO_VEHICLES'],
   battleSpeed: ['COLO_BATTLE_SPEED'],
@@ -610,6 +612,7 @@ function buildEnvironment(settings, disc, root, { customTextures = null, pbrText
   if (settings.pokemonSizes) env.COLO_POKEMON_SIZES = '1';
   if (settings.pokemonFollow) env.COLO_FOLLOWER = '1';
   if (settings.pokeSpotPool === false) env.COLO_POKESPOT_POOL = '0';
+  if (settings.pokeSpotStay === false) env.COLO_POKESPOT_STAY = '0';
   if (settings.chooseHero === false) env.COLO_CHOOSE_HERO = '0';
   env.COLO_COOP = settings.coop === false ? '0' : '1';
   if (settings.coopHero && settings.coopHero !== 'auto') env.COLO_COOP_HERO = settings.coopHero;

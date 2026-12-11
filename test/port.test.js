@@ -477,17 +477,19 @@ test('Battle lighting is on unless turned off, in Colosseum and XD', () => {
   }
 });
 
-test('More Poké Spot Pokémon is on unless turned off, and is XD only', () => {
+test('More Poké Spot Pokémon and No Timer Poké Spots are on unless turned off, and are XD only', () => {
   const env = (settings, options) => port.buildEnvironment(port.normalizeSettings(settings), 'disc', '/port', options);
-  const saved = process.env.COLO_POKESPOT_POOL;
-  delete process.env.COLO_POKESPOT_POOL;
-  try {
-    assert.equal(port.normalizeSettings({}).pokeSpotPool, true);
-    assert.equal(env({}, { game: 'xd' }).COLO_POKESPOT_POOL, undefined, 'on leaves it to the game');
-    assert.equal(env({ pokeSpotPool: false }, { game: 'xd' }).COLO_POKESPOT_POOL, '0');
-    assert.equal(env({ pokeSpotPool: false }).COLO_POKESPOT_POOL, undefined, 'Colosseum has no Poké Spots');
-  } finally {
-    if (saved !== undefined) process.env.COLO_POKESPOT_POOL = saved;
+  for (const [key, name] of [['pokeSpotPool', 'COLO_POKESPOT_POOL'], ['pokeSpotStay', 'COLO_POKESPOT_STAY']]) {
+    const saved = process.env[name];
+    delete process.env[name];
+    try {
+      assert.equal(port.normalizeSettings({})[key], true, key);
+      assert.equal(env({}, { game: 'xd' })[name], undefined, `${key}: on leaves it to the game`);
+      assert.equal(env({ [key]: false }, { game: 'xd' })[name], '0', key);
+      assert.equal(env({ [key]: false })[name], undefined, `${key}: Colosseum has no Poké Spots`);
+    } finally {
+      if (saved !== undefined) process.env[name] = saved;
+    }
   }
 });
 
