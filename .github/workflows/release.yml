@@ -64,6 +64,7 @@ jobs:
       pull-requests: read
   # Packages into the draft alongside the gate: nothing is public until finalize, which waits for both.
   publish:
+    name: publish (${{ matrix.os }})
     needs: prepare
     if: needs.prepare.outputs.release == 'true'
     strategy:

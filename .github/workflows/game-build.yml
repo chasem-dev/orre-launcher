@@ -204,10 +204,10 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/Build Cache
-          key: build-cache-v2-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: build-cache-v2-${{ matrix.os }}-run-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            build-cache-v2-${{ matrix.os }}-
-            build-cache-colosseum-${{ matrix.os }}-
+            build-cache-v2-${{ matrix.os }}-run-
+            ${{ matrix.os != 'macos-15' && format('build-cache-colosseum-{0}-', matrix.os) || '' }}
       - name: Build and start the game with the private tools
         id: build
         run: node scripts/smoke-build-tools.js
@@ -222,7 +222,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/Build Cache
-          key: build-cache-v2-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: build-cache-v2-${{ matrix.os }}-run-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Prune superseded build caches
         if: always() && github.event_name != 'pull_request' && steps.save-cache.outcome == 'success'
         continue-on-error: true
@@ -230,12 +230,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          KEEP_KEY: build-cache-v2-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          KEEP_KEY: build-cache-v2-${{ matrix.os }}-run-${{ github.run_id }}-${{ github.run_attempt }}
           OS: ${{ matrix.os }}
         run: |
-          for prefix in "build-cache-v2-${OS}-" "build-cache-colosseum-${OS}-" "build-cache-xd-${OS}-"; do
+          for prefix in "build-cache-v2-${OS}-run-" "build-cache-colosseum-${OS}-" "build-cache-xd-${OS}-"; do
             ids=$(gh api --paginate "repos/$REPO/actions/caches?key=${prefix}&ref=refs/heads/main&per_page=100" \
-              --jq ".actions_caches[] | select(.key != \"$KEEP_KEY\") | .id" | tr -d '\r' || true)
+              | jq -r --arg keep "$KEEP_KEY" --arg p "$prefix" \
+                '.actions_caches[] | select(.key != $keep and (.key | startswith($p)) and ((.key | ltrimstr($p) | test("^[0-9]")) or ($p | endswith("-run-")))) | .id' \
+              | tr -d '\r' || true)
             for id in $ids; do
               gh api -X DELETE "repos/$REPO/actions/caches/$id" || true
             done

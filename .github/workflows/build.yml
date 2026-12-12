@@ -109,6 +109,7 @@ jobs:
             fi
           fi
   package:
+    name: package (${{ matrix.target }})
     needs: plan
     strategy:
       fail-fast: false
