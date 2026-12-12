@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "Fixed a crash when loading a save with some custom characters imported through Customize.",
       "Pokédex: Walking and Running, in the Motion list, show any Pokémon walking and running, whether its model is the GameCube's, Battle Revolution's or the 3DS games'. With your 3DS ROM chosen it moves as it does in the 3DS games."
     ],
     "game": [
