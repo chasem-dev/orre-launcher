@@ -243,6 +243,7 @@ function normalizeSettings(input = {}, platform = process.platform, arch = gameA
     difficultyTeam: DIFFICULTY_TEAMS.includes(Number(input.difficultyTeam)) ? Number(input.difficultyTeam) : 0,
     difficultyShadows: DIFFICULTY_SHADOWS.includes(Number(input.difficultyShadows)) ? Number(input.difficultyShadows) : 0,
     difficultySets: Boolean(input.difficultySets),
+    smartTrainers: Boolean(input.smartTrainers),
     // A New Game asks whether to begin with Espeon and Umbreon, or two Pokémon the player picks. On unless turned off.
     chooseStarters: input.chooseStarters !== false,
     // The bag and shops list a TM by its move (Thunderbolt), its number in a tab over the description. On unless turned off.
@@ -501,7 +502,7 @@ const FEATURE_ENVIRONMENT = {
   shinyStarters: ['COLO_SHINY_STARTERS'],
   shinyOdds: ['COLO_SHINY_ODDS'],
   rewards: ['COLO_PRIZE_MONEY', 'COLO_POKE_COUPONS'],
-  difficulty: ['COLO_DIFFICULTY'],
+  difficulty: ['COLO_DIFFICULTY', 'COLO_SMART_TRAINERS'],
   starters: ['COLO_CHOOSE_STARTERS'],
   tmNames: ['COLO_TM_NAMES'],
   infiniteTms: ['COLO_INFINITE_TMS'],
@@ -591,6 +592,8 @@ function buildEnvironment(settings, disc, root, { customTextures = null, pbrText
   // LEVELS:EVOLVE:TEAM:SHADOWS:PARTY:SETS, unset when all are off (the game as on the disc). A game from before SETS reads
   // the first five.
   if (difficultyValue(settings)) env.COLO_DIFFICULTY = difficultyValue(settings);
+  // Move selection doesn't change the teams the Story editor reads through difficultyValue.
+  if (settings.smartTrainers) env.COLO_SMART_TRAINERS = '1';
   if (settings.chooseStarters === false) env.COLO_CHOOSE_STARTERS = '0';
   if (settings.tmNames === false) env.COLO_TM_NAMES = '0';
   if (settings.infiniteTms) env.COLO_INFINITE_TMS = '1';

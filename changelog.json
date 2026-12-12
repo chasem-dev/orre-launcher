@@ -1,12 +1,14 @@
 {
   "beta": {
     "launcher": [
+      "In Difficulty, you can turn on Smarter trainers in Colosseum and XD with or without Competitive movesets.",
       "Fixed a crash when loading a save with some custom characters imported through Customize.",
       "Pokédex: Walking and Running, in the Motion list, show any Pokémon walking and running, whether its model is the GameCube's, Battle Revolution's or the 3DS games'. With your 3DS ROM chosen it moves as it does in the 3DS games."
     ],
     "game": [
-      "In Colosseum and XD, choose MOVES in your party to compare level-up moves with your Pokémon’s stats and current moves, then teach one for free.",
+      "In both games, Smarter trainers coordinate knockouts, weather and Skill Swap, protect their partners, avoid repeating hazards, Fake Out or Protect, and check which team benefits from Trick Room.",
       "Fixed a crash when riding between towns in Colosseum with a large imported character.",
+      "In Colosseum and XD, choose MOVES in your party to compare level-up moves with your Pokémon’s stats and current moves, then teach one for free.",
       "At Mt. Battle’s Pokémon Center, the Move Relearner in Colosseum and the Move Teacher in XD can now teach Egg Moves for 100 Poké Coupons each.",
       "Pokémon follow you: a Pokémon from your party walks behind you in Colosseum and XD, as in HeartGold and SoulSilver, and nothing bumps into it. It follows your first Pokémon by default, or you can pick any Pokémon in your party with FOLLOW in the Party menu. Every Pokémon has a walk and a run of its own, taken from the 3DS games when you've chosen your 3DS ROM. Optional: turn it on under Settings → Gameplay, or in the game's own Settings."
     ]
