@@ -679,10 +679,15 @@ async function renameRetrying(from, to, { platform = process.platform, attempts 
 // What to do about the files tar couldn't write, from what it said about them
 // (bsdtar: "x msys64/<file>: Can't create '…': <reason>"), naming the folder
 // the tools go to.
-function unpackAdvice(problems, folder) {
+function unpackAdvice(problems, folder, platform = 'win32') {
   const said = problems.join('\n');
   const where = folder || 'the build tools folder';
   if (/no space/i.test(said) || DISK_FULL.test(said)) return `The drive holding ${where} is full: free up space on it, then try again.`;
+  if (platform !== 'win32') {
+    if (/denied|EPERM|EACCES|read-only/i.test(said))
+      return `The system blocked writing to ${where}: check that it is writable, then try again.`;
+    return `Try again, or move the launcher's folder to another drive.`;
+  }
   if (/denied|EPERM|EACCES|virus|unwanted software|used by another process|locked/i.test(said))
     return `Antivirus, or Windows Security's Controlled folder access, blocked writing them: allow ${where} there ` +
       '(or move the launcher to a folder such as C:\\Games), then try again.';
@@ -691,6 +696,13 @@ function unpackAdvice(problems, folder) {
       'move the launcher to a short folder such as C:\\Games, then try again.';
   return `Antivirus scanning or a long folder path can cause this: try again, or allow ${where} in your antivirus, ` +
     'or move the launcher to a short folder such as C:\\Games.';
+}
+
+function nativeTarPath(platform = process.platform, env = process.env) {
+  if (platform === 'win32') return path.join(env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+  if (platform === 'darwin') return '/usr/bin/tar';
+  if (platform === 'linux') return ['/usr/bin/tar', '/bin/tar'].find(file => fs.existsSync(file)) || null;
+  return null;
 }
 
 // Windows' tar.exe reads its arguments in the system's ANSI code page, so a
@@ -707,7 +719,7 @@ function nativeUnpackArgs(archive, staging, top, folder, paths = path) {
   return { args: ['-xvzf', inside(archive), '-C', inside(staging), top], cwd: folder };
 }
 
-function unpackNative(tarPath, args, progress, { stallMs = 5 * 60 * 1000, folder = '', cwd } = {}) {
+function unpackNative(tarPath, args, progress, { stallMs = 5 * 60 * 1000, folder = '', cwd, platform = 'win32' } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(tarPath, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     // recent: the last lines; problems: the first that say why a file failed
@@ -737,12 +749,14 @@ function unpackNative(tarPath, args, progress, { stallMs = 5 * 60 * 1000, folder
       clearTimeout(timer);
       const waited = stallMs >= 60000 ? `${Math.round(stallMs / 60000)} min` : `${Math.round(stallMs / 1000)} s`;
       if (stalled) return reject(new Error(`Unpacking the build tools stopped: tar named no new file for ${waited} ` +
-        `(after ${files.toLocaleString()} files). Antivirus scanning or a long folder path can cause this; try again, ` +
-        'or move the launcher to a short folder such as C:\\Games.' + (recent.length ? ` Last file: ${recent[recent.length - 1]}` : '')));
+        `(after ${files.toLocaleString()} files). ${platform === 'win32'
+          ? 'Antivirus scanning or a long folder path can cause this; try again, or move the launcher to a short folder such as C:\\Games.'
+          : 'Try again, or move the launcher\'s folder to another drive.'}` +
+        (recent.length ? ` Last file: ${recent[recent.length - 1]}` : '')));
       if (code !== 0 || signal) return reject(new Error(`Unpacking the build tools failed (tar ${signal || `exit code ${code}`}).` +
         (problems.length ? ` ${failed > problems.length ? `${failed.toLocaleString()} files failed, the first: ` : ''}` +
-          `${problems.join(' | ').replace(/\.$/, '')}. ${unpackAdvice(problems, folder)}`
-          : recent.length ? ` ${recent.slice(-5).join(' | ')}. ${unpackAdvice([], folder)}` : ` ${unpackAdvice([], folder)}`)));
+          `${problems.join(' | ').replace(/\.$/, '')}. ${unpackAdvice(problems, folder, platform)}`
+          : recent.length ? ` ${recent.slice(-5).join(' | ')}. ${unpackAdvice([], folder, platform)}` : ` ${unpackAdvice([], folder, platform)}`)));
       resolve(files);
     });
   });
@@ -824,15 +838,14 @@ async function prepare(userData, { platform = process.platform, run, progress = 
   try {
     progress(null, 'Unpacking build tools…');
     const top = platform === 'win32' ? 'msys64' : 'env';
-    const nativeTar = platform === 'win32'
-      ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : null;
-    const links = platform !== 'win32' || hardLinksWork(staging);
+    const nativeTar = nativeTarPath(platform);
+    const links = hardLinksWork(staging);
     if (!links) progress(null, `The drive holding ${parent} can't make hard links (it is likely exFAT or FAT32, ` +
       'as SD cards and USB drives often are), so the build tools unpack more slowly, with copies in place of links…');
     if (links && nativeTar && fs.existsSync(nativeTar) && commandWorks(nativeTar, ['--version'])) {
-      // Windows includes bsdtar; its native extraction avoids slow per-file JS filesystem work.
+      // System tar (bsdtar on Windows and macOS, GNU tar on Linux) avoids slow per-file JS filesystem work.
       const { args, cwd } = nativeUnpackArgs(archive, staging, top, parent);
-      await unpackNative(nativeTar, args, progress, { folder: parent, cwd });
+      await unpackNative(nativeTar, args, progress, { folder: parent, cwd, platform });
     } else {
       await unpackScript(archive, staging, entry => entry === top || entry.startsWith(`${top}/`) ||
         entry === 'THIRD-PARTY-NOTICES.md' || entry.startsWith('package-sources/'), progress, { copyLinks: !links });
@@ -922,4 +935,4 @@ module.exports = { TOOLSET, toolsetFor, platformId, rootFor, legacyRootFor, priv
   outOfSpace, forkFailed, outOfSpaceError, forkFailedError, dllInitFailed, dllInitFailedError, hintedError,
   failedStep, buildCrashed, fewerJobs, failedTheSameWay, errorSummary, toolException, sameToolException, unstableBuildError,
   compilerCrashSite, compilerCrashSites, sameCompilerCrash, compilerCrashError, changedPrograms, buildSteadily, builtUnsteadily, status, environment, environmentAtRoot, check,
-  fetchVerified, hashFile, assetFor, prepare, pruneToolsets, unpackNative, nativeUnpackArgs, renameRetrying, hardLinksWork, unpackScript };
+  fetchVerified, hashFile, assetFor, prepare, pruneToolsets, nativeTarPath, unpackNative, nativeUnpackArgs, renameRetrying, hardLinksWork, unpackScript };

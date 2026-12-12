@@ -893,3 +893,17 @@ test('setting Windows tools up again names the programs that had changed on the 
   assert.deepEqual(compared, [null]);
   assert.equal(fs.existsSync(path.join(root, 'env', 'bin', 'git')), true);
 });
+
+test('system tar is chosen on Windows, macOS, and Linux, with system-appropriate error advice', posixOnly, async t => {
+  assert.equal(tools.nativeTarPath('darwin'), '/usr/bin/tar');
+  assert.equal(tools.nativeTarPath('win32', { SystemRoot: 'C:\\Windows' }), path.join('C:\\Windows', 'System32', 'tar.exe'));
+  if (process.platform === 'linux') assert.ok(['/usr/bin/tar', '/bin/tar'].includes(tools.nativeTarPath('linux')));
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sms-posix-tar-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const fake = path.join(dir, 'tar');
+  fs.writeFileSync(fake, '#!/bin/sh\necho "tar: env/bin/git: Permission denied" >&2\nexit 2\n', { mode: 0o755 });
+  await assert.rejects(tools.unpackNative(fake, [], () => {}, { folder: '/opt/orre/build-tools', platform: 'darwin' }),
+    error => /The system blocked writing to \/opt\/orre\/build-tools: check that it is writable/.test(error.message) &&
+      !/Windows|Antivirus|C:\\Games/.test(error.message));
+});
