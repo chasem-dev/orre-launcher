@@ -435,3 +435,14 @@ test('a hidden ability: Colosseum\'s ability byte 2, XD\'s 0x40 of the last byte
   assert.equal(xd[0x1f], 0x40);
   assert.equal(se.xdRow(xd, { ...member({ species: 25 }), nature: null, ability: 1 })[0x1f], 0x80, 'random, its second ability: no hidden mark');
 });
+
+test('a shop-only item (a mint): sold in a shop, its price written, but never held', () => {
+  const on = withLater(coloData());
+  on.later.items.push({ id: 0x312, name: 'Lonely Mint', price: 9800, coupons: 0, group: 'bag', shopOnly: true, available: true });
+  on.later.prices = { ok: true };
+  const version = se.normalizeVersion({ name: 'Mints', shops: { 0: [13, 0x312] },
+    trainers: { t20: [member({ species: 1, item: 0x312 }), null, null, null, null, null] } }, on);
+  const played = se.compileEdits(on, version);
+  assert.ok(played.text.includes(`shop 0 13 ${0x312}`) && played.text.includes(`price ${0x312} 9800 0`), played.text);
+  assert.equal(played.skipped.items, 1, 'a Pokémon given one holds nothing');
+});

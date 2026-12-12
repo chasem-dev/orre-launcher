@@ -2854,10 +2854,11 @@ function storyLaterLists(discData, disc, chosen, takes) {
     .map(move => ({ id: moveId(move.id), name: name(move.name), available: takes && nowMoves.has(move.id) }));
   // the held items Edit Pokémon lets a Pokémon hold with these settings (save-pokemon-edit.js's ranges)
   const receiver = tradeReceiver(game), mechanics = chosen.mechanics || [];
+  const gen6On = receiver.gen6Items || mechanics.includes('items');
   const holds = id => id >= 0x2a5 && id <= 0x2d5 ? receiver.gen6Items || mechanics.includes('megaEvolution')
     : id >= 0x2d6 && id <= 0x2f7 ? receiver.gen6Items || mechanics.includes('zMoves')
       : id >= 0x2ec ? receiver.gen7Items || mechanics.includes('gen7Items')
-        : id >= 0x28a ? receiver.gen6Items || mechanics.includes('items') : receiver.laterItems;
+        : id >= 0x28a ? gen6On : receiver.laterItems;
   // (each priced as the game's own row has it: generations/item-prices.json)
   const ownItems = new Set(discData.items.map(item => item.id)), items = [], prices = require('./generations/item-prices.json').prices;
   for (const generation of [4, 6, 7]) {
@@ -2869,6 +2870,15 @@ function storyLaterLists(discData, disc, chosen, takes) {
         : item.id >= 0x2ec ? 'gen7' : item.id >= 0x28a ? 'gen6' : 'gen4';
       items.push({ id, name: item.name, price: prices[item.id] ?? 0, coupons: 0, group, available: takes && holds(item.id) });
     }
+  }
+  // the items used from the bag (the Ability Capsule and Patch, the nature mints: generations/bag-items.json), for shops
+  // only (`shopOnly`: no Pokémon holds one), in the game with its Gen 6 items (the Patch also with hidden abilities:
+  // host/gen4.c g6_item_on)
+  for (const item of require('./generations/bag-items.json').items) {
+    const id = tradeConvert.itemFromColosseum(game, item.id);
+    if (ownItems.has(id)) continue;
+    const on = gen6On && (!item.needs || receiver.gen6Items || mechanics.includes(item.needs));
+    items.push({ id, name: item.name, price: item.price, coupons: item.coupons, group: 'bag', shopOnly: true, available: takes && on });
   }
   return { species, moves, items, partial: false };
 }

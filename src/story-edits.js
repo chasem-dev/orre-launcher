@@ -614,7 +614,8 @@ function idsOf(data) {
     known: { species: new Set([...ids(data.species), ...ids(later.species)]), moves: new Set([...ids(data.moves), ...ids(later.moves)]),
       items: new Set([...ids(data.items), ...ids(later.items)]) },
     available: { species: new Set([...ids(data.species), ...availableOf(later.species)]), moves: new Set([...ids(data.moves), ...availableOf(later.moves)]),
-      items: new Set([...ids(data.items), ...availableOf(later.items)]) },
+      items: new Set([...ids(data.items), ...availableOf(later.items)]),
+      held: new Set([...ids(data.items), ...availableOf(later.items.filter(item => !item.shopOnly))]) },
     packs: new Map(later.species.filter(each => each.pack).map(each => [each.pack, each.id])),
     packOf: new Map(later.species.filter(each => each.pack).map(each => [each.id, each.pack])),
     shadowMoves: new Set(data.moves.filter(move => move.shadow).map(move => move.id))
@@ -838,7 +839,7 @@ function playable(member, data, skipped) {
   const { available } = idsOf(data);
   if (!available.species.has(member.species)) { skipped.pokemon++; return null; }
   const moves = member.moves.map(move => !move || available.moves.has(move) ? move : (skipped.moves++, 0));
-  const item = !member.item || available.items.has(member.item) ? member.item : (skipped.items++, 0);
+  const item = !member.item || available.held.has(member.item) ? member.item : (skipped.items++, 0);
   const shadowMoves = member.shadowMoves?.map(move => !move || available.moves.has(move) ? move : (skipped.moves++, 0));
   const addShadow = member.addShadow && laterOf(data).shadows?.ok ? true : (member.addShadow && skipped.shadows++, undefined);
   // a hidden ability where the game gives it (and the Hidden abilities mechanic is on), else the first

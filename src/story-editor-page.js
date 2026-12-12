@@ -93,16 +93,18 @@ async function load() {
   return loading;
 }
 
-// The later games' held items (main.js storyLaterLists `group`): each group's heading, and the settings that put it in the
-// game (the game has these items only under them: host/gen4.c colo_gen4_item_row)
+// The later games' items (main.js storyLaterLists `group`): each group's heading, the settings that put it in the game
+// (the game has these items only under them: host/gen4.c colo_gen4_item_row), and whether shops only sell them (no
+// Pokémon holds the items used from the bag)
 const ITEM_GROUPS = [
   ['gen4', 'Generation 4 items', 'Diamond and Pearl (Gen 4) battle rules or later'],
   ['gen6', 'Generation 5 and 6 items', 'X and Y (Gen 6) battle rules or later, or the Gen 6 items rule'],
   ['mega', 'Mega Stones', 'X and Y (Gen 6) battle rules or later, or the Mega Evolution rule'],
   ['z', 'Z-Crystals', 'Sun and Moon (Gen 7) battle rules, or the Z-Moves rule'],
-  ['gen7', 'Generation 7 items', 'Sun and Moon (Gen 7) battle rules, or the Gen 7 items rule']
+  ['gen7', 'Generation 7 items', 'Sun and Moon (Gen 7) battle rules, or the Gen 7 items rule'],
+  ['bag', 'Ability items and mints', 'X and Y (Gen 6) battle rules or later, or the Gen 6 items rule (the Ability Patch also hidden abilities)', true]
 ];
-// What a later item needs to be held in battle, or '' for one it is now (an older game takes none of them)
+// What a later item needs to be held in battle or sold, or '' for one it is now (an older game takes none of them)
 function itemNeeds(item) {
   if (!item?.group || item.available !== false) return '';
   if (!shadowsTaken()) return 'an update of the game (Play page)';
@@ -113,7 +115,8 @@ function itemNeeds(item) {
 function itemOptions(discItems, laterItems) {
   const sorted = list => [...list].sort((a, b) => a.name.localeCompare(b.name));
   const optionsOf = list => sorted(list).map(item => `<option value="${item.id}">${escape(item.name)}</option>`).join('');
-  const groups = ITEM_GROUPS.map(([key, label]) => [label, laterItems.filter(item => item.group === key)]).filter(([, list]) => list.length);
+  const groups = ITEM_GROUPS.filter(([, , , shopOnly]) => !shopOnly)
+    .map(([key, label]) => [label, laterItems.filter(item => item.group === key)]).filter(([, list]) => list.length);
   if (!groups.length) return '<option value="0">No item</option>' + optionsOf(discItems);
   return `<option value="0">No item</option><optgroup label="${state.data.game === 'xd' ? 'XD' : 'Colosseum'}'s items">${optionsOf(discItems)}</optgroup>`
     + groups.map(([label, list]) => {
