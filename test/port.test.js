@@ -204,6 +204,18 @@ test('the shiny settings are on unless turned off, and on leaves them to the gam
   }
 });
 
+test('Smarter trainers changes decisions independently of team generation in both games', () => {
+  for (const game of ['colosseum', 'xd']) {
+    const env = settings => port.buildEnvironment(port.normalizeSettings(settings), 'disc', '/port', { game });
+    assert.equal(env({}).COLO_SMART_TRAINERS, undefined);
+    assert.equal(env({ smartTrainers: true }).COLO_SMART_TRAINERS, '1');
+    assert.equal(env({ smartTrainers: true }).COLO_DIFFICULTY, undefined);
+    const both = env({ smartTrainers: true, difficultySets: true });
+    assert.equal(both.COLO_SMART_TRAINERS, '1');
+    assert.equal(both.COLO_DIFFICULTY, '0:0:0:0:0:1');
+  }
+});
+
 test('shiny odds are the games\' own 1 in 8192 unless chosen, in both games', () => {
   const env = (settings, options) => port.buildEnvironment(port.normalizeSettings(settings), 'disc', '/port', options);
   const saved = process.env.COLO_SHINY_ODDS;
