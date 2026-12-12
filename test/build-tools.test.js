@@ -663,6 +663,7 @@ test('a step that runs out of disk space says which drive is full instead of bla
     'Settings, Manage game, Free up space removes old game versions the launcher no longer uses.');
   assert.doesNotMatch(hint.message, /antivirus/i);
   assert.equal(hint.buildHint, 'disk-full');
+  assert.equal(hint.noReport, true);   // the player frees up space: no Send logs
   assert.match(tools.outOfSpaceError(Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }), { dataFolder, platform: 'win32' }).message, /\(ENOSPC\)\./);
   // A game folder on another drive is named too.
   assert.match(tools.outOfSpaceError(node, { dataFolder, gameFolder: 'D:\\Games\\sms-pc-port', platform: 'win32' }).message,

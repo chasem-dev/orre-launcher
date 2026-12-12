@@ -38,7 +38,7 @@ function main(t, { platform = process.platform, childProcess } = {}) {
     } }),
     setTimeout, setInterval, module: { exports: {} } };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8') +
-    '\nmodule.exports = { launch, capture, repairBuildTools, offerOpengl, loadConfig, getConfig: () => config, getOffer: () => openglOffer, exclusive, createWindow, registerHandlers, log, logOutput, activityLog, makeSaveBackup, preparePlayPacks, teamDiscReady, setConfig: value => { config = value; }, saveLog: file => sessionLog.save(file, [...partialOutput.values()]) };', context, { filename });
+    '\nmodule.exports = { launch, capture, repairBuildTools, offerOpengl, loadConfig, getConfig: () => config, getOffer: () => openglOffer, getReportOffer: () => reportOffer, exclusive, createWindow, registerHandlers, log, logOutput, activityLog, makeSaveBackup, preparePlayPacks, teamDiscReady, setConfig: value => { config = value; }, saveLog: file => sessionLog.save(file, [...partialOutput.values()]) };', context, { filename });
   return { ...context.module.exports, root, appEvents, processEvents, consoleEvents, handlers, copied };
 }
 
@@ -231,6 +231,27 @@ test('a task that runs out of disk space says the drive is full, in the alert an
   assert.match(runtime.copied.at(-1), /\[launcher\] ✕ Download port source: .*launcher's data folder.+ is full \(ENOSPC/);
   // Anything else is shown as it was.
   await assert.rejects(runtime.exclusive('Download port source', () => { throw new Error('fatal: early EOF'); }), /^Error: fatal: early EOF$/);
+});
+
+// Report e7296d5b: the build made the disk-full hint itself (its step's catch), so exclusive() didn't, and offered Send logs
+test('an error that only needs the player to act offers no Send logs, also when a step made it already', async t => {
+  const runtime = main(t, { platform: 'win32' });
+  runtime.registerHandlers();
+  runtime.loadConfig();
+  const tools = require('../src/build-tools');
+  const extract = Object.assign(new Error('Build Pokémon Colosseum exited with code 1: file failed to extract. See the activity log.'),
+    { output: ['cmake -E tar: error: No space left on device'] });
+  const steps = [
+    () => { throw tools.hintedError(extract, { dataFolder: 'C:\\Recomp Library\\launcher', platform: 'win32' }); },
+    () => { throw extract; },
+    () => { throw tools.hintedError({ message: 'x', output: ['bash: fork: Resource temporarily unavailable'] }, { platform: 'win32' }); },
+    () => { throw require('../src/port').validateRom(path.join(runtime.root, 'gone.iso'), 'colosseum'); }];
+  for (const step of steps) {
+    await assert.rejects(runtime.exclusive('Prepare game', step), error => error.noReport === true);
+    assert.equal(runtime.getReportOffer(), null);
+  }
+  await assert.rejects(runtime.exclusive('Prepare game', () => { throw new Error('fatal: early EOF'); }));
+  assert.equal(runtime.getReportOffer().message, 'fatal: early EOF');
 });
 
 test('the game\'s Discord presence lines stay out of the activity log, and other programs\' lines don\'t', async t => {

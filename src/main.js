@@ -429,14 +429,14 @@ async function exclusive(label, callback, newLog = false) {
   catch (caught) {
     // A full drive, or Windows' Mandatory ASLR breaking MSYS2's fork(), says
     // what to do about it instead of the raw ENOSPC or Git's fork error.
-    const hinted = hintedError(caught);
-    const error = hinted || caught;
+    const error = hintedError(caught) || caught;
     if (!error.activityLogged) {
       log(`✕ ${label}: ${error.message}`);
       error.activityLogged = true;
     }
-    // A full drive or Windows' ASLR setting already says what to do; Stop isn't a failure.
-    if (!hinted && !wasStopped(startedAt)) offerReport(label, error);
+    // A full drive or Windows' ASLR setting already says what to do (noReport, also when a step made the hint before
+    // it reached here); Stop isn't a failure.
+    if (!wasStopped(startedAt)) offerReport(label, error);
     throw error;
   }
   finally {

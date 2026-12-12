@@ -215,7 +215,7 @@ function forkFailedError(error, platform = process.platform) {
   return Object.assign(new Error('Windows stopped the build tools from starting their own programs ' +
     `(${saidLine(FORK_FAILED, error)}). Windows Security's Mandatory ASLR setting usually causes this: open Windows Security, ` +
     'App & browser control, Exploit protection settings, and set "Force randomization for images (Mandatory ASLR)" ' +
-    'back to "Use default (Off)". Then restart the computer and try again.'), { buildHint: 'mandatory-aslr' });
+    'back to "Use default (Off)". Then restart the computer and try again.'), { buildHint: 'mandatory-aslr', noReport: true });
 }
 
 // A program the build started that Windows couldn't start: STATUS_DLL_INIT_FAILED, which Ninja, Python and the
@@ -240,7 +240,7 @@ function dllInitFailedError(error, platform = process.platform) {
     'their own DLLs into every other program usually cause this: antivirus, overlays and screen recorders (such as ' +
     'MSI Afterburner or RivaTuner, Razer Synapse or Cortex, Nahimic, OBS) or custom Exploit protection settings. ' +
     'Close those programs, or add the launcher\'s folder to your antivirus\'s exclusions, restart the computer, and ' +
-    'try again.'), { buildHint: 'dll-init-failed' });
+    'try again.'), { buildHint: 'dll-init-failed', noReport: true });
 }
 
 // The step a failed build stopped at: Ninja's "FAILED: [code=N] <output>" line (the last one), or null.
@@ -458,10 +458,12 @@ function outOfSpaceError(error, { dataFolder, gameFolder, platform = process.pla
   const full = folders.join(' or ');
   return Object.assign(new Error(`${full[0].toUpperCase()}${full.slice(1)} is full (${why}). Free up space on it, ` +
     'then try again: the build tools take a few GB, and HD textures need about 4 GB more. Settings, Manage game, ' +
-    'Free up space removes old game versions the launcher no longer uses.'), { buildHint: 'disk-full' });
+    'Free up space removes old game versions the launcher no longer uses.'), { buildHint: 'disk-full', noReport: true });
 }
 
 // A clearer error for a failed step whose cause the player can fix, or null.
+// Each needs only the player to act, so no Send logs offer comes with it (noReport), wherever it reaches main.js's
+// exclusive(): a build step rethrows it already made, so exclusive() doesn't make it again.
 function hintedError(error, { dataFolder, gameFolder, platform = process.platform } = {}) {
   return outOfSpaceError(error, { dataFolder, gameFolder, platform }) || forkFailedError(error, platform) ||
     dllInitFailedError(error, platform);
