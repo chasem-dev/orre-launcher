@@ -7,6 +7,7 @@ let wizardStep = null;
 // The failure of a game `--play` started, shown once when the launcher opens instead.
 let directPlayShown = null;
 let openglOffer = null; // main.js offerOpengl
+let closeGameOffer = null; // main.js offerCloseGame
 let setupPending = false;
 // The setup guide's page, and what finishing it does next (openSetupGuide)
 let guidePage = 0, guideThen = null;
@@ -722,6 +723,7 @@ function setMessage(text, error = false) {
   $('message-text').textContent = text || '';
   $('message-view-log').hidden = !error || !text;
   renderOpenglOffer();
+  renderCloseGameOffer();
   box.hidden = !text;
   box.classList.toggle('error', error);
   if (text && error) {
@@ -1342,6 +1344,7 @@ function refresh(data) {
   renderPreset();
   renderCrashReports(data.crashReports);
   if (data.openglOffer) { openglOffer = data.openglOffer; renderOpenglOffer(); }
+  if (data.closeGameOffer) { closeGameOffer = data.closeGameOffer; renderCloseGameOffer(); }
   if (data.reportOffer) showReportOffer(data.reportOffer);
   if (data.directPlayFailure && data.directPlayFailure !== directPlayShown) setMessage(directPlayShown = data.directPlayFailure, true);
   renderTheme();
@@ -2479,6 +2482,27 @@ window.colo.onOpenglOffer(offer => {
   openglOffer = offer;
   if (current) current.openglOffer = offer;
   renderOpenglOffer();
+});
+
+// Close the old game, after Play found the game still running from before (main.js offerCloseGame): a button beside
+// that error, which ends the old game and plays.
+function renderCloseGameOffer() {
+  $('message-close-game').hidden = !(closeGameOffer && $('message-text').textContent === closeGameOffer.message);
+}
+$('message-close-game').addEventListener('click', async () => {
+  const offer = closeGameOffer;
+  if (!offer) return;
+  closeGameOffer = current.closeGameOffer = null;
+  setMessage('');
+  try { refresh(await window.colo.closeOldGame(offer.id)); }
+  catch (error) { showError(error); return; }
+  if (offer.again) await action(offer.again);
+  else setMessage('The game from before is closed.');
+});
+window.colo.onCloseGameOffer(offer => {
+  closeGameOffer = offer;
+  if (current) current.closeGameOffer = offer;
+  renderCloseGameOffer();
 });
 
 $('send-logs').addEventListener('click', () => window.colo.manualReportOffer().then(showReportOffer).catch(showError));

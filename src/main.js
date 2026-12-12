@@ -43,6 +43,7 @@ const displayScale = require('./display-scale');
 const windowMode = require('./window-mode');
 const steam = require('./steam');
 const crashReports = require('./crash-reports');
+const heldGameCheck = require('./held-game');
 const logReport = require('./log-report');
 const telemetry = require('./telemetry');
 const online = require('./online');
@@ -415,6 +416,7 @@ async function exclusive(label, callback, newLog = false) {
     sessionLog.reset();
     clearReportOffer(); // the log it would send is gone
     offerOpengl(null);
+    offerCloseGame(null);
   }
   operation = { label, detail: 'Starting…', percent: null, startedAt: Date.now() };
   const startedAt = operation.startedAt;
@@ -2521,6 +2523,42 @@ function useOpengl(id) {
   return state();
 }
 
+// --- Close the old game, offered where Play's error shows for a game still running from before (heldGameError): it ends
+// that program, once it is still the game's, and plays. For the last such error only, until something else plays.
+let closeGameOffer = null;
+function offerCloseGame(error, held = null, again = null) {
+  if (!error && !closeGameOffer) return;
+  closeGameOffer = error && { id: logReport.newId(), message: String(error.message || error), game: held.game, pid: held.pid, again };
+  broadcast('close-game-offer', publicCloseGameOffer());
+}
+const publicCloseGameOffer = () => closeGameOffer && { id: closeGameOffer.id, message: closeGameOffer.message, again: closeGameOffer.again };
+const systemMonitor = () => ({ win32: 'Task Manager', darwin: 'Activity Monitor' })[process.platform] || 'your system monitor';
+async function closeOldGame(id) {
+  if (operation || active) throw new Error('Wait for the current task to finish, or stop it first.');
+  const offer = closeGameOffer;
+  if (!offer || offer.id !== id) throw new Error('Play again to check whether the game from before is still running.');
+  offerCloseGame(null);
+  const name = shortGameName(offer.game), running = runningNote();
+  // ended only while it is still the game's program: its pid may be another program's by now
+  if (running?.pid === offer.pid) {
+    const program = await heldGameCheck.programName(offer.pid);
+    if (program === null) throw new Error(`Couldn't tell whether ${name} from before is still running, so it was left as it is. ` +
+      `Close it in ${systemMonitor()}, then play.`);
+    if (program && heldGameCheck.sameProgram(program, running.exe || program)) {
+      log(`Closing ${name} (process ${offer.pid}), which was still running from before…`);
+      try { await heldGameCheck.endProgram(offer.pid); }
+      catch (error) { throw new Error(`Couldn't close ${name} from before: ${error.message} Close it in ${systemMonitor()}, then play.`); }
+      log(`Closed ${name}, which was still running from before.`);
+    }
+  }
+  // a game linked again (adopted) lets its link go as it closes
+  for (let waited = 0; adopted && waited < 2000; waited += 100) await new Promise(resolve => setTimeout(resolve, 100));
+  if (adopted) { closeAdoptLink(); openAdoptLink(); }
+  forgetGameRunning();
+  broadcast('pokemon-changed', offer.game);
+  return state();
+}
+
 // --- Send logs (log-report.js): a crashed game or a failed step offers to send the session's log, and the game's crash
 // report, to the developers. One offer at a time, the newest; the player can turn the offers off (offerLogReports).
 let reportOffer = null;
@@ -3054,8 +3092,9 @@ async function playGame(installation = null, battle = null, { restarted = false 
   // The launcher link (src/game-link.js): the game shows its save to the Pokémon page over it and takes Shadowtrade's
   // commands (host/launcherlink.c, host/shadowtrade.c)
   if (!battle && trades().busy) throw new Error('Shadowtrade is changing your save. Play again in a moment.');
-  const before = adopted ? { game: storyGame } : heldGame();
-  if (before) throw new Error(`${shortGameName(before.game)} is still running from before (it was open when the launcher closed). Close it first, then play.`);
+  // (waits for a definite answer: Windows soon gives the old game's pid to another program)
+  const before = adopted ? { ...runningNote(), game: storyGame } : await heldGameForPlay();
+  if (before) throw heldGameError(before, battle || playingTogether ? null : installation && installation === config.previousInstall ? 'playPrevious' : 'play');
   if (!battle) closeAdoptLink();
   const storyLink = !battle ? await openStoryLink(chosen.id) : null;
   const playEnv = { ...port.buildEnvironment(settings, rom, root, { customTextures: customTextureDirectory(), pbrTextures: pbrTextureFolder(settings), usumTextures: usumTextureFolder(settings), laterGenerations: onlineFeatures(root).randomizerGenerations,
@@ -3313,7 +3352,7 @@ const gameProcessNames = new Map();   // pid -> whether it is the game's program
 function gameProcessAlive(running) {
   try { process.kill(running.pid, 0); } catch (error) { if (error.code !== 'EPERM') return false; }
   if (process.platform === 'linux') {
-    try { return path.basename(fs.readlinkSync(`/proc/${running.pid}/exe`)) === running.exe; } catch (_) { return true; }
+    try { return heldGameCheck.sameProgram(path.basename(fs.readlinkSync(`/proc/${running.pid}/exe`)), running.exe, 'linux'); } catch (_) { return true; }
   }
   if (process.platform === 'win32' && running.exe) {
     // Windows soon gives a pid to another program: its image name says (until it answers, taken as the game)
@@ -3347,6 +3386,42 @@ function heldGame() {
   } catch (_) { /* no game noted */ }
   heldCache = { at: Date.now(), value };
   return value;
+}
+function runningNote() {
+  try { return JSON.parse(fs.readFileSync(gameRunningFile(), 'utf8')) || null; } catch (_) { return null; }
+}
+// Play's heldGame: it waits for the program's name, where heldGame takes the pid as the game's until Windows answers, so
+// Play isn't refused for a pid another program has since. A name that can't be read is taken as not the game's (and
+// logged), so Play isn't refused for it either. { game, pid, exe, at } or null.
+async function heldGameForPlay() {
+  if (adopted || (active?.child && isPlayLabel(active.label))) return null;
+  const running = runningNote();
+  if (!running) return null;
+  const gone = () => { forgetGameRunning(); broadcast('pokemon-changed', running.game); return null; };
+  if (!Number.isInteger(running.pid) || running.launcher === process.pid || !(Date.now() - running.at <= RUNNING_KEPT_MS)) return gone();
+  try { process.kill(running.pid, 0); } catch (error) { if (error.code !== 'EPERM') return gone(); }
+  const name = await heldGameCheck.programName(running.pid);
+  if (name === null) {
+    log(`Couldn't tell whether ${shortGameName(running.game)} from before is still running (process ${running.pid}): playing anyway.`);
+    return null;
+  }
+  const same = heldGameCheck.sameProgram(name, running.exe || name);
+  if (running.exe) gameProcessNames.set(`${running.pid}:${running.exe}`, same);
+  heldCache = null;
+  if (!same) return gone();
+  return { game: running.game, pid: running.pid, exe: running.exe, at: running.at };
+}
+// Play refused for a game still running from before: how long ago it started, and a button that ends it and plays
+// (offerCloseGame), as a game that hangs with no window can't be closed otherwise. `again` is what the button then plays,
+// as for Use OpenGL.
+function heldGameError(held, again) {
+  const ago = Number.isFinite(held.at) ? heldGameCheck.startedAgo(held.at) : null;
+  const closable = Number.isInteger(held.pid);
+  const error = Object.assign(new Error(`${shortGameName(held.game)} is still running from before (${ago ? `it started ${ago}, and ` : 'it '}` +
+    `was open when the launcher closed). Close it first, then play.${closable ? ' Close the old game ends it for you, even when you can\'t see its window.' : ''}`),
+  { noReport: true });
+  offerCloseGame(closable ? error : null, held, again);
+  return error;
 }
 const heldMessage = game => `${shortGameName(game)} is still running from before (it was open when the launcher closed). Your Pokémon wait until it links to the launcher or closes.`;
 
@@ -5192,7 +5267,7 @@ function state() {
     active: activityState(), appUpdate, logs: activityLog.snapshot(), logResetSequence: activityLog.resetSequence(),
     saveDirectory: currentSaveDirectory(), backupDirectory: saves.backupRoot(), saveSlots: saveSlots(), saveSlotsSupported: playsSaveSlots(),
     backups: saves.listBackups().filter(item => item.source === currentSaveDirectory()),
-    crashReports: crashReports.summary(crashReports.directory()), directPlayFailure, reportOffer: publicOffer(), openglOffer,
+    crashReports: crashReports.summary(crashReports.directory()), directPlayFailure, reportOffer: publicOffer(), openglOffer, closeGameOffer: publicCloseGameOffer(),
     // The run on the memory card, and whether the game on disk can play one.
     randomizerSave: rSave, randomizerReady: rReady,
     randomizerApply: rCanApply ? {
@@ -6295,6 +6370,7 @@ function registerHandlers() {
   ipcMain.handle('report-offer-manual', () => manualReportOffer());
   ipcMain.handle('send-report', (_event, input) => sendReport(input));
   ipcMain.handle('use-opengl', (_event, id) => useOpengl(id));
+  ipcMain.handle('close-old-game', (_event, id) => closeOldGame(id));
   ipcMain.handle('dismiss-report', (_event, input) => dismissReport(input));
   ipcMain.handle('open-crash-reports', () => {
     fs.mkdirSync(crashReports.directory(), { recursive: true });
