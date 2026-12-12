@@ -24,7 +24,7 @@ function host(platform) { return { linux: 'linux', macos: 'darwin', windows: 'wi
 
 async function renderer(data = state(), copyError = null, notes = { releases: [], unseen: [], current: '0.1.39' }, extra = {}) {
   const changelogSeen = [], calls = [], elements = new Map(), listeners = {}, gamepad = {}, featured = [];
-  let logCallback, resetCallback, activityCallback, settingsCallback, appUpdateCallback, reportOfferCallback, openglOfferCallback;
+  let logCallback, resetCallback, activityCallback, settingsCallback, appUpdateCallback, reportOfferCallback, openglOfferCallback, closeGameOfferCallback, discNoticeCallback;
   const text = node => typeof node === 'string' ? node : node.textContent + node.children.map(text).join(' ');
   function element(classes = '') {
     const names = new Set(classes.split(' ')), listeners = new Map();
@@ -64,6 +64,10 @@ async function renderer(data = state(), copyError = null, notes = { releases: []
     onLogReset(callback) { resetCallback = callback; },
     onReportOffer(callback) { reportOfferCallback = callback; },
     onOpenglOffer(callback) { openglOfferCallback = callback; },
+    onCloseGameOffer(callback) { closeGameOfferCallback = callback; },
+    onDiscNotice(callback) { discNoticeCallback = callback; },
+    discNoticeSeen: async key => { calls.push(['discNoticeSeen', key]); data.discNotice = null; return true; },
+    closeOldGame: async id => { calls.push(['closeOldGame', id]); data.closeGameOffer = null; return data; },
     useOpengl: async id => { calls.push(['useOpengl', id]); data.openglOffer = null;
       data.config = { ...data.config, settings: { ...data.config.settings, renderer: 'opengl' } }; return data; },
     sendReport: async input => { calls.push(['sendReport', input]); return { id: input.id }; },
@@ -113,6 +117,8 @@ async function renderer(data = state(), copyError = null, notes = { releases: []
     async emitAppUpdate(value) { appUpdateCallback(value); await new Promise(setImmediate); },
     async emitReportOffer(offer) { reportOfferCallback(offer); await new Promise(setImmediate); },
     async emitOpenglOffer(offer) { openglOfferCallback(offer); await new Promise(setImmediate); },
+    async emitCloseGameOffer(offer) { closeGameOfferCallback(offer); await new Promise(setImmediate); },
+    async emitDiscNotice(notice) { discNoticeCallback(notice); await new Promise(setImmediate); },
     async emitSettingsChanged() { settingsCallback(); await new Promise(setImmediate); await new Promise(setImmediate); },
     async refresh() { vm.runInContext('refresh(current)', context); },
     run: code => vm.runInContext(code, context),
@@ -1975,6 +1981,50 @@ test('after Vulkan loses the graphics device, the error and Send logs offer Open
   assert.equal(button.hidden, false);
   await ui.emitOpenglOffer(null);
   assert.equal(button.hidden, true);
+});
+
+test('Play refused for a game still running from before offers to close it and play', async () => {
+  const message = 'XD is still running from before (it started 2 hours ago, and was open when the launcher closed). Close it first, then play. ' +
+    'Close the old game ends it for you, even when you can\'t see its window.';
+  const ui = await renderer();
+  const button = ui.elements.get('message-close-game');
+  assert.equal(button.hidden, true);
+  await ui.emitCloseGameOffer({ id: 'b1', message, again: 'play' });
+  ui.run(`showError(new Error(${JSON.stringify(`Error invoking remote method 'launch-game': Error: ${message}`)}))`);
+  assert.equal(button.hidden, false);
+  await ui.click('message-close-game');
+  await new Promise(setImmediate);
+  assert.deepEqual(ui.calls.find(call => call[0] === 'closeOldGame'), ['closeOldGame', 'b1']);
+  assert.equal(ui.calls.filter(call => call === 'play').length, 1);
+  assert.equal(button.hidden, true);
+  // another error has no such button
+  await ui.emitCloseGameOffer({ id: 'b2', message, again: null });
+  ui.run('showError(new Error("Something else."))');
+  assert.equal(button.hidden, true);
+  // an online battle's is only closed
+  ui.run(`showError(new Error(${JSON.stringify(message)}))`);
+  await ui.click('message-close-game');
+  await new Promise(setImmediate);
+  assert.equal(ui.calls.filter(call => call === 'play').length, 1);
+  assert.match(ui.elements.get('message-text').textContent, /game from before is closed/);
+});
+
+test('a modified disc is told once, without covering another message', async () => {
+  const message = 'This disc isn\'t the original Pokémon XD: Gale of Darkness (it looks modified, as a fan hack is). The port is made for the original disc.';
+  const ui = await renderer();
+  ui.run('showError(new Error("Something else."))');
+  await ui.emitDiscNotice({ key: 'k1', message });
+  assert.equal(ui.elements.get('message-text').textContent, 'Something else.');
+  assert.equal(ui.calls.filter(call => call[0] === 'discNoticeSeen').length, 0);
+  // shown once the message is gone, at the next refresh
+  await ui.click('message-close');
+  await ui.refresh();
+  assert.equal(ui.elements.get('message-text').textContent, message);
+  assert.equal(ui.elements.get('message').classList.contains('error'), false);
+  assert.deepEqual(ui.calls.filter(call => call[0] === 'discNoticeSeen'), [['discNoticeSeen', 'k1']]);
+  await ui.click('message-close');
+  await ui.refresh();
+  assert.equal(ui.elements.get('message').hidden, true);
 });
 
 test('a game from Steam that lost the graphics device opens the launcher with the OpenGL offer', async () => {

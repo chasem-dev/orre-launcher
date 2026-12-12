@@ -38,7 +38,7 @@ function main(t, { platform = process.platform, childProcess } = {}) {
     } }),
     setTimeout, setInterval, module: { exports: {} } };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8') +
-    '\nmodule.exports = { launch, capture, repairBuildTools, offerOpengl, loadConfig, getConfig: () => config, getOffer: () => openglOffer, exclusive, createWindow, registerHandlers, log, logOutput, activityLog, makeSaveBackup, preparePlayPacks, teamDiscReady, setConfig: value => { config = value; }, saveLog: file => sessionLog.save(file, [...partialOutput.values()]) };', context, { filename });
+    '\nmodule.exports = { launch, capture, repairBuildTools, offerOpengl, loadConfig, getConfig: () => config, getOffer: () => openglOffer, getReportOffer: () => reportOffer, heldGameForPlay, heldGameError, getCloseGameOffer: () => closeGameOffer, checkDisc, getDiscNotice: () => discNotice, exclusive, createWindow, registerHandlers, log, logOutput, activityLog, makeSaveBackup, preparePlayPacks, teamDiscReady, setConfig: value => { config = value; }, saveLog: file => sessionLog.save(file, [...partialOutput.values()]) };', context, { filename });
   return { ...context.module.exports, root, appEvents, processEvents, consoleEvents, handlers, copied };
 }
 
@@ -233,6 +233,27 @@ test('a task that runs out of disk space says the drive is full, in the alert an
   await assert.rejects(runtime.exclusive('Download port source', () => { throw new Error('fatal: early EOF'); }), /^Error: fatal: early EOF$/);
 });
 
+// Report e7296d5b: the build made the disk-full hint itself (its step's catch), so exclusive() didn't, and offered Send logs
+test('an error that only needs the player to act offers no Send logs, also when a step made it already', async t => {
+  const runtime = main(t, { platform: 'win32' });
+  runtime.registerHandlers();
+  runtime.loadConfig();
+  const tools = require('../src/build-tools');
+  const extract = Object.assign(new Error('Build Pokémon Colosseum exited with code 1: file failed to extract. See the activity log.'),
+    { output: ['cmake -E tar: error: No space left on device'] });
+  const steps = [
+    () => { throw tools.hintedError(extract, { dataFolder: 'C:\\Recomp Library\\launcher', platform: 'win32' }); },
+    () => { throw extract; },
+    () => { throw tools.hintedError({ message: 'x', output: ['bash: fork: Resource temporarily unavailable'] }, { platform: 'win32' }); },
+    () => { throw require('../src/port').validateRom(path.join(runtime.root, 'gone.iso'), 'colosseum'); }];
+  for (const step of steps) {
+    await assert.rejects(runtime.exclusive('Prepare game', step), error => error.noReport === true);
+    assert.equal(runtime.getReportOffer(), null);
+  }
+  await assert.rejects(runtime.exclusive('Prepare game', () => { throw new Error('fatal: early EOF'); }));
+  assert.equal(runtime.getReportOffer().message, 'fatal: early EOF');
+});
+
 test('the game\'s Discord presence lines stay out of the activity log, and other programs\' lines don\'t', async t => {
   const runtime = main(t);
   const presenceLine = '[presence] {"mode":"field","story":1,"floor":1,"area":1,"place":"OUTSKIRT STAND","opponent":"","lead":"","level":0}';
@@ -401,4 +422,62 @@ test('Use OpenGL saves the renderer, for the stop it was offered for only', t =>
   runtime.loadConfig();
   assert.equal(runtime.getConfig().settings.renderer, 'opengl');
   assert.throws(() => use(offer.id), /Settings → Graphics → Renderer/);
+});
+
+// Report 34b8be16: Play refused at once for a pid tasklist hadn't named yet, with no way to close a game that was there
+test('Play waits to know the old game is still running, says when it started, and Close the old game ends it', async t => {
+  const runtime = main(t);
+  runtime.registerHandlers();
+  runtime.loadConfig();
+  const { spawn } = require('node:child_process');
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore' });
+  t.after(() => { try { child.kill('SIGKILL'); } catch (_) { /* gone */ } });
+  await new Promise(resolve => child.once('spawn', resolve));
+  const note = path.join(runtime.root, 'game-running.json');
+  const write = exe => fs.writeFileSync(note, JSON.stringify({ game: 'xd', pid: child.pid, exe, launcher: 1, at: Date.now() - 2 * 3600e3 - 60e3 }));
+  // the pid is another program's now: Play goes ahead, and the note is gone
+  write('colosseum.exe');
+  assert.equal(await runtime.heldGameForPlay(), null);
+  assert.equal(fs.existsSync(note), false);
+  // it is the game's
+  write(path.basename(process.execPath));
+  const before = await runtime.heldGameForPlay();
+  assert.deepEqual({ game: before.game, pid: before.pid }, { game: 'xd', pid: child.pid });
+  const error = runtime.heldGameError(before, 'play');
+  assert.equal(error.message, 'XD is still running from before (it started 2 hours ago, and was open when the launcher closed). Close it first, ' +
+    'then play. Close the old game ends it for you, even when you can\'t see its window.');
+  assert.equal(error.noReport, true);
+  const offer = runtime.getCloseGameOffer();
+  assert.deepEqual({ message: offer.message, again: offer.again }, { message: error.message, again: 'play' });
+  await assert.rejects(runtime.handlers['close-old-game'](null, 'another'), /Play again to check/);
+  const exited = new Promise(resolve => child.once('exit', resolve));
+  const state = await runtime.handlers['close-old-game'](null, offer.id);
+  await exited;
+  assert.equal(state.closeGameOffer, null);
+  assert.equal(fs.existsSync(note), false);
+  assert.equal(await runtime.heldGameForPlay(), null);
+  runtime.handlers['copy-activity-log']();
+  assert.match(runtime.copied.at(-1), /Closed XD, which was still running from before\./);
+});
+
+// Players' Gateon Port and Quiver Dance crashes came from Pokémon XG, a fan hack with XD's own game ID
+test('a disc that isn\'t the original is told once and logged, and still plays', async t => {
+  const runtime = main(t);
+  runtime.registerHandlers();
+  runtime.loadConfig();
+  const file = path.join(runtime.root, 'pokrmon xg.iso');
+  fs.writeFileSync(file, require('./disc-fixture').gcm());
+  Object.assign(runtime.getConfig(), { game: 'colosseum', rom: file });
+  const result = await runtime.checkDisc();
+  assert.deepEqual(result.changed, ['main.dol', 'common.fsys']);
+  const notice = runtime.getDiscNotice();
+  assert.match(notice.message, /^This disc isn't the original Pokémon Colosseum \(it looks modified, as a fan hack is\)\./);
+  runtime.handlers['copy-activity-log']();
+  assert.ok(runtime.copied.at(-1).includes(`Your Pokémon Colosseum disc (${file}) isn't the original: its main.dol and common.fsys aren't the retail disc's.`));
+  // read once a run
+  assert.equal(await runtime.checkDisc(), null);
+  assert.equal(runtime.handlers['disc-notice-seen'](null, notice.key), true);
+  assert.equal(runtime.getDiscNotice(), null);
+  const cache = JSON.parse(fs.readFileSync(path.join(runtime.root, 'disc-check.json'), 'utf8'));
+  assert.deepEqual(cache.discs.map(entry => entry.noticed), [true]);
 });
