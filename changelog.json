@@ -6,6 +6,7 @@
       "Pokédex: Walking and Running, in the Motion list, show any Pokémon walking and running, whether its model is the GameCube's, Battle Revolution's or the 3DS games'. With your 3DS ROM chosen it moves as it does in the 3DS games."
     ],
     "game": [
+      "Fixed Smarter trainers wasting Helping Hand on moves like Trick Room and sending attacks such as Scald into Water Absorb when they had another option.",
       "In both games, Smarter trainers coordinate knockouts, weather and Skill Swap, protect their partners, avoid repeating hazards, Fake Out or Protect, and check which team benefits from Trick Room.",
       "Fixed a crash when riding between towns in Colosseum with a large imported character.",
       "In Colosseum and XD, choose MOVES in your party to compare level-up moves with your Pokémon’s stats and current moves, then teach one for free.",
