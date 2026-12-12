@@ -173,6 +173,8 @@ contextBridge.exposeInMainWorld('colo', {
   onOpenglOffer: callback => ipcRenderer.on('opengl-offer', (_event, offer) => callback(offer)),
   closeOldGame: id => ipcRenderer.invoke('close-old-game', id),
   onCloseGameOffer: callback => ipcRenderer.on('close-game-offer', (_event, offer) => callback(offer)),
+  discNoticeSeen: key => ipcRenderer.invoke('disc-notice-seen', key),
+  onDiscNotice: callback => ipcRenderer.on('disc-notice', (_event, notice) => callback(notice)),
   dismissReport: input => ipcRenderer.invoke('dismiss-report', input),
   onReportOffer: callback => ipcRenderer.on('report-offer', (_event, offer) => callback(offer)),
   checkAppUpdate: () => ipcRenderer.invoke('check-app-update'),

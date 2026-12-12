@@ -1345,6 +1345,7 @@ function refresh(data) {
   renderCrashReports(data.crashReports);
   if (data.openglOffer) { openglOffer = data.openglOffer; renderOpenglOffer(); }
   if (data.closeGameOffer) { closeGameOffer = data.closeGameOffer; renderCloseGameOffer(); }
+  if (data.discNotice) showDiscNotice(data.discNotice);
   if (data.reportOffer) showReportOffer(data.reportOffer);
   if (data.directPlayFailure && data.directPlayFailure !== directPlayShown) setMessage(directPlayShown = data.directPlayFailure, true);
   renderTheme();
@@ -2503,6 +2504,19 @@ window.colo.onCloseGameOffer(offer => {
   closeGameOffer = offer;
   if (current) current.closeGameOffer = offer;
   renderCloseGameOffer();
+});
+
+// A modified disc (main.js checkDisc): said once, in the message box when nothing else is in it (else at the next
+// refresh), and not again for that disc.
+function showDiscNotice(notice) {
+  if (!notice || !$('message').hidden) return;
+  setMessage(notice.message);
+  if (current?.discNotice?.key === notice.key) current.discNotice = null;
+  window.colo.discNoticeSeen(notice.key).catch(() => {});
+}
+window.colo.onDiscNotice(notice => {
+  if (current) current.discNotice = notice;
+  showDiscNotice(notice);
 });
 
 $('send-logs').addEventListener('click', () => window.colo.manualReportOffer().then(showReportOffer).catch(showError));

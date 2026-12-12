@@ -44,6 +44,7 @@ const windowMode = require('./window-mode');
 const steam = require('./steam');
 const crashReports = require('./crash-reports');
 const heldGameCheck = require('./held-game');
+const discCheck = require('./disc-check');
 const logReport = require('./log-report');
 const telemetry = require('./telemetry');
 const online = require('./online');
@@ -378,6 +379,7 @@ function selectGame(id) {
   saveConfig();
   log(`Chose ${gameName()}.`);
   broadcastOnline();
+  checkDisc();
   return state();
 }
 
@@ -2557,6 +2559,35 @@ async function closeOldGame(id) {
   forgetGameRunning();
   broadcast('pokemon-changed', offer.game);
   return state();
+}
+
+// --- A modified disc (disc-check.js): the chosen disc's program and tables are compared with the retail disc's, in the
+// background, once for each disc file (path, size and time it changed), and a changed one, such as a fan hack with the
+// game's own ID, is told once in the message box and logged each run. Playing it isn't refused.
+const discCheckFile = () => path.join(app.getPath('userData'), 'disc-check.json');
+let discNotice = null, discChecked = '';
+function checkDisc() {
+  if (!config?.rom) return Promise.resolve(null);
+  const id = config.game, name = games.get(id).name;
+  let file;
+  try { file = port.validateRom(config.rom, id); } catch (_) { return Promise.resolve(null); }   // its own error says why
+  if (discChecked === `${id}|${file}`) return Promise.resolve(null);
+  discChecked = `${id}|${file}`;
+  return discCheck.check(file, id, discCheckFile()).then(result => {
+    if (!result.changed.length) return result;
+    log(`Your ${name} disc (${file}) isn't the original: its ${result.changed.join(', ').replace(/, ([^,]+)$/, ' and $1')} ${result.changed.length === 1 ? 'isn\'t' : 'aren\'t'} ` +
+      'the retail disc\'s. It looks modified, as a fan hack is.');
+    if (!result.noticed && config.rom === file && config.game === id) {
+      discNotice = { key: result.key, message: discCheck.notice(name) };
+      broadcast('disc-notice', discNotice);
+    }
+    return result;
+  }).catch(error => { log(`Couldn't check whether your ${name} disc is the original: ${error.message}`); return null; });
+}
+function discNoticeSeen(key) {
+  if (discNotice?.key === key) discNotice = null;
+  try { discCheck.markNoticed(discCheckFile(), String(key)); } catch (error) { log(`Couldn't note the disc notice as seen: ${error.message}`); }
+  return true;
 }
 
 // --- Send logs (log-report.js): a crashed game or a failed step offers to send the session's log, and the game's crash
@@ -5267,7 +5298,7 @@ function state() {
     active: activityState(), appUpdate, logs: activityLog.snapshot(), logResetSequence: activityLog.resetSequence(),
     saveDirectory: currentSaveDirectory(), backupDirectory: saves.backupRoot(), saveSlots: saveSlots(), saveSlotsSupported: playsSaveSlots(),
     backups: saves.listBackups().filter(item => item.source === currentSaveDirectory()),
-    crashReports: crashReports.summary(crashReports.directory()), directPlayFailure, reportOffer: publicOffer(), openglOffer, closeGameOffer: publicCloseGameOffer(),
+    crashReports: crashReports.summary(crashReports.directory()), directPlayFailure, reportOffer: publicOffer(), openglOffer, closeGameOffer: publicCloseGameOffer(), discNotice,
     // The run on the memory card, and whether the game on disk can play one.
     randomizerSave: rSave, randomizerReady: rReady,
     randomizerApply: rCanApply ? {
@@ -6008,6 +6039,7 @@ function registerHandlers() {
     config.rom = file;
     saveConfig();
     broadcastOnline();
+    checkDisc();
     return state();
   });
   // The Battle Revolution disc and the 3DS ROM are read only when their assets are made (setupGame makes them after the
@@ -6371,6 +6403,7 @@ function registerHandlers() {
   ipcMain.handle('send-report', (_event, input) => sendReport(input));
   ipcMain.handle('use-opengl', (_event, id) => useOpengl(id));
   ipcMain.handle('close-old-game', (_event, id) => closeOldGame(id));
+  ipcMain.handle('disc-notice-seen', (_event, key) => discNoticeSeen(key));
   ipcMain.handle('dismiss-report', (_event, input) => dismissReport(input));
   ipcMain.handle('open-crash-reports', () => {
     fs.mkdirSync(crashReports.directory(), { recursive: true });
@@ -6433,6 +6466,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   startShadowtrade();
   openAdoptLink();
   removeOldVersionsInBackground();
+  checkDisc();
   // (after the window has come up)
   setTimeout(ensureWalks, 8000);
   // The bundled manifest is the update check. Source downloads and builds

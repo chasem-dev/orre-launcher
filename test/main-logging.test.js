@@ -38,7 +38,7 @@ function main(t, { platform = process.platform, childProcess } = {}) {
     } }),
     setTimeout, setInterval, module: { exports: {} } };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8') +
-    '\nmodule.exports = { launch, capture, repairBuildTools, offerOpengl, loadConfig, getConfig: () => config, getOffer: () => openglOffer, getReportOffer: () => reportOffer, heldGameForPlay, heldGameError, getCloseGameOffer: () => closeGameOffer, exclusive, createWindow, registerHandlers, log, logOutput, activityLog, makeSaveBackup, preparePlayPacks, teamDiscReady, setConfig: value => { config = value; }, saveLog: file => sessionLog.save(file, [...partialOutput.values()]) };', context, { filename });
+    '\nmodule.exports = { launch, capture, repairBuildTools, offerOpengl, loadConfig, getConfig: () => config, getOffer: () => openglOffer, getReportOffer: () => reportOffer, heldGameForPlay, heldGameError, getCloseGameOffer: () => closeGameOffer, checkDisc, getDiscNotice: () => discNotice, exclusive, createWindow, registerHandlers, log, logOutput, activityLog, makeSaveBackup, preparePlayPacks, teamDiscReady, setConfig: value => { config = value; }, saveLog: file => sessionLog.save(file, [...partialOutput.values()]) };', context, { filename });
   return { ...context.module.exports, root, appEvents, processEvents, consoleEvents, handlers, copied };
 }
 
@@ -458,4 +458,26 @@ test('Play waits to know the old game is still running, says when it started, an
   assert.equal(await runtime.heldGameForPlay(), null);
   runtime.handlers['copy-activity-log']();
   assert.match(runtime.copied.at(-1), /Closed XD, which was still running from before\./);
+});
+
+// Players' Gateon Port and Quiver Dance crashes came from Pokémon XG, a fan hack with XD's own game ID
+test('a disc that isn\'t the original is told once and logged, and still plays', async t => {
+  const runtime = main(t);
+  runtime.registerHandlers();
+  runtime.loadConfig();
+  const file = path.join(runtime.root, 'pokrmon xg.iso');
+  fs.writeFileSync(file, require('./disc-fixture').gcm());
+  Object.assign(runtime.getConfig(), { game: 'colosseum', rom: file });
+  const result = await runtime.checkDisc();
+  assert.deepEqual(result.changed, ['main.dol', 'common.fsys']);
+  const notice = runtime.getDiscNotice();
+  assert.match(notice.message, /^This disc isn't the original Pokémon Colosseum \(it looks modified, as a fan hack is\)\./);
+  runtime.handlers['copy-activity-log']();
+  assert.ok(runtime.copied.at(-1).includes(`Your Pokémon Colosseum disc (${file}) isn't the original: its main.dol and common.fsys aren't the retail disc's.`));
+  // read once a run
+  assert.equal(await runtime.checkDisc(), null);
+  assert.equal(runtime.handlers['disc-notice-seen'](null, notice.key), true);
+  assert.equal(runtime.getDiscNotice(), null);
+  const cache = JSON.parse(fs.readFileSync(path.join(runtime.root, 'disc-check.json'), 'utf8'));
+  assert.deepEqual(cache.discs.map(entry => entry.noticed), [true]);
 });

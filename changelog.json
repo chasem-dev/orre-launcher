@@ -4,7 +4,8 @@
       "Fixed a crash when loading a save with some custom characters imported through Customize.",
       "Pokédex: Walking and Running, in the Motion list, show any Pokémon walking and running, whether its model is the GameCube's, Battle Revolution's or the 3DS games'. With your 3DS ROM chosen it moves as it does in the 3DS games.",
       "Fixed Send logs being offered when your drive was full: the launcher already says what to free up, so it no longer asks to send logs for it.",
-      "Fixed Play saying the game was still running from before when nothing was left to close, as could happen on Windows right after the launcher opened. When the old game really is still running, the message says when it started, and Close the old game ends it and plays, even when you can't see its window."
+      "Fixed Play saying the game was still running from before when nothing was left to close, as could happen on Windows right after the launcher opened. When the old game really is still running, the message says when it started, and Close the old game ends it and plays, even when you can't see its window.",
+      "The launcher now tells you once when your disc isn't the original game but a modified one, such as a fan hack: the port is made for the original disc, and later generations' Pokémon, moves and other features may crash with a modified one. You can still play it."
     ],
     "game": [
       "At Mt. Battle’s Pokémon Center, the Move Relearner in Colosseum and the Move Teacher in XD can now teach Egg Moves for 100 Poké Coupons each.",
