@@ -75,6 +75,10 @@ jobs:
             electron_cache: |
               ~/.cache/electron
               ~/.cache/electron-builder
+          - os: ubuntu-24.04-arm
+            electron_cache: |
+              ~/.cache/electron
+              ~/.cache/electron-builder
           # Intel Mac: see build.yml (Apple Silicon runner capacity)
           - os: macos-15-intel
             electron_cache: |
@@ -85,6 +89,9 @@ jobs:
               ~/AppData/Local/electron/Cache
               ~/AppData/Local/electron-builder/Cache
     runs-on: ${{ matrix.os }}
+    # Linux on arm64 attaches its tools once build-tool-assets.yml has published them (tool-assets.json's linux-arm64):
+    # until then its AppImage is left out of the release, not the release held back
+    continue-on-error: ${{ matrix.os == 'ubuntu-24.04-arm' }}
     steps:
       - uses: actions/checkout@v4
         with:

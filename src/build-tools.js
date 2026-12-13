@@ -28,18 +28,35 @@ async function check(userData, { platform = process.platform, env = process.env,
   return status(userData, platform, env);
 }
 
-function toolsetFor(platform = process.platform, arch = process.arch) {
-  const manifest = platform === 'darwin' ? macAssets : assets;
-  return manifest.platforms[platform === 'darwin' ? arch : platform]?.toolset || manifest.toolset;
+// The CPUs each system's tools are made for. Linux on arm64 (a Raspberry Pi 5, an Apple silicon Mac running Asahi
+// Linux, an Ampere server) builds the game natively, the way Apple silicon does (the port's befix.py --arm64).
+const SUPPORTED_ARCHES = { darwin: ['x64', 'arm64'], linux: ['x64', 'arm64'], win32: ['x64'] };
+function supportedArch(platform = process.platform, arch = defaultArch(platform)) { return (SUPPORTED_ARCHES[platform] || []).includes(arch); }
+
+// The CPU a system's tools are for: this computer's on its own system (and every Mac's, as before); another system
+// asked about by name (a test, the tool publisher's other platforms) is taken as x64, as it always was.
+function defaultArch(platform = process.platform) { return platform === 'darwin' || platform === process.platform ? process.arch : 'x64'; }
+
+// A system's entry in its tool manifest: macOS's by CPU (mac-tool-assets.json), Linux on arm64 its own beside x64's.
+function toolKey(platform = process.platform, arch = defaultArch(platform)) {
+  return platform === 'darwin' ? arch : platform === 'linux' && arch === 'arm64' ? 'linux-arm64' : platform;
+}
+function manifestEntry(platform = process.platform, arch = defaultArch(platform)) {
+  return (platform === 'darwin' ? macAssets : assets).platforms[toolKey(platform, arch)];
 }
 
-function platformId(platform = process.platform, arch = process.arch) {
-  return platform === 'darwin' ? `macos-${arch}` : platform === 'win32' ? 'windows-x64' : 'linux-x64';
+function toolsetFor(platform = process.platform, arch = defaultArch(platform)) {
+  const manifest = platform === 'darwin' ? macAssets : assets;
+  return manifest.platforms[toolKey(platform, arch)]?.toolset || manifest.toolset;
+}
+
+function platformId(platform = process.platform, arch = defaultArch(platform)) {
+  return platform === 'darwin' ? `macos-${arch}` : platform === 'win32' ? 'windows-x64' : arch === 'arm64' ? 'linux-arm64' : 'linux-x64';
 }
 
 function rootFor(userData, platform = process.platform) {
   const legacy = legacyRootFor(userData, platform);
-  const expected = platform === 'darwin' ? macAssets.platforms[process.arch] : assets.platforms[platform];
+  const expected = manifestEntry(platform);
   // Nothing published yet: the first toolset is being prepared here.
   if (!expected) return legacy;
   // Reuse an existing matching installation in place. Its compiled games may
@@ -73,6 +90,10 @@ const TOOL_FILES = {
     ...['cc1.exe', 'cc1plus.exe', 'collect2.exe'].map(name => `mingw64/lib/gcc/x86_64-w64-mingw32/${WINDOWS_GCC}/${name}`),
     'mingw64/x86_64-w64-mingw32/bin/as.exe', 'mingw64/x86_64-w64-mingw32/bin/ld.exe'].map(file => path.join('msys64', ...file.split('/'))),
   linux: [...['g++', 'git', 'cmake', 'ninja', 'python3', 'make', 'patch', 'rsync', 'objcopy', 'nm'].map(name => path.join('env', 'bin', name)),
+    path.join('env', 'lib', 'libSDL2-2.0.so.0'), path.join('env', 'zig', 'zig')],
+  // arm64 builds the host with clang, and links the game image with LLVM's tools, as macOS does
+  'linux-arm64': [...['g++', 'clang', 'clang++', 'git', 'cmake', 'ninja', 'python3', 'make', 'patch', 'rsync', 'objcopy', 'nm',
+    'llvm-objcopy', 'llvm-nm', 'ld.lld'].map(name => path.join('env', 'bin', name)),
     path.join('env', 'lib', 'libSDL2-2.0.so.0'), path.join('env', 'zig', 'zig')]
 };
 
@@ -108,14 +129,14 @@ function missingTools(userData, platform = process.platform) {
   try {
     const installed = JSON.parse(fs.readFileSync(path.join(root, 'ready.json'), 'utf8'));
     if (installed.toolset !== toolsetFor(platform)) return null;
-    const expected = platform === 'darwin' ? macAssets.platforms[process.arch] : assets.platforms[platform];
+    const expected = manifestEntry(platform);
     if (expected && installed.archiveSha256 !== expected.sha256) return null;
   } catch (_) { return null; }
   return missingFiles(root, platform);
 }
 
 function missingFiles(root, platform) {
-  return (TOOL_FILES[platform] || TOOL_FILES.linux).filter(file => !fs.existsSync(path.join(root, file)));
+  return (TOOL_FILES[toolKey(platform)] || TOOL_FILES[platform] || TOOL_FILES.linux).filter(file => !fs.existsSync(path.join(root, file)));
 }
 
 function privateReady(userData, platform = process.platform) {
@@ -534,7 +555,10 @@ function environmentAtRoot(root, base = process.env, platform = process.platform
       COLO_SDL_INC: path.join(prefix, 'include', 'SDL2'),
       CPATH: joined('CPATH', path.join(prefix, 'include')),
       LIBRARY_PATH: joined('LIBRARY_PATH', path.join(prefix, 'lib')),
-      ...zigCompiler(path.join(prefix, 'zig', 'zig'))
+      ...zigCompiler(path.join(prefix, 'zig', 'zig')),
+      // arm64: the game image is linked with LLVM's tools, as on macOS (the port's tools/link.py)
+      ...(fs.existsSync(path.join(bin, 'ld.lld')) ? { COLO_OBJCOPY: path.join(bin, 'llvm-objcopy'), COLO_NM: path.join(bin, 'llvm-nm'),
+        COLO_LLD: path.join(bin, 'ld.lld') } : {})
     };
   }
   const msys = own || path.join(root, 'msys64');
@@ -637,8 +661,8 @@ function hashFile(file) {
   });
 }
 
-function assetFor(platform = process.platform, arch = process.arch) {
-  const source = platform === 'darwin' ? macAssets.platforms[arch] : assets.platforms[platform];
+function assetFor(platform = process.platform, arch = defaultArch(platform)) {
+  const source = manifestEntry(platform, arch);
   if (!source || !/^https:\/\//.test(source.url) || !/^[a-f0-9]{64}$/.test(source.sha256) ||
       !/^[a-zA-Z0-9._-]+\.tar\.gz$/.test(source.name))
     throw new Error('The build tools for this release are not available yet.');
@@ -813,8 +837,7 @@ async function unpackScript(archive, staging, keep, progress, { copyLinks = fals
 async function prepare(userData, { platform = process.platform, run, progress = () => {},
   forcePrivate = false, source = null, archiveFile = null, compared = null } = {}) {
   if (!['linux', 'win32', 'darwin'].includes(platform)) throw new Error('This operating system is not supported.');
-  if (platform === 'darwin' ? !['x64', 'arm64'].includes(process.arch) : process.arch !== 'x64')
-    throw new Error('Setup tools require a supported 64-bit computer.');
+  if (!supportedArch(platform)) throw new Error('Setup tools require a supported 64-bit computer.');
   if (platform === 'darwin') {
     const found = await check(userData, { platform, refresh: true });
     if (!found.appleReady) throw new Error(found.message);
@@ -931,7 +954,7 @@ async function pruneToolsets(userData, keep = [], { platform = process.platform,
   return removed;
 }
 
-module.exports = { TOOLSET, toolsetFor, platformId, rootFor, legacyRootFor, privateReady, missingTools, deletedToolsError, blockedToolError,
+module.exports = { TOOLSET, toolsetFor, toolKey, supportedArch, platformId, rootFor, legacyRootFor, privateReady, missingTools, deletedToolsError, blockedToolError,
   outOfSpace, forkFailed, outOfSpaceError, forkFailedError, dllInitFailed, dllInitFailedError, hintedError,
   failedStep, buildCrashed, fewerJobs, failedTheSameWay, errorSummary, toolException, sameToolException, unstableBuildError,
   compilerCrashSite, compilerCrashSites, sameCompilerCrash, compilerCrashError, changedPrograms, buildSteadily, builtUnsteadily, status, environment, environmentAtRoot, check,

@@ -7,9 +7,9 @@ const tools = require('../src/build-tools');
 const { run, runMain } = require('./tool-run');
 
 runMain(async () => {
-  const file = path.resolve('tool-assets', 'manifest-linux.json');
+  const file = path.resolve('tool-assets', `manifest-${tools.toolKey()}.json`);
   const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const asset = manifest.platforms.linux;
+  const asset = manifest.platforms[tools.toolKey()];
   const archive = path.join(path.dirname(file), asset.name);
   if (await tools.hashFile(archive) !== asset.sha256) throw new Error('Prepared archive checksum changed.');
   const temporary = `${archive}.normalized`;

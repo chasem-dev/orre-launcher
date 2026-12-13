@@ -11,7 +11,8 @@
       "Choose your own Battle music under Online → Battles for battles you play, watch or replay.",
       "Fixed a crash when loading a save with some custom characters imported through Customize.",
       "Under Online → Battles, set the team preview timer to 30 seconds through 5 minutes or turn it off, with 90 seconds as the default.",
-      "Pokédex: Walking and Running, in the Motion list, show any Pokémon walking and running, whether its model is the GameCube's, Battle Revolution's or the 3DS games'. With your 3DS ROM chosen it moves as it does in the 3DS games."
+      "Pokédex: Walking and Running, in the Motion list, show any Pokémon walking and running, whether its model is the GameCube's, Battle Revolution's or the 3DS games'. With your 3DS ROM chosen it moves as it does in the 3DS games.",
+      "Linux on arm64: the launcher has an arm64 AppImage of its own and builds the game natively on 64-bit ARM Linux computers, such as Apple silicon Macs running Asahi Linux."
     ],
     "game": [
       "Smarter trainers now wait until Last Resort is ready and can use Beat Up, Surf or Discharge to help a partner with the right ability.",

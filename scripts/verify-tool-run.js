@@ -12,9 +12,9 @@ if (run.workflow_id !== workflow.id || run.head_repository.full_name !== reposit
   throw new Error('The archives must come from this repository’s build tool workflow.');
 const { jobs } = api(`actions/runs/${runId}/jobs?per_page=100`);
 const selected = process.env.COLO_VERIFIED_PLATFORM;
-const platforms = selected === 'all' ? ['linux', 'win32'] : [selected];
+const platforms = selected === 'all' ? ['linux', 'linux-arm64', 'win32'] : [selected];
 for (const platform of platforms) {
-  if (!['linux', 'win32'].includes(platform)) throw new Error('Unsupported platform.');
+  if (!['linux', 'linux-arm64', 'win32'].includes(platform)) throw new Error('Unsupported platform.');
   const job = jobs.find(item => item.name.endsWith(`, ${platform})`));
   if (job?.conclusion !== 'success' || !job.steps.some(step =>
     step.name === 'Compile with the relocated archive' && step.conclusion === 'success'))

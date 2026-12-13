@@ -16,7 +16,9 @@ if (requestedTag && requestedTag !== expectedTag) {
   process.exit(1);
 }
 const target = process.platform === 'win32' ? ['--win', '--x64']
-  : process.platform === 'darwin' ? ['--mac', '--universal'] : ['--linux', '--x64'];
+  : process.platform === 'darwin' ? ['--mac', '--universal']
+  // Linux on arm64 (an arm64 runner): its own AppImage beside x64's, which keeps its name for installed launchers' updates
+  : process.arch === 'arm64' ? ['--linux', '--arm64', '-c.linux.artifactName=Colosseum-Launcher-arm64.${ext}'] : ['--linux', '--x64'];
 // A Mac certificate is self-signed, which electron-builder will not pick as an identity.
 const macSigning = process.platform === 'darwin' && process.env.CSC_LINK
   ? ['--config.mac.identity=-', '--config.mac.sign=scripts/mac-sign.js'] : [];

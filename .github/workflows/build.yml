@@ -122,6 +122,13 @@ jobs:
             electron_cache: |
               ~/.cache/electron
               ~/.cache/electron-builder
+          - os: ubuntu-24.04-arm
+            target: linux-arm64
+            args: --linux --arm64 '-c.linux.artifactName=Colosseum-Launcher-arm64.${ext}'
+            pr_args: --linux --arm64 '-c.linux.artifactName=Colosseum-Launcher-arm64.${ext}'
+            electron_cache: |
+              ~/.cache/electron
+              ~/.cache/electron-builder
           # Intel: GitHub's Apple Silicon runners ran out of capacity on Dec 8 2026 (the job was never picked up and was
           # cancelled, so Beta never published). The app is universal either way.
           - os: macos-15-intel
@@ -397,7 +404,7 @@ jobs:
           release="https://github.com/$REPO/releases/tag/pr-$PR"
           assets=$(gh release view "pr-$PR" --repo "$REPO" --json assets --jq '.assets[] | [.name, .url, .size] | @tsv' |
             grep -E '\.(exe|dmg|AppImage)\s' | sort | while IFS=$'\t' read -r name url size; do
-              case "$name" in *.AppImage) os=Linux;; *.dmg) os=macOS;; *-win-portable.exe) os="Windows (portable)";; *) os=Windows;; esac
+              case "$name" in *-arm64.AppImage) os="Linux (arm64)";; *.AppImage) os=Linux;; *.dmg) os=macOS;; *-win-portable.exe) os="Windows (portable)";; *) os=Windows;; esac
               echo "| $os | [$name]($url) | $((size / 1048576)) MB |"
             done)
           {

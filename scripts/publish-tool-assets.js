@@ -18,12 +18,12 @@ async function main() {
     if (publishedVersion) asset.toolset = publishedVersion;
   }
   const groups = new Map();
-  for (const platform of mac ? ['x64', 'arm64'] : ['linux', 'win32']) {
+  for (const platform of mac ? ['x64', 'arm64'] : ['linux', 'linux-arm64', 'win32']) {
     const file = path.join(directory, `manifest-${mac ? `macos-${platform}` : platform}.json`);
     if (!fs.existsSync(file)) continue;
     const part = JSON.parse(fs.readFileSync(file, 'utf8'));
     const asset = part.platforms[platform];
-    const expected = toolsetFor(mac ? 'darwin' : platform, platform);
+    const expected = mac ? toolsetFor('darwin', platform) : platform === 'linux-arm64' ? toolsetFor('linux', 'arm64') : toolsetFor(platform);
     if (!asset || (asset.toolset || part.toolset) !== expected) throw new Error(`Unexpected tool version for ${platform}`);
     if (await hashFile(path.join(directory, asset.name)) !== asset.sha256) throw new Error(`Archive checksum changed for ${platform}`);
     asset.toolset = expected;

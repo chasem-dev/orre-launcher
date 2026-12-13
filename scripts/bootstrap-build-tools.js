@@ -3,11 +3,15 @@
 // Upstream package managers run only in the tool-asset publishing workflow.
 const fs = require('node:fs');
 const path = require('node:path');
-const { toolsetFor, rootFor, status, hashFile, fetchVerified } = require('../src/build-tools');
+const { toolsetFor, toolKey, supportedArch, rootFor, status, hashFile, fetchVerified } = require('../src/build-tools');
 
 const MAMBA = {
   url: 'https://github.com/mamba-org/micromamba-releases/releases/download/2.8.1-0/micromamba-linux-64',
   sha256: '9689782d863c05a1bf5d2d371ba527104e7a4eb4310c1637d8653b751aed9c82'
+};
+const MAMBA_ARM64 = {
+  url: 'https://github.com/mamba-org/micromamba-releases/releases/download/2.8.1-0/micromamba-linux-aarch64',
+  sha256: 'e5ba23b5945aa49dfd11022e592a510d2686a8feee810e00140b73c9fdf0ba2a'
 };
 const MAC_MAMBA = {
   x64: { url: 'https://github.com/mamba-org/micromamba-releases/releases/download/2.8.1-0/micromamba-osx-64',
@@ -25,8 +29,15 @@ const ZIG = {
   'darwin-x64': { url: 'https://ziglang.org/download/0.14.1/zig-x86_64-macos-0.14.1.tar.xz',
     sha256: 'b0f8bdfb9035783db58dd6c19d7dea89892acc3814421853e5752fe4573e5f43' },
   'darwin-arm64': { url: 'https://ziglang.org/download/0.14.1/zig-aarch64-macos-0.14.1.tar.xz',
-    sha256: '39f3dc5e79c22088ce878edc821dedb4ca5a1cd9f5ef915e9b3cc3053e8faefa' }
+    sha256: '39f3dc5e79c22088ce878edc821dedb4ca5a1cd9f5ef915e9b3cc3053e8faefa' },
+  // Linux on arm64 lowers the game for arm64 as Apple silicon does (befix.py --arm64), with the same clang
+  'linux-arm64': { url: 'https://ziglang.org/download/0.14.1/zig-aarch64-linux-0.14.1.tar.xz',
+    sha256: 'f7a654acc967864f7a050ddacfaa778c7504a0eca8d2b678839c21eea47c992b' }
 };
+// ZIG's entry for a system
+function zigKey(platform = process.platform, arch = process.arch) {
+  return platform === 'darwin' ? `darwin-${arch}` : toolKey(platform, arch);
+}
 // On Windows it is llvm-mingw's clang 19, the same release as tools/env.sh: zig.exe needs Windows 8 or later.
 const LLVM_MINGW = { url: 'https://github.com/mstorsjo/llvm-mingw/releases/download/20250114/llvm-mingw-20250114-msvcrt-x86_64.zip',
   sha256: 'f63f9657ec5642f456e1788d9083b530d0424dcad7a9a96d92208f2eb98cbf33', llvm: '19.1.7' };
@@ -40,6 +51,10 @@ const LINUX_PACKAGES = [
   'libegl-devel', 'libgl-devel', 'bash', 'coreutils',
   'grep', 'sed', 'gawk', 'findutils', 'curl', 'file'
 ];
+// Linux on arm64: the same, for aarch64, with clang for the host and LLVM's tools for the game image (the port's
+// tools/link.py on arm64, as on macOS)
+const LINUX_ARM64_PACKAGES = LINUX_PACKAGES.map(name => name.replace(/_linux-64=/, '_linux-aarch64=')).concat(
+  ['clang=21.1.8', 'clangxx=21.1.8', 'lld=21.1.8', 'llvm-tools=21.1.8']);
 const WINDOWS_PACKAGES = [
   'mingw-w64-x86_64-gcc', 'mingw-w64-x86_64-cmake', 'mingw-w64-x86_64-SDL2',
   'mingw-w64-x86_64-ninja', 'mingw-w64-x86_64-python', 'patch', 'git', 'rsync'
@@ -68,20 +83,20 @@ async function ensureArchive(archive, source, progress) {
 
 async function prepareFromUpstream(userData, { platform = process.platform, run, progress = () => {}, forcePrivate = false } = {}) {
   if (!['linux', 'win32', 'darwin'].includes(platform)) throw new Error('This operating system is not supported.');
-  if (platform === 'darwin' ? !['x64', 'arm64'].includes(process.arch) : process.arch !== 'x64')
-    throw new Error('Setup tools require a supported 64-bit computer.');
+  if (!supportedArch(platform)) throw new Error('Setup tools require a supported 64-bit computer.');
+  const arm64Linux = platform === 'linux' && process.arch === 'arm64';
   if (!forcePrivate && status(userData, platform).ready) return status(userData, platform);
   const root = rootFor(userData, platform);
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
   fs.rmSync(path.join(root, 'ready.json'), { force: true });
   if (platform !== 'win32') {
     const binary = path.join(root, 'micromamba');
-    await ensureArchive(binary, platform === 'darwin' ? MAC_MAMBA[process.arch] : MAMBA, progress);
+    await ensureArchive(binary, platform === 'darwin' ? MAC_MAMBA[process.arch] : arm64Linux ? MAMBA_ARM64 : MAMBA, progress);
     fs.chmodSync(binary, 0o700);
     const prefix = path.join(root, 'env');
     fs.rmSync(prefix, { recursive: true, force: true });
     await run(binary, ['create', '--yes', '--prefix', prefix, '--channel', 'conda-forge',
-      '--override-channels', ...(platform === 'darwin' ? MAC_PACKAGES : LINUX_PACKAGES)], {
+      '--override-channels', ...(platform === 'darwin' ? MAC_PACKAGES : arm64Linux ? LINUX_ARM64_PACKAGES : LINUX_PACKAGES)], {
       env: { ...process.env, MAMBA_ROOT_PREFIX: path.join(root, 'cache') }
     }, 'Prepare build tools');
     const bin = path.join(prefix, 'bin');
@@ -93,9 +108,9 @@ async function prepareFromUpstream(userData, { platform = process.platform, run,
         fs.writeFileSync(path.join(bin, name), `#!/bin/sh\nexec /usr/bin/${name} "$@"\n`, { mode: 0o755 });
       }
     }
+    const triple = arm64Linux ? 'aarch64-conda-linux-gnu' : 'x86_64-conda-linux-gnu';
     const aliases = platform === 'darwin' ? [['llvm-objcopy', 'llvm-objcopy-21'], ['llvm-nm', 'llvm-nm-21']]
-      : [['gcc', 'x86_64-conda-linux-gnu-gcc'], ['g++', 'x86_64-conda-linux-gnu-g++'], ['cc', 'x86_64-conda-linux-gnu-gcc'],
-        ['c++', 'x86_64-conda-linux-gnu-g++']];
+      : [['gcc', `${triple}-gcc`], ['g++', `${triple}-g++`], ['cc', `${triple}-gcc`], ['c++', `${triple}-g++`]];
     for (const [name, target] of aliases) {
       if (platform === 'darwin' && !fs.existsSync(path.join(bin, target))) {
         if (fs.existsSync(path.join(bin, name))) continue;
@@ -105,9 +120,10 @@ async function prepareFromUpstream(userData, { platform = process.platform, run,
       fs.rmSync(link, { force: true });
       fs.symlinkSync(target, link);
     }
-    await installCompiler(root, path.join(prefix, 'zig'), ZIG[platform === 'darwin' ? `darwin-${process.arch}` : platform], run, progress, 'tar');
+    await installCompiler(root, path.join(prefix, 'zig'), ZIG[zigKey(platform)], run, progress, 'tar');
     const required = platform === 'darwin' ? ['git', 'cmake', 'ninja', 'make', 'patch', 'rsync', 'python3', 'llvm-objcopy', 'llvm-nm', 'ld.lld', 'clang++', 'bash']
-      : ['git', 'cmake', 'ninja', 'make', 'patch', 'rsync', 'python3', 'objcopy', 'nm', 'g++', 'bash'];
+      : ['git', 'cmake', 'ninja', 'make', 'patch', 'rsync', 'python3', 'objcopy', 'nm', 'g++', 'bash',
+        ...(arm64Linux ? ['clang', 'clang++', 'llvm-objcopy', 'llvm-nm', 'ld.lld'] : [])];
     for (const name of required)
       if (!fs.existsSync(path.join(bin, name))) throw new Error(`Build tool ${name} is missing after download.`);
   } else {
@@ -149,4 +165,4 @@ async function prepareFromUpstream(userData, { platform = process.platform, run,
 }
 
 
-module.exports = { prepareFromUpstream, ZIG, LLVM_MINGW };
+module.exports = { prepareFromUpstream, ZIG, zigKey, LLVM_MINGW };

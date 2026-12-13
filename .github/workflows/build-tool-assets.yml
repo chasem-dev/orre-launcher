@@ -6,7 +6,7 @@ on:
         description: Tool archive to publish
         type: choice
         default: all
-        options: [all, linux, win32]
+        options: [all, linux, linux-arm64, win32]
       reuse_run:
         description: Optional previous run containing prepared tool archives to reverify
         type: string
@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.platform == 'linux' && '[{"os":"ubuntu-22.04","platform":"linux"}]' || inputs.platform == 'win32' && '[{"os":"windows-2025","platform":"win32"}]' || '[{"os":"ubuntu-22.04","platform":"linux"},{"os":"windows-2025","platform":"win32"}]') }}
+        include: ${{ fromJSON(inputs.platform == 'linux' && '[{"os":"ubuntu-22.04","platform":"linux"}]' || inputs.platform == 'linux-arm64' && '[{"os":"ubuntu-22.04-arm","platform":"linux-arm64"}]' || inputs.platform == 'win32' && '[{"os":"windows-2025","platform":"win32"}]' || '[{"os":"ubuntu-22.04","platform":"linux"},{"os":"ubuntu-22.04-arm","platform":"linux-arm64"},{"os":"windows-2025","platform":"win32"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -52,7 +52,7 @@ jobs:
           run-id: ${{ inputs.reuse_run }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Normalize retained Linux archive headers
-        if: (inputs.platform == 'all' || inputs.platform == matrix.platform) && matrix.platform == 'linux' && inputs.reuse_run != ''
+        if: (inputs.platform == 'all' || inputs.platform == matrix.platform) && startsWith(matrix.platform, 'linux') && inputs.reuse_run != ''
         run: node scripts/normalize-linux-tool-archive.js
       - name: Compile with the relocated archive
         if: inputs.platform == 'all' || inputs.platform == matrix.platform
