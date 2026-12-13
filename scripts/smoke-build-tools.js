@@ -29,7 +29,7 @@ function executableType(file) {
     const header = Buffer.alloc(64);
     fs.readSync(fd, header, 0, header.length, 0);
     if (header.subarray(0, 4).equals(Buffer.from([0x7f, 0x45, 0x4c, 0x46])))
-      return header[4] === 2 && header.readUInt16LE(18) === 62 ? 'ELF x86-64' : 'other ELF';
+      return header[4] !== 2 ? 'other ELF' : { 62: 'ELF x86-64', 183: 'ELF arm64' }[header.readUInt16LE(18)] || 'other ELF';
     if (header.readUInt32LE(0) === 0xfeedfacf)
       return { 0x01000007: 'Mach-O x86-64', 0x0100000c: 'Mach-O arm64' }[header.readUInt32LE(4)] || 'other Mach-O';
     if (header.readUInt16LE(0) === 0x5a4d) {
@@ -42,7 +42,7 @@ function executableType(file) {
 }
 // (a Mac's game goes by the processor it runs on, unless it is a game for Rosetta: port.js, gameArch)
 function expectedType(pin) {
-  return { linux: 'ELF x86-64', win32: 'PE x86-64', darwin: port.gameArch(process.arch, pin) === 'arm64' ? 'Mach-O arm64' : 'Mach-O x86-64' }[platform];
+  return { linux: process.arch === 'arm64' ? 'ELF arm64' : 'ELF x86-64', win32: 'PE x86-64', darwin: port.gameArch(process.arch, pin) === 'arm64' ? 'Mach-O arm64' : 'Mach-O x86-64' }[platform];
 }
 
 // Snapshots compiled object entries in the compiler cache (ignoring ccache stats/lock bookkeeping)
@@ -103,7 +103,7 @@ async function main() {
   fs.mkdirSync(userData, { recursive: true });
   const manifestFile = process.env.COLO_TOOL_ASSET_MANIFEST;
   const generated = manifestFile ? JSON.parse(fs.readFileSync(manifestFile, 'utf8')) : null;
-  const key = platform === 'darwin' ? process.arch : platform;
+  const key = buildTools.toolKey();
   const source = generated?.platforms[key] || null;
   if (source) {
     source.toolset ||= generated.toolset;

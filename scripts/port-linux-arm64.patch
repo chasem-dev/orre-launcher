@@ -1,0 +1,617 @@
+diff --git a/deps b/deps
+new file mode 120000
+index 0000000..4c737ae
+--- /dev/null
++++ b/deps
+@@ -0,0 +1 @@
++../port/deps
+\ No newline at end of file
+diff --git a/ext/port_headers/port_include/dolphin/types.h b/ext/port_headers/port_include/dolphin/types.h
+index d8d6636..f5d2282 100644
+--- a/ext/port_headers/port_include/dolphin/types.h
++++ b/ext/port_headers/port_include/dolphin/types.h
+@@ -78,7 +78,7 @@ typedef int BOOL;
+  * (docs/MACOS-ARM64.md; it defines PORT_GAMEPTR_PLUGIN); code built
+  * without it (platform/gx) uses port_game_ptr. Both bases are 0 on every
+  * other host. */
+-#if defined(__APPLE__) && defined(__aarch64__)
++#if defined(__aarch64__)   /* Apple silicon and Linux on arm64 */
+ /* (Pokémon Colosseum: one window, host/colo.h's COLO_BASE, for both halves) */
+ #define PORT_GAME_LO 0x10000000000ull
+ #define PORT_GAME_HI 0x10000000000ull
+diff --git a/host/colo.h b/host/colo.h
+index 3d39d90..607f06f 100644
+--- a/host/colo.h
++++ b/host/colo.h
+@@ -36,7 +36,7 @@ typedef u32 gptr;   /* a guest address */
+ #ifdef _WIN32
+ #include "win32.h"
+ #endif
+-#ifdef __APPLE__
++#if defined(__APPLE__) || (defined(__linux__) && defined(__aarch64__))
+ #include "macos.h"
+ #endif
+ 
+@@ -61,7 +61,7 @@ typedef u32 gptr;   /* a guest address */
+ #define COLO_XD_PICTURES 0x00400000u
+ #define COLO_XD_ARENA_HI (COLO_MEM_END - COLO_XD_PICTURES)
+ 
+-#if defined(__APPLE__) && defined(__aarch64__)
++#if defined(__aarch64__)   /* Apple silicon, and Linux on arm64 (host/macos.c loads the image on both) */
+ #define COLO_BASE 0x10000000000ull   /* 1 TiB, far above what the system maps (tools/befix.py's COLO_BASE) */
+ #else
+ #define COLO_BASE 0ull
+@@ -222,6 +222,16 @@ int colo_vsnprintf_sysv(char* buf, u32 n, const char* fmt, const void* sysv_va);
+ #define COLO_GAME_VA
+ #define COLO_GAME_VA_FORMAT(buf, n, fmt) do { va_list ap_; va_start(ap_, fmt); vsnprintf((buf), (n), (fmt), ap_); va_end(ap_); } while (0)
+ #endif
++/* COLO_GVA2(fn, a, b, args...): host code's call of a game function with two named parameters and `...`,
++ * up to 6 integer varargs. On Linux arm64 the image's code takes varargs as Apple's convention does, all on
++ * the stack in 8-byte slots: an AAPCS call with x0-x7 filled puts the rest there the same way. */
++#if defined(__linux__) && defined(__aarch64__)
++#define COLO_GVA_6_(a, b, c, d, e, f, ...) (u64)(a), (u64)(b), (u64)(c), (u64)(d), (u64)(e), (u64)(f)
++#define COLO_GVA2(fn, a, b, ...) ((u64 (*)(u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64))(void*)(fn))( \
++    (u64)(a), (u64)(b), 0, 0, 0, 0, 0, 0, COLO_GVA_6_(__VA_ARGS__, 0, 0, 0, 0, 0, 0))
++#else
++#define COLO_GVA2(fn, a, b, ...) fn((a), (b), __VA_ARGS__)
++#endif
+ 
+ /* calling a game function by retail address with up to 8 word arguments */
+ typedef u32 (*colo_fn8)(u32, u32, u32, u32, u32, u32, u32, u32);
+diff --git a/host/coop.c b/host/coop.c
+index 15d369d..e8eccda 100644
+--- a/host/coop.c
++++ b/host/coop.c
+@@ -543,7 +543,7 @@ static int p2_talk(void)
+         const u32 script = peopleGetTalkScript(tg, ti);
+         if (script) {
+             peopleTalkPause(tg, ti, 1);
+-            cmsRunSync(script, 4, tg, ti, 0, 0);
++            COLO_GVA2(cmsRunSync, script, 4, tg, ti, 0, 0);
+             peopleTalkPause(tg, ti, 0);
+             std055_characterEndSpeech(tg, ti);
+         }
+@@ -820,7 +820,7 @@ void colo_netcoop_start_battle(u32 id)
+     extern COLO_GAME_VA void GSthreadSetArgs(gptr, u32, ...);
+     extern gptr floorGetCurrentContext(void);
+     gptr t = GSthreadCreate(1, floorGetCurrentContext(), 0x4000, 1, 1, 0x8020DAD0u);
+-    if (t) GSthreadSetArgs(t, 1, id);
++    if (t) COLO_GVA2(GSthreadSetArgs, t, 1, id);
+ }
+ 
+ /* floorEventCtrlDoor, wrapped: sync opened/closed doors (model + collision) across online co-op */
+diff --git a/host/crash.c b/host/crash.c
+index 4c90b0b..aa30d69 100644
+--- a/host/crash.c
++++ b/host/crash.c
+@@ -730,6 +730,16 @@ static void machine_of(ucontext_t* uc, Machine* m)
+     m->pc = s->__rip; m->sp = s->__rsp; m->fp = s->__rbp; m->nregs = 16;
+     for (int i = 0; i < 16; i++) { m->r[i].n = names[i]; m->r[i].v = v[i]; }
+ }
++#elif defined(__aarch64__)
++static void machine_of(ucontext_t* uc, Machine* m)
++{
++    static const char* names[32] = {"x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15",
++        "x16", "x17", "x18", "x19", "x20", "x21", "x22", "x23", "x24", "x25", "x26", "x27", "x28", "fp", "lr", "sp"};
++    const mcontext_t* s = &uc->uc_mcontext;
++    m->pc = s->pc; m->sp = s->sp; m->fp = s->regs[29]; m->nregs = 32;
++    for (int i = 0; i < 31; i++) { m->r[i].n = names[i]; m->r[i].v = s->regs[i]; }
++    m->r[31].n = names[31]; m->r[31].v = s->sp;
++}
+ #else
+ static void machine_of(ucontext_t* uc, Machine* m)
+ {
+@@ -755,7 +765,7 @@ static void report_signal(const char* reason, int sig, siginfo_t* si, ucontext_t
+         snprintf(fault, sizeof fault, "%s: fault address 0x%llx  (%s)  %s", sig_name(sig), (unsigned long long)fa, d, code_name(sig, si->si_code)); f = fault;
+     }
+     Machine m;
+-#ifdef __APPLE__
++#if defined(__APPLE__) || defined(__aarch64__)
+     if (!uc) {   /* no fault: where the report was asked for */
+         memset(&m, 0, sizeof m);
+         m.pc = (u64)(uintptr_t)__builtin_return_address(0); m.fp = (u64)(uintptr_t)__builtin_frame_address(0); m.sp = m.fp;
+diff --git a/host/gsthread.c b/host/gsthread.c
+index be7aa20..3b53e87 100644
+--- a/host/gsthread.c
++++ b/host/gsthread.c
+@@ -15,7 +15,7 @@
+ #define _GNU_SOURCE
+ #include "colo.h"
+ #include <stdlib.h>
+-#if defined(_WIN32) || defined(__APPLE__)
++#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && defined(__aarch64__))
+ /* Windows and macOS: the same with colo_ctx_make / colo_ctx_swap (win32.c, macos.c) */
+ #define COLO_CTX 1
+ typedef ColoCtx CoCtx;
+diff --git a/host/macos.c b/host/macos.c
+index 134bf88..2a7d54f 100644
+--- a/host/macos.c
++++ b/host/macos.c
+@@ -18,12 +18,19 @@
+  * Threads: an emulated OS thread runs on a stack below 4 GiB (colo_low_alloc). The game's
+  * boot thread runs on the process's main thread, on a stack of ours (colo_run_on_stack): the
+  * window, its events and the GL thread's waits (sms_gx) belong to the main thread on macOS. */
+-#ifdef __APPLE__
++#if defined(__APPLE__) || (defined(__linux__) && defined(__aarch64__))
+ #include "colo.h"
+ #include "macos.h"
++#ifdef __APPLE__
+ #include <mach-o/getsect.h>
+ #include <mach-o/ldsyms.h>
+ #include <mach/mach_time.h>
++#define COLO_SYM "_"   /* Mach-O's C symbol prefix */
++#else
++/* Linux on arm64: the image is in the executable's .rodata (tools/link_macos.py's game_blob.s) */
++extern const u8 colo_game_elf_start[], colo_game_elf_end[];
++#define COLO_SYM ""
++#endif
+ #include <pthread.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -31,7 +38,11 @@
+ #include <time.h>
+ #include <errno.h>
+ #ifdef __aarch64__
++#ifdef __APPLE__
+ #include <libkern/OSCacheControl.h>
++#else
++#define sys_icache_invalidate(p, n) __builtin___clear_cache((char*)(p), (char*)(p) + (n))
++#endif
+ #define COLO_ELF_MACHINE 183   /* EM_AARCH64 */
+ #else
+ #define COLO_ELF_MACHINE 62    /* EM_X86_64 */
+@@ -54,12 +65,19 @@ void colo_macos_load_game(void)
+     /* The stacks' region (colo_low_alloc), before anything else can use it. The system allocates
+      * from the bottom up, so Metal's buffers soon fill everything below it and go on into its
+      * free space, right after the last stack: the next stack then finds its address taken. */
++#ifdef __APPLE__
+     if (colo_mmap_noreplace(G(COLO_LOW_BASE), COLO_LOW_END - COLO_LOW_BASE, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0) != G(COLO_LOW_BASE)) {
+         fprintf(stderr, "cannot reserve %x-%x for the game's stacks: %s\n", COLO_LOW_BASE, COLO_LOW_END, strerror(errno));
+         exit(1);
+     }
++#endif
++#ifdef __APPLE__
+     unsigned long size = 0;
+     const u8* elf = getsectiondata(&_mh_execute_header, "__COLO", "__game", &size);
++#else
++    unsigned long size = (unsigned long)(colo_game_elf_end - colo_game_elf_start);
++    const u8* elf = colo_game_elf_start;
++#endif
+     if (!elf || size < sizeof(Elf64Ehdr)) { fprintf(stderr, "the game image (__COLO,__game) is missing\n"); exit(1); }
+     const Elf64Ehdr* eh = (const Elf64Ehdr*)elf;
+     if (memcmp(eh->ident, "\x7f" "ELF", 4) || eh->ident[4] != 2 || eh->machine != COLO_ELF_MACHINE) { fprintf(stderr, "the game image is not for this processor\n"); exit(1); }
+@@ -181,8 +199,8 @@ void colo_thread_exit(void)
+ __asm__(
+     ".text\n"
+     ".p2align 2\n"
+-    ".globl _colo_ctx_swap\n"
+-    "_colo_ctx_swap:\n"
++    ".globl " COLO_SYM "colo_ctx_swap\n"
++    COLO_SYM "colo_ctx_swap:\n"
+     "  sub sp, sp, #160\n"
+     "  stp x19, x20, [sp, #0]\n  stp x21, x22, [sp, #16]\n  stp x23, x24, [sp, #32]\n"
+     "  stp x25, x26, [sp, #48]\n  stp x27, x28, [sp, #64]\n  stp x29, x30, [sp, #80]\n"
+@@ -195,11 +213,11 @@ __asm__(
+     "  add sp, sp, #160\n"
+     "  ret\n"
+     /* a new context's first switch returns here, with the function in x19, its argument in x20 */
+-    "_colo_ctx_start:\n"
++    COLO_SYM "colo_ctx_start:\n"
+     "  mov x0, x20\n"
+     "  blr x19\n"
+     "  brk #1\n");
+-extern char colo_ctx_start[] __asm__("_colo_ctx_start");
++extern char colo_ctx_start[] __asm__(COLO_SYM "colo_ctx_start");
+ 
+ void colo_ctx_make(ColoCtx* c, gptr stack, u32 size, void (*fn)(void*), void* arg)
+ {
+@@ -216,8 +234,8 @@ void colo_ctx_make(ColoCtx* c, gptr stack, u32 size, void (*fn)(void*), void* ar
+  * control word and MXCSR, store rsp in from, load to's. */
+ __asm__(
+     ".text\n"
+-    ".globl _colo_ctx_swap\n"
+-    "_colo_ctx_swap:\n"
++    ".globl " COLO_SYM "colo_ctx_swap\n"
++    COLO_SYM "colo_ctx_swap:\n"
+     "  push %rbp\n  push %rbx\n  push %r12\n  push %r13\n  push %r14\n  push %r15\n"
+     "  sub $16, %rsp\n"
+     "  stmxcsr 0(%rsp)\n  fnstcw 4(%rsp)\n"
+@@ -228,11 +246,11 @@ __asm__(
+     "  pop %r15\n  pop %r14\n  pop %r13\n  pop %r12\n  pop %rbx\n  pop %rbp\n"
+     "  ret\n"
+     /* a new context's first switch returns here, with the function in rbx, its argument in r12 */
+-    "_colo_ctx_start:\n"
++    COLO_SYM "colo_ctx_start:\n"
+     "  mov %r12, %rdi\n"
+     "  call *%rbx\n"
+     "  ud2\n");
+-extern char colo_ctx_start[] __asm__("_colo_ctx_start");
++extern char colo_ctx_start[] __asm__(COLO_SYM "colo_ctx_start");
+ 
+ void colo_ctx_make(ColoCtx* c, gptr stack, u32 size, void (*fn)(void*), void* arg)
+ {
+diff --git a/host/macos.h b/host/macos.h
+index f21ad74..e22a44f 100644
+--- a/host/macos.h
++++ b/host/macos.h
+@@ -1,7 +1,7 @@
+ /* macOS host pieces (macos.c). */
+ #ifndef COLO_MACOS_H
+ #define COLO_MACOS_H
+-#ifdef __APPLE__
++#if defined(__APPLE__) || (defined(__linux__) && defined(__aarch64__))
+ #include <pthread.h>
+ #ifdef __cplusplus
+ extern "C" {
+diff --git a/host/main.c b/host/main.c
+index 94284fd..35fd5bd 100644
+--- a/host/main.c
++++ b/host/main.c
+@@ -65,9 +65,10 @@ double colo_log_blocked(void)
+ static __thread int log_tee;
+ void colo_log_tee(int how) { log_tee = how; }
+ 
+-void colo_log(const char* fmt, ...)
++/* colo_v_<name>: the v-function tools/link_macos.py shims game code's variadic calls to on Linux arm64 */
++void colo_v_colo_log(const char* fmt, va_list ap)
+ {
+-    char b[2048]; va_list ap; va_start(ap, fmt); vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
++    char b[2048]; vsnprintf(b, sizeof b, fmt, ap);
+     if (log_tee) colo_hang_write(b);
+     if (log_tee != 2) {
+         u64 began = mono_ms();
+@@ -77,6 +78,10 @@ void colo_log(const char* fmt, ...)
+     }
+     colo_ring_add(b);   /* kept for a crash report */
+ }
++void colo_log(const char* fmt, ...)
++{
++    va_list ap; va_start(ap, fmt); colo_v_colo_log(fmt, ap); va_end(ap);
++}
+ void colo_fatal(const char* fmt, ...)
+ {
+     char b[1024]; va_list ap; va_start(ap, fmt); vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
+@@ -404,7 +409,7 @@ int colo_host_main(int argc, char** argv)
+ 
+ int main(int argc, char** argv)
+ {
+-#ifdef __APPLE__
++#if defined(__APPLE__) || (defined(__linux__) && defined(__aarch64__))
+     colo_macos_load_game();   /* the game's code and data (macos.c): before anything calls them */
+     setvbuf(stderr, NULL, _IONBF, 0);
+ #endif
+diff --git a/host/online.c b/host/online.c
+index a8c010c..496175e 100644
+--- a/host/online.c
++++ b/host/online.c
+@@ -939,7 +939,7 @@ static void start_battle(void)
+ static void run_on_floor(gptr function, u32 arg0, u32 arg1, u32 arg2, u32 arg3)
+ {
+     gptr thread = GSthreadCreate(1, floorGetCurrentContext(), 0x4000, 1, 1, function);
+-    if (thread) GSthreadSetArgs(thread, 4, arg0, arg1, arg2, arg3);
++    if (thread) COLO_GVA2(GSthreadSetArgs, thread, 4, arg0, arg1, arg2, arg3);
+ }
+ 
+ /* The game has no words for this, and a message box needs a message: this one is about Game Boy Advance systems,
+diff --git a/host/os.c b/host/os.c
+index b90884e..cbcd34e 100644
+--- a/host/os.c
++++ b/host/os.c
+@@ -966,7 +966,11 @@ static void stuck_signal(int sig, siginfo_t* si, void* uc)
+ {
+     (void)sig; (void)si;
+     const ucontext_t* u = uc;
++#ifdef __aarch64__
++    sig_pc = (u64)u->uc_mcontext.pc; sig_sp = (u64)u->uc_mcontext.sp;
++#else
+     sig_pc = (u64)u->uc_mcontext.gregs[REG_RIP]; sig_sp = (u64)u->uc_mcontext.gregs[REG_RSP];
++#endif
+     __atomic_store_n(&sig_done, 1, __ATOMIC_SEQ_CST);
+ }
+ static int colo_thread_pc_sp(pthread_t t, u64* pc, u64* sp)
+diff --git a/host/purifyall.c b/host/purifyall.c
+index 717b325..e323763 100644
+--- a/host/purifyall.c
++++ b/host/purifyall.c
+@@ -326,6 +326,6 @@ void colo_purify_all_test(u32 reads)
+         colo_log("purify all: test: party %u is Shadow Pokemon %u, heart open, %u EXP stored (ready %d)\n", slot, id, exp, ready(p));
+     }
+     const gptr thread = GSthreadCreate(1, floorGetCurrentContext(), 0x4000, 1, 1, 0x8025F2C0u);   /* preReliveSetParameter */
+-    if (thread) GSthreadSetArgs(thread, 2, 0, 0);
++    if (thread) COLO_GVA2(GSthreadSetArgs, thread, 2, 0, 0);
+     colo_log("purify all: test: the Relic Stone, thread %08x @%u\n", thread, reads);
+ }
+diff --git a/host/sdk.c b/host/sdk.c
+index 9108c0b..c2cd2ff 100644
+--- a/host/sdk.c
++++ b/host/sdk.c
+@@ -100,10 +100,16 @@ void PPCMthid2(u32 v) { (void)v; }
+ 
+ static void vreport(const char* pfx, const char* fmt, va_list ap);
+ int colo_vsnprintf(char* buf, u32 n, const char* fmt, void* va);
++void colo_v_OSReport(const char* fmt, va_list ap);
+ void OSReport(const char* fmt, ...)
++{
++    va_list ap; va_start(ap, fmt); colo_v_OSReport(fmt, ap); va_end(ap);
++}
++/* (the v-function tools/link_macos.py shims game code's calls to on Linux arm64) */
++void colo_v_OSReport(const char* fmt, va_list ap)
+ {
+     char b[2048];
+-    va_list ap; va_start(ap, fmt); vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
++    vsnprintf(b, sizeof b, fmt, ap);
+     static int on = -1; if (on < 0) on = getenv("COLO_OSREPORT") != NULL;
+     if (on) colo_log("[OSReport] %s", b);   /* (colo_log keeps it for a crash report) */
+     else { colo_ring_add("[OSReport] "); colo_ring_add(b); }
+diff --git a/host/test.c b/host/test.c
+index 88795c2..13cb14c 100644
+--- a/host/test.c
++++ b/host/test.c
+@@ -91,8 +91,8 @@ u16 __wrap_fn_800F7BC4(s32 id)
+         battled++;
+         gptr t = GSthreadCreate(1, floorGetCurrentContext(), 0x4000, 1, 1, script ? 0x801CA5C4u : 0x8020DAD0u);
+         colo_log("test battle: encounter %u%s, thread %08x @%u\n", encounter, fade ? " (as a script that fades in itself starts it)" : script ? " (as a script starts it)" : "", t, reads);
+-        if (t && script) GSthreadSetArgs(t, 3, encounter, fade, 0);
+-        else if (t) GSthreadSetArgs(t, 1, encounter);
++        if (t && script) COLO_GVA2(GSthreadSetArgs, t, 3, encounter, fade, 0);
++        else if (t) COLO_GVA2(GSthreadSetArgs, t, 1, encounter);
+     }
+     /* test aid: COLO_TEST_FLAGS=read:FLAG=1,FLAG=0,... sets or clears story flags (hex ids) once, as a script does
+      * (std079_flagSetTrue, std078_flagSetFalse), e.g. 2400:A55=1,A53=0 for the Shadow Pokemon Lab's alarm */
+@@ -179,7 +179,7 @@ u16 __wrap_fn_800F7BC4(s32 id)
+         shopped = 1;
+         gptr t = GSthreadCreate(1, floorGetCurrentContext(), 0x4000, 1, 1, 0x8002DC6Cu);
+         colo_log("test shop: %u, thread %08x @%u\n", shop, t, reads);
+-        if (t) GSthreadSetArgs(t, 1, shop);
++        if (t) COLO_GVA2(GSthreadSetArgs, t, 1, shop);
+     }
+     /* test aid: COLO_TEST_SHADOWS=read:id[s|p],... marks Shadow ids met once, as a trainer sending one out does
+      * (fn_801EE958: the first-met order and the place, here the floor Wes is on); s: snagged too (fn_801EEB34, as a
+diff --git a/host/xd/gsthread.c b/host/xd/gsthread.c
+index 4afd4ac..b23c531 100644
+--- a/host/xd/gsthread.c
++++ b/host/xd/gsthread.c
+@@ -8,7 +8,7 @@
+ #define _GNU_SOURCE
+ #include "../colo.h"
+ #include <stdlib.h>
+-#if defined(_WIN32) || defined(__APPLE__)
++#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && defined(__aarch64__))
+ #define COLO_CTX 1
+ typedef ColoCtx CoCtx;
+ #define swapcontext(from, to) colo_ctx_swap((from), (to))
+diff --git a/tools/cflags.py b/tools/cflags.py
+index 05e1783..7749666 100644
+--- a/tools/cflags.py
++++ b/tools/cflags.py
+@@ -20,7 +20,8 @@ M = os.environ.get('COLO_MIRROR', game.B + '/mirror')
+ CLANG = shlex.split(os.environ.get('COLO_CLANG', 'clang'), posix=True)
+ TARGET = os.environ.get('COLO_TARGET') or ('windows' if sys.platform in ('win32', 'cygwin', 'msys') else 'linux')
+ WINDOWS = TARGET == 'windows'
+-ARM64 = sys.platform == 'darwin' and os.environ.get('COLO_ARCH') == 'arm64'
++# (Linux on arm64 builds the game image the same way: tools/env.sh sets COLO_ARCH=arm64 there too)
++ARM64 = sys.platform in ('darwin', 'linux') and os.environ.get('COLO_ARCH') == 'arm64'
+ 
+ 
+ def compiler_problem(code):
+diff --git a/tools/env.sh b/tools/env.sh
+index 6054b80..4d36e2c 100644
+--- a/tools/env.sh
++++ b/tools/env.sh
+@@ -47,6 +47,28 @@ elif [ -n "$MAC" ]; then
+         export COLO_CLANG="\"$Z/zig\" clang" COLO_CLANG_INC="$Z/lib/include"
+     fi
+     export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-11.0}
++elif [ "$(uname -m)" = aarch64 ]; then
++    # Linux on arm64: the game image as on Apple silicon (befix.py --arm64, host/macos.c loads it), with
++    # zig 0.14.1's clang 19 for the game (befix.py reads its IR) and its ld.lld for the image; the host is
++    # built by the system's clang (tools/link.py)
++    export COLO_ARCH=arm64
++    if [ -z "$COLO_CLANG" ]; then
++        Z=$P/build/deps/zig-aarch64-linux-0.14.1
++        if [ ! -x "$Z/zig" ]; then
++            mkdir -p "$P/build/deps"
++            echo "downloading zig 0.14.1 (its clang 19 compiles the game)"
++            curl -fsSLo "$P/build/deps/zig.tar.xz" https://ziglang.org/download/0.14.1/zig-aarch64-linux-0.14.1.tar.xz
++            (cd "$P/build/deps" && echo "f7a654acc967864f7a050ddacfaa778c7504a0eca8d2b678839c21eea47c992b  zig.tar.xz" | sha256sum -c --quiet - &&
++                tar xf zig.tar.xz && rm zig.tar.xz)
++        fi
++        export COLO_CLANG="\"$Z/zig\" clang" COLO_CLANG_INC="$Z/lib/include"
++        # (ld.lld: the system's, or zig's)
++        if ! command -v ld.lld > /dev/null && [ -z "$COLO_LLD" ]; then
++            mkdir -p "$P/build/deps/bin"
++            printf '#!/bin/sh\nexec "%s/zig" ld.lld "$@"\n' "$Z" > "$P/build/deps/bin/ld.lld"; chmod +x "$P/build/deps/bin/ld.lld"
++            export COLO_LLD=$P/build/deps/bin/ld.lld
++        fi
++    fi
+ elif [ -z "$COLO_CLANG" ] && [ -x /mnt/10tbhdd/colosseum-port/colo-tools/clang ]; then
+     export COLO_CLANG=/mnt/10tbhdd/colosseum-port/colo-tools/clang
+     export COLO_CLANG_INC=/mnt/10tbhdd/colosseum-port/colo-tools/venv/lib/python3.12/site-packages/ziglang/lib/include
+diff --git a/tools/link.py b/tools/link.py
+index f81ffaa..abe5e04 100644
+--- a/tools/link.py
++++ b/tools/link.py
+@@ -29,6 +29,9 @@ B = game.B          # this game's build files
+ S = game.SHARED     # the renderer, the GBA core, downloaded tools, the executables
+ WIN = (os.environ.get('COLO_TARGET') or ('windows' if sys.platform in ('win32', 'cygwin', 'msys') else 'linux')) == 'windows'
+ MAC = not WIN and sys.platform == 'darwin'
++# Linux on arm64: the game image as on Apple silicon (tools/link_macos.py, host/macos.c), in an ELF executable
++LINUX_ARM64 = not WIN and not MAC and os.uname().machine == 'aarch64'
++ARM64 = False
+ EXE = S + '/' + game.EXE + ('.exe' if WIN else '')
+ # macOS: the LLVM tools for the game's ELF objects (Homebrew's llvm and lld), Apple's clang for the host
+ def _tool(env, name):
+@@ -48,6 +51,14 @@ if MAC:
+     import shlex
+     # the image's own objects
+     CLANG_ELF = shlex.split(os.environ.get('COLO_CLANG', 'clang')) + ['--target=arm64-apple-macos11.0-elf' if ARM64 else '--target=x86_64-linux-gnu']
++elif LINUX_ARM64:
++    import shlex
++    OBJCOPY, NM, LLD = _tool('COLO_OBJCOPY', 'llvm-objcopy'), _tool('COLO_NM', 'llvm-nm'), _tool('COLO_LLD', 'ld.lld')
++    ARM64 = True
++    # clang, as on macOS: a caller extends a narrow argument (the image's code, Apple's convention, counts on it)
++    HOSTCC, HOSTCXX = ['clang'], ['clang++']
++    SDL_FW = ''
++    CLANG_ELF = shlex.split(os.environ.get('COLO_CLANG', 'clang')) + ['--target=arm64-apple-macos11.0-elf']
+ else:
+     OBJCOPY, NM = 'objcopy', 'nm'
+     HOSTCC, HOSTCXX = ['gcc'], ['g++']
+@@ -91,7 +102,9 @@ INC = ['-I' + P + '/host', '-I' + SMSGX + '/include', '-I' + SMSGX + '/src', '-I
+        '-Wa,-I' + P + '/ext/inter']   # .incbin of the font host/hdfont.c builds in
+ # Windows: localtime_r and friends, 64-bit file offsets
+ HOST_FLAGS = ['-D_POSIX_THREAD_SAFE_FUNCTIONS=200112L', '-D_FILE_OFFSET_BITS=64'] if WIN else \
+-    ['-F' + os.path.dirname(SDL_FW), '-Wno-deprecated-declarations'] + (['-ffp-contract=off'] if ARM64 else []) if MAC else ['-fno-pie']
++    ['-F' + os.path.dirname(SDL_FW), '-Wno-deprecated-declarations'] + (['-ffp-contract=off'] if ARM64 else []) if MAC else \
++    ['-fno-pie', '-mcmodel=large', '-fsigned-char', '-ffp-contract=off', '-Wno-deprecated-declarations'] if LINUX_ARM64 else ['-fno-pie']
++# (Linux on arm64: the game image is 1 TiB up, beyond the small code model's adrp; char is signed, as on x86 and macOS)
+ HEADERS = [P + '/host/colo.h', P + '/host/win32.h', P + '/host/macos.h', P + '/host/game.h']
+ if game.XD: HOST_FLAGS = HOST_FLAGS + ['-DCOLO_XD=1']
+ # what a host file includes besides HEADERS: the shader warm-up's lists (tools/gx/shader_keys.py), the trainer sets' table,
+@@ -230,12 +243,12 @@ def nm(paths, macho=False, where=None):
+             parts = l.split()
+             if len(parts) >= 3 and len(parts[-2]) == 1:
+                 t, n = parts[-2], name(parts[-1])
+-                if t == 'U': u.add(n)
++                if t == 'U' or (LINUX_ARM64 and t in 'wv'): u.add(n)   # (ELF: a weak reference, the fixups' bounds, is one too)
+                 elif t in 'TWDBRCVGS' or (macho and t == 'I') or (t in 'tdbr' and n.startswith('colo.')):
+                     d.setdefault(n, t)
+                     if where is not None and t.isupper() and t not in 'WV': where.setdefault(n, []).append(nm_file(l))
+-            elif len(parts) == 2 and parts[0] == 'U': u.add(name(parts[1]))
+-            elif len(parts) >= 2 and parts[-2] == 'U': u.add(name(parts[-1]))
++            elif len(parts) == 2 and (parts[0] == 'U' or (LINUX_ARM64 and parts[0] in ('w', 'v'))): u.add(name(parts[1]))
++            elif len(parts) >= 2 and (parts[-2] == 'U' or (LINUX_ARM64 and parts[-2] in ('w', 'v'))): u.add(name(parts[-1]))
+     return d, u
+ 
+ gwhere = {}
+@@ -476,7 +489,7 @@ GLSLANG_LIBS = [S + '/sms_gx/_vkdeps/glslang-build/SPIRV/libSPIRV.a', S + '/sms_
+ VULKAN = vulkan_built()
+ GX_LIBS = [S + '/sms_gx/libsms_gx.a'] + (GLSLANG_LIBS if VULKAN else [])
+ if not VULKAN: print('sms_gx was built without its Vulkan backend (its downloads failed): the game draws with OpenGL')
+-if MAC:
++if MAC or LINUX_ARM64:
+     sys.path.insert(0, P + '/tools')
+     import link_macos
+     link_macos.link(globals())
+diff --git a/tools/link_macos.py b/tools/link_macos.py
+index 930962e..afb884b 100644
+--- a/tools/link_macos.py
++++ b/tools/link_macos.py
+@@ -46,6 +46,9 @@ def link(g):
+     OBJCOPY, NM, LLD, sh = g['OBJCOPY'], g['NM'], g['LLD'], g['sh']
+     wrapped = re.findall(r'--wrap=(\w+)', g['WRAP'])
+     ARM64 = g['ARM64']
++    # Linux on arm64 (tools/link.py LINUX_ARM64): the same image, an ELF executable around it (no symbol prefix)
++    ELF_HOST = g.get('LINUX_ARM64', False)
++    SYMP = '' if ELF_HOST else '_'
+     BASE = 1 << 40 if ARM64 else 0   # COLO_BASE (host/colo.h)
+     from concurrent.futures import ThreadPoolExecutor
+ 
+@@ -155,7 +158,7 @@ def link(g):
+               if len(p) >= 3 and p[1] in 'tTwW'}
+ 
+     # ---- host -> game: absolute symbols (for what the host objects and link.py's own name)
+-    gen_d, gen_u = g['nm'](gen_objs, macho=True)
++    gen_d, gen_u = g['nm'](gen_objs, macho=not ELF_HOST)
+     hd = dict(hd); hd.update(gen_d)
+     hu = set(hu) | gen_u
+     imp = set(imports)
+@@ -170,6 +173,9 @@ def link(g):
+             continue
+         if n in wset: aliases.append(('__wrap_' + n, n)); continue   # the host's own __wrap_<name>, as --wrap gives it on Linux
+         if n in imp: continue
++        # (Linux on arm64: the host's own calls of a C library function the game also defines, XD's printf and sprintf,
++        # stay the C library's: the game's takes Apple's convention, and its own calls reach it inside the image)
++        if ELF_HOST and n in libc: continue
+         a = eaddr(n)
+         if a is not None: exports[n] = a
+     # a table's bounds (__start_<section>, __stop_<section>) that the image doesn't have, as it has no such section:
+@@ -185,23 +191,83 @@ def link(g):
+     for n, a in sorted(exports.items()):
+         if ARM64 and n in efuncs:
+             # the image is out of a call's range: an absolute jump, through a scratch register
+-            src += ['.globl %s' % asm_name('_' + n), '%s:' % asm_name('_' + n)]
++            src += ['.globl %s' % asm_name(SYMP + n), '%s:' % asm_name(SYMP + n)]
+             src += ['  movz x16, #0x%X' % (a & 0xFFFF), '  movk x16, #0x%X, lsl #16' % (a >> 16 & 0xFFFF),
+                     '  movk x16, #0x%X, lsl #32' % (a >> 32 & 0xFFFF), '  br x16']
+         else:
+-            src += ['.globl %s' % asm_name('_' + n), '%s = 0x%08X' % (asm_name('_' + n), a)]
++            src += ['.globl %s' % asm_name(SYMP + n), '%s = 0x%08X' % (asm_name(SYMP + n), a)]
+     write_if_changed(L + '/game_exports.s', '\n'.join(src) + '\n')
++    slot_target = {n: n for n in imports}
++    if ELF_HOST:
++        import glob as _glob
++        decl = re.compile(r'^declare [^@]*@("?[-\w.$]+"?)\((.*)\)')
++        variadic = {}
++        for ir in _glob.glob(B + '/obj/**/*.be.ll', recursive=True):
++            with open(ir, errors='replace') as f:
++                for l in f:
++                    if l.startswith('declare ') and '...' in l:
++                        m = decl.match(l)
++                        if not m: continue
++                        ps = [x.strip() for x in re.split(r',(?![^()]*\))', m.group(2)) if x.strip()]
++                        if len(ps) > 1 and ps[-1] == '...':   # (an unprototyped declaration, no named parameter, is not)
++                            variadic[m.group(1).strip('"')] = [x.split()[0] for x in ps[:-1]]
++        VFUNC = {'printf': 'vprintf', 'sprintf': 'vsprintf', 'snprintf': 'vsnprintf', 'fprintf': 'vfprintf',
++                 'sscanf': 'vsscanf', 'scanf': 'vscanf', 'fscanf': 'vfscanf', 'asprintf': 'vasprintf', 'dprintf': 'vdprintf',
++                 'syslog': 'vsyslog'}
++        VFUNC.update({n: 'colo_v_' + n for n in hd if 'colo_v_' + n in hd})   # a host variadic's own v-function
++        shims, unshimmed = [], []
++        for n in imports:
++            if n not in variadic: continue
++            v = VFUNC.get(n)
++            if not v: unshimmed.append(n); continue
++            gp = sum(1 for t in variadic[n] if t not in ('float', 'double'))
++            if gp > 7: unshimmed.append(n); continue
++            shims += ['.p2align 2', '.globl colo_va_%s' % n, '.type colo_va_%s,@function' % n, 'colo_va_%s:' % n,
++                      '  stp x29, x30, [sp, #-48]!', '  mov x29, sp',
++                      '  add x9, sp, #48', '  str x9, [sp, #16]',          # __stack: the caller's stack arguments
++                      '  stp xzr, xzr, [sp, #24]', '  str xzr, [sp, #40]',  # __gr_top, __vr_top, __gr_offs = __vr_offs = 0
++                      '  add x%d, sp, #16' % gp, '  bl %s' % asm_name(v),
++                      '  ldp x29, x30, [sp], #48', '  ret']
++            slot_target[n] = 'colo_va_' + n
++        if unshimmed:
++            print('warning: game code calls these variadic host functions, with no v-function to shim them (their varargs read wrong):\n  '
++                  + '\n  '.join(unshimmed))
++        print('variadic imports shimmed:', ' '.join(n for n in imports if slot_target[n] != n))
++        write_if_changed(L + '/va_shims.s', '\n'.join(['# generated by tools/link_macos.py: Apple-convention varargs to AAPCS v-functions', '.text'] + shims) + '\n')
++        # host -> game calls of the image's variadic functions would need the opposite: say so
++        # (host code calls those with COLO_GVA2, host/colo.h: this lists what it names, for a new call to be checked)
++        hv = sorted(n for n in g['hu'] if n in variadic and n in efuncs and n not in libc and n not in hd)
++        if hv: print('host code names the image\'s variadic functions (call them with COLO_GVA2): ' + ' '.join(hv))
+     src = ['# generated by tools/link_macos.py: the host\'s addresses for the image\'s import slots (imports.s order)',
+-           '.section __DATA,__const', '.p2align 3', '.globl _colo_imp_addrs', '_colo_imp_addrs:']
+-    src += ['  .quad %s' % asm_name('_' + n) for n in imports]
+-    src += ['.p2align 2', '.globl _colo_imp_n', '_colo_imp_n:', '  .long %d' % len(imports)]
++           ('.section .data.rel.ro,"aw"' if ELF_HOST else '.section __DATA,__const'), '.p2align 3', '.globl %scolo_imp_addrs' % SYMP, '%scolo_imp_addrs:' % SYMP]
++    src += ['  .quad %s' % asm_name(SYMP + slot_target[n]) for n in imports]
++    src += ['.p2align 2', '.globl %scolo_imp_n' % SYMP, '%scolo_imp_n:' % SYMP, '  .long %d' % len(imports)]
+     write_if_changed(L + '/host_imports.s', '\n'.join(src) + '\n')
+     link_objs = []
+-    for s in ('game_exports', 'host_imports'):
++    if ELF_HOST:
++        write_if_changed(L + '/game_blob.s', '# generated by tools/link_macos.py: the game image, which host/macos.c maps\n'
++                         '.section .rodata.colo_game,"a"\n.p2align 14\n.globl colo_game_elf_start\ncolo_game_elf_start:\n'
++                         '.incbin "%s"\n.globl colo_game_elf_end\ncolo_game_elf_end:\n' % (L + '/game.elf'))
++    for s in (('game_exports', 'host_imports', 'va_shims', 'game_blob') if ELF_HOST else ('game_exports', 'host_imports')):
+         sh(g['HOSTCC'] + ['-c', L + '/%s.s' % s, '-o', L + '/%s.o' % s])
+         link_objs.append(L + '/%s.o' % s)
+ 
+     # ---- the executable
++    if ELF_HOST:
++        # the game blob changes with every image: its object is always rebuilt (above), and so is the link
++        cmd = g['HOSTCXX'] + ['-no-pie', '-o', EXE] + ['-Wl,--defsym=%s=%s' % (b, a) for a, b in aliases] + \
++              host_objs + gen_objs + link_objs + g['GX_LIBS'] + ['-lSDL2', '-lEGL', '-ldl', '-lpthread', '-lm']
++        open(L + '/cmd.rsp', 'w').write(g['rsp'](cmd[len(g['HOSTCXX']):]))
++        r = subprocess.run(g['HOSTCXX'] + ['@' + L + '/cmd.rsp'], capture_output=True, text=True, errors='backslashreplace')
++        open(L + '/link.log', 'w').write(r.stderr)
++        print('game objs', len(objs), 'data syms', len(g['data_syms']), 'stubs', len(stub_funcs), 'fntab', len(g['funcs']),
++              'imports', len(imports), 'exports', len(exports))
++        if r.returncode:
++            print('\n'.join([l for l in r.stderr.splitlines() if l.strip()][:60]))
++            raise SystemExit(1)
++        print('linked', EXE)
++        g['cache_report']()
++        return
+     fw = g['SDL_FW']
+     low = [] if ARM64 else ['-Wl,-no_pie', '-Wl,-image_base,0x10000000', '-Wl,-pagezero_size,0x10000',
+                             '-Wl,-segaddr,__COLOLOW,0x400000',   # COLO_MEM1_PHYS_LO (host/macos.h)

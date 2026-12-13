@@ -412,3 +412,9 @@ test('this release pins every repository to a whole commit', () => {
   for (const commit of [source.commit, source.decomp, ...(renderer ? [renderer.commit, renderer.decomp] : [])]) assert.match(commit, /^[a-f0-9]{40}$/);
   for (const url of [source.repository, source.decompRepository, ...(renderer ? [renderer.repository, renderer.decompRepository] : [])]) assert.match(url, /^https:\/\//);
 });
+
+test('the arm64 Linux port patch ships with the launcher and makes the port build its arm64 game image on Linux', () => {
+  const patch = fs.readFileSync(port.launcherScript('port-linux-arm64.patch'), 'utf8');
+  assert.ok(patch.includes('LINUX_ARM64 = not WIN and not MAC'));
+  assert.ok(patch.includes('+++ b/tools/env.sh'));
+});

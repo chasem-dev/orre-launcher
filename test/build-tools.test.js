@@ -907,3 +907,17 @@ test('system tar is chosen on Windows, macOS, and Linux, with system-appropriate
     error => /The system blocked writing to \/opt\/orre\/build-tools: check that it is writable/.test(error.message) &&
       !/Windows|Antivirus|C:\\Games/.test(error.message));
 });
+
+test('Linux on arm64 has its own tools beside x64 Linux, and other systems are as they were', () => {
+  assert.equal(tools.toolKey('linux', 'arm64'), 'linux-arm64');
+  assert.equal(tools.platformId('linux', 'arm64'), 'linux-arm64');
+  assert.equal(tools.toolKey('linux', 'x64'), 'linux');
+  assert.equal(tools.platformId('linux', 'x64'), 'linux-x64');
+  assert.equal(tools.toolKey('darwin', 'arm64'), 'arm64');
+  assert.equal(tools.platformId('win32', 'x64'), 'windows-x64');
+  assert.equal(tools.supportedArch('linux', 'arm64'), true);
+  assert.equal(tools.supportedArch('win32', 'arm64'), false);
+  // nothing published for it yet: setup says so instead of fetching x64 Linux's tools
+  if (!require('../src/tool-assets.json').platforms['linux-arm64'])
+    assert.throws(() => tools.assetFor('linux', 'arm64'), /not available yet/);
+});

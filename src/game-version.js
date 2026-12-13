@@ -53,18 +53,30 @@ function portPatchFile(source = release) { return source.portPatch ? port.launch
 const LIBC_PATCH = 'port-launcher-libc.patch';
 const DEBIAN_LIBC = "'/lib/x86_64-linux-gnu/libc.so.6'";
 
-function patchHash(source = release) {
+// Linux on arm64: the port's Apple silicon build (its game image, befix.py --arm64) with an ELF host around it, until the
+// port has it itself (its tools/env.sh then knows aarch64). Only that system applies it, so other builds stay as they are.
+const ARM64_LINUX_PATCH = 'port-linux-arm64.patch';
+function arm64Linux(platform = process.platform, arch = process.arch) { return platform === 'linux' && platform === process.platform && arch === 'arm64'; }
+
+function patchHash(source = release, platform = process.platform, arch = process.arch) {
   const file = portPatchFile(source);
-  if (!file) return null;
-  const hash = crypto.createHash('sha256').update(fs.readFileSync(file));
-  return hash.update(fs.readFileSync(port.launcherScript(LIBC_PATCH))).digest('hex');
+  if (!file && !arm64Linux(platform, arch)) return null;
+  const hash = crypto.createHash('sha256');
+  if (file) hash.update(fs.readFileSync(file)).update(fs.readFileSync(port.launcherScript(LIBC_PATCH)));
+  if (arm64Linux(platform, arch)) hash.update(fs.readFileSync(port.launcherScript(ARM64_LINUX_PATCH)));
+  return hash.digest('hex');
 }
 
 async function patchPort(directory, source, { git, run, env }) {
   const apply = file => run(git, ['apply', '--whitespace=nowarn', file], { cwd: directory, env }, 'Prepare port source');
-  await apply(portPatchFile(source));
-  const link = path.join(directory, 'tools', 'link.py');
-  if (fs.existsSync(link) && fs.readFileSync(link, 'utf8').includes(DEBIAN_LIBC)) await apply(port.launcherScript(LIBC_PATCH));
+  if (portPatchFile(source) && !fs.existsSync(path.join(directory, 'tools', 'unit_cache.py'))) {
+    await apply(portPatchFile(source));
+    const link = path.join(directory, 'tools', 'link.py');
+    if (fs.existsSync(link) && fs.readFileSync(link, 'utf8').includes(DEBIAN_LIBC)) await apply(port.launcherScript(LIBC_PATCH));
+  }
+  const envScript = path.join(directory, 'tools', 'env.sh');
+  if (arm64Linux() && fs.existsSync(envScript) && !fs.readFileSync(envScript, 'utf8').includes('aarch64'))
+    await apply(port.launcherScript(ARM64_LINUX_PATCH));
 }
 
 // What a game version is made from: the port, the decomp it compiles and, for an older port, the renderer's sources
@@ -74,7 +86,7 @@ function identity(platform = process.platform, arch = process.arch, source = rel
   const asset = tools.assetFor(platform, arch);
   const game = games.ofSource(source).id;
   return { schema: 1, ...(game !== games.DEFAULT && { game }), gameVersion: source.version, commit: source.commit, decomp: source.decomp, renderer: source.renderer?.commit ?? null,
-    portPatch: patchHash(source),
+    portPatch: patchHash(source, platform, arch),
     platform, hostArch: arch, toolVersion: tools.toolsetFor(platform, arch), toolSha256: asset.sha256 };
 }
 
@@ -174,8 +186,7 @@ async function checkout(root, { git = 'git', run, capture, env, source = release
   try {
     await shallowCheckout(temporary, source.repository, source.commit, 'port source', tools);
     // A chosen source, or a newer port, may have these changes already.
-    if (source.portPatch && !fs.existsSync(path.join(temporary, 'tools', 'unit_cache.py')))
-      await patchPort(temporary, source, tools);
+    if (source.portPatch || arm64Linux()) await patchPort(temporary, source, tools);
     const { decomp, renderer } = port.dependencyPaths(temporary, games.ofSource(source).id);
     await shallowCheckout(decomp, source.decompRepository, source.decomp, 'decomp source', tools);
     if (source.renderer) {

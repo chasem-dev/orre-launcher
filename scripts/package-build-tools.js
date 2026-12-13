@@ -7,14 +7,14 @@ const path = require('node:path');
 const tar = require('tar');
 const YAML = require('yaml');
 const tools = require('../src/build-tools');
-const { prepareFromUpstream } = require('./bootstrap-build-tools');
+const { prepareFromUpstream, zigKey } = require('./bootstrap-build-tools');
 const { run, runMain } = require('./tool-run');
 
 const platform = process.platform;
 const id = tools.platformId();
 const toolset = tools.toolsetFor();
 const manifest = require(platform === 'darwin' ? '../src/mac-tool-assets.json' : '../src/tool-assets.json');
-if (manifest.platforms[platform === 'darwin' ? process.arch : platform]?.name.endsWith(`-${toolset}.tar.gz`))
+if (manifest.platforms[tools.toolKey()]?.name.endsWith(`-${toolset}.tar.gz`))
   throw new Error('Bump this platform entry’s toolset before publishing a new immutable archive.');
 const output = path.resolve(process.env.COLO_TOOL_ASSET_OUTPUT || 'tool-assets');
 const userData = process.env.COLO_TOOLS_PREPARED_DATA || path.join(os.tmpdir(), 'colo-tools-publisher');
@@ -140,7 +140,7 @@ async function condaSources() {
 // zig's own release: its archive holds the licenses of what it bundles, and ziglang.org keeps the source.
 async function zigSources() {
   const { ZIG } = require('./bootstrap-build-tools');
-  const source = ZIG[platform === 'darwin' ? `darwin-${process.arch}` : platform];
+  const source = ZIG[zigKey()];
   const version = source.url.match(/\/download\/([0-9.]+)\//)[1];
   const item = await downloadSource(`https://ziglang.org/download/${version}/zig-${version}.tar.xz`, `zig-${version}.tar.xz`);
   packages.push({ name: 'zig', version, license: 'MIT', binary: source.url, sources: [item] });
@@ -219,10 +219,10 @@ async function main() {
     if (fs.statSync(file).size >= 2 ** 31) throw new Error(`Release asset exceeds GitHub's size limit: ${file}`);
   const tag = `build-tools-${id}-${toolset}`;
   const base = `https://github.com/chasem-dev/colosseum-launcher/releases/download/${tag}`;
-  const published = { toolset, platforms: { [platform === 'darwin' ? process.arch : platform]: { toolset, name, url: `${base}/${name}`,
+  const published = { toolset, platforms: { [tools.toolKey()]: { toolset, name, url: `${base}/${name}`,
     sha256: await tools.hashFile(archive), size: fs.statSync(archive).size, sources: `${base}/${sourcesName}`,
     notices: `${base}/${noticesFile}` } } };
-  fs.writeFileSync(path.join(output, `manifest-${platform === 'darwin' ? id : platform}.json`), `${JSON.stringify(published, null, 2)}\n`);
+  fs.writeFileSync(path.join(output, `manifest-${platform === 'darwin' ? id : tools.toolKey()}.json`), `${JSON.stringify(published, null, 2)}\n`);
   fs.rmSync(path.join(output, 'source-work'), { recursive: true, force: true });
   fs.rmSync(path.join(output, 'conda-pack-helper'), { recursive: true, force: true });
   process.stdout.write(`Tool asset ready: ${archive}\n`);
