@@ -2770,6 +2770,23 @@ async function replaceSong(id, owner) {
   log(`Custom soundtrack: ${name} plays for ${track.name}.`);
   return soundtrackState();
 }
+// A song's file of the player's, for the Jukebox to play in place of the disc's (the page decodes it): its bytes, and its loop and ReplayGain
+// as the game reads them (soundtrack.tags); null for a song the game plays its own of. A file without a loop of its own loops whole, as in the
+// game, but for a jingle (me_*), which plays once.
+// The player's file for a song, for the Jukebox to play as the game plays it: its bytes, rate, loop and ReplayGain (soundtrack.js tags), and `once`
+// when the game's own song plays once, so a file without a loop of its own does too (host/music.c: XD follows its stream's loop flag, Colosseum
+// plays every song but a jingle, me_*, round). A file the game can't play is refused here with why, and the page plays the disc's song, as the game does.
+const SOUNDTRACK_MOST_BYTES = 128 * 1024 * 1024;   // (the page decodes it whole: past this, it is far longer than any song)
+async function soundtrackSongFile(id) {
+  requireFeature('soundtrack', 'The custom soundtrack');
+  const track = soundtrackSong(id), name = soundtrack.list(soundtrackDirectory()).get(track.file);
+  if (!name) return null;
+  const file = path.join(soundtrackDirectory(), name);
+  if ((await fs.promises.stat(file)).size > SOUNDTRACK_MOST_BYTES) throw new Error('it is over 128 MB');
+  const data = await fs.promises.readFile(file), tags = soundtrack.tags(data, name), why = soundtrack.unplayable(data, name, tags.rate);
+  if (why) throw new Error(`${why}, so the game plays its own song`);
+  return { name, data, ...tags, once: typeof track.loops === 'boolean' ? !track.loops : track.file.startsWith('me_') };
+}
 async function restoreSong(id) {
   const track = soundtrackSong(id);
   if (await soundtrack.remove(soundtrackDirectory(), track.file, toTrash)) log(`Custom soundtrack: the game's own ${track.name} plays again.`);
@@ -6015,6 +6032,7 @@ function registerHandlers() {
   ipcMain.handle('soundtrack-state', () => soundtrackState());
   ipcMain.handle('soundtrack-replace', (event, id) => replaceSong(id, BrowserWindow.fromWebContents(event.sender)));
   ipcMain.handle('soundtrack-restore', (_event, id) => restoreSong(id));
+  ipcMain.handle('soundtrack-song', (_event, id) => soundtrackSongFile(id));
   ipcMain.handle('soundtrack-open', () => {
     requireFeature('soundtrack', 'The custom soundtrack');
     fs.mkdirSync(soundtrackDirectory(), { recursive: true });
