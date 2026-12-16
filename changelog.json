@@ -30,6 +30,7 @@
       "Fixed the message when 3DS Pokémon couldn't be made from a damaged ROM file: a long list of Pokémon numbers cut it off, and now it says the ROM is damaged and to decrypt it again."
     ],
     "game": [
+      "XD: fixed trainers leaving out every Pokémon after one you removed in the Story editor, such as Greesix battling with 3 of his 5 without Snover or his Shadow Pokémon.",
       "Fixed the opening music of a Colosseum round being cut off by the opponent’s first line when battle animations are sped up.",
       "XD: with More Shadow Pokémon on, extra Shadow Pokémon you missed on teams you can skip, such as Aferd’s, the Hexagon Brothers’ and Zook’s, now go to Miror B. after you beat Gorigan, so you can still snag them from him at the Poké Spots.",
       "Fixed the Realgam Tower Game Corner screens freezing with fast-forward on, so the clerk’s menu can be moved with the stick and D-pad again.",
