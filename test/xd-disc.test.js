@@ -203,3 +203,17 @@ test('XD\'s songs include Agate Village and Realgam Tower, whose archives only t
     assert.ok(song.left.some(value => Math.abs(value) > 0.01), 'Agate Village\'s song renders, not silence');
   } finally { disc.close?.(); }
 });
+
+test('XD\'s songs loop as their streams say, which the game follows for the player\'s own music too', withDisc, () => {
+  const { Disc } = require('../src/disc');
+  const songs = require('../src/jukebox-songs');
+  const disc = new Disc(rom);
+  try {
+    const tracks = songs.read(disc), loops = id => tracks.find(track => track.id === String(id))?.loops;
+    assert.equal(loops(977), true);    // Pokémon is Evolving: loops, though it is a jingle (me_)
+    assert.equal(loops(870), true);    // ONBS News Broadcast: the same
+    assert.equal(loops(1419), false);  // Demo Opening: plays once
+    assert.equal(loops(1411), false);  // We'll Finish the Purify Chamber Ourselves!: once
+    assert.equal(loops(1468), true);   // Orre Colosseum
+  } finally { disc.close(); }
+});

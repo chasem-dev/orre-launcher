@@ -13,7 +13,8 @@
       "Send logs now includes the crash report when the game recovered from an earlier startup delay.",
       "For each adventure, choose Stable for published releases or Beta for the latest changes.",
       "Use the Add from GitHub disc to try other adventures from creators you trust.",
-      "If Windows blocks the launcher from creating a backup folder in your home folder, it now backs up your saves in AppData before starting the game."
+      "If Windows blocks the launcher from creating a backup folder in your home folder, it now backs up your saves in AppData before starting the game.",
+      "The Jukebox plays your own music for a song as the game plays it: looping where the file says, else as the game's song does, at the file's ReplayGain. A file the game can't play, such as Opus saved as .ogg, gets the game's own song in the Jukebox too."
     ],
     "game": [
       "Fixed an XD co-op crash when the other player reappeared after leaving a building in Gateon Port."
