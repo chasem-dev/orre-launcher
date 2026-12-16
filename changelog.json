@@ -31,7 +31,8 @@
       "The launcher retries a timed-out disc read in smaller steps so a slow drive is less likely to interrupt loading Pokémon packs or preparing character models.",
       "The launcher now tells you once when your disc isn't the original game but a modified one, such as a fan hack: the port is made for the original disc, and later generations' Pokémon, moves and other features may crash with a modified one. You can still play it.",
       "Fixed the message when 3DS Pokémon couldn't be made from a damaged ROM file: a long list of Pokémon numbers cut it off, and now it says the ROM is damaged and to decrypt it again.",
-      "Updated the party and PC box icons of Snivy, Emboar, Musharna, Zoroark, Litwick, Stunfisk, Froakie, Sylveon, Dedenne, Incineroar, Lycanroc and Mimikyu: their shinies have their own poses, and Litwick, Musharna and Stunfisk now show their faces."
+      "Updated the party and PC box icons of Snivy, Emboar, Musharna, Zoroark, Litwick, Stunfisk, Froakie, Sylveon, Dedenne, Incineroar, Lycanroc and Mimikyu: their shinies have their own poses, and Litwick, Musharna and Stunfisk now show their faces.",
+      "The Jukebox plays your own music for a song as the game plays it: looping where the file says, else as the game's song does, at the file's ReplayGain. A file the game can't play, such as Opus saved as .ogg, gets the game's own song in the Jukebox too."
     ],
     "game": [
       "The bag’s Items pocket now holds 100 kinds of item, up from 20 in Colosseum and 30 in XD; in XD, saving in the original game or a version without this keeps only the first 30.",

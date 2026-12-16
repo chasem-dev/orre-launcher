@@ -6,6 +6,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const message = error => String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+  const OWN_MOST = 600;   // seconds of the player's own music kept, as the disc's songs are made (jukebox-render.js)
   const KEEP = 4;   // rendered songs kept: the one playing, the one before it, the one coming, and one more
   // How songs give way to each other, in seconds: a song that plays through is overlapped with the next for CROSS; a song picked, or Next and Previous,
   // are crossfaded over MANUAL; and every start, seek and stop has at least a QUICK fade, so that there is never a click.
@@ -335,14 +336,49 @@
 
   // The song rendered from the disc (in the main process), as the page keeps it: its sound, loop, beat grid and intensity.
   async function makeSong(id, lane) {
+    await loading?.catch(() => {});   // (which songs have the player's music: the list is read as the page opens)
+    const yoursFound = yoursOf(tracks?.find(each => each.id === id)) ? await yourSong(id) : null;
+    if (yoursFound) return keep(id, yoursFound);
     const rendered = await window.colo.jukeboxRender(id, lane);   // (each kind of asking has a worker of its own, so that none waits behind another)
     const ctx = output();
     const buffer = ctx.createBuffer(2, rendered.left.length, rendered.rate);
     buffer.copyToChannel(rendered.left, 0);
     buffer.copyToChannel(rendered.right, 1);
+    return keep(id, { buffer, loop: rendered.loop, beats: rendered.beats || null });
+  }
+  // The player's own music for a song (the custom soundtrack), played here as the game plays it in its place: decoded by the page, at its
+  // ReplayGain, looping where the file says, else whole (a jingle plays once). null if it is gone, or can't be played here: the disc's plays.
+  async function yourSong(id) {
+    let file;
+    try {
+      file = await window.colo.soundtrackSong(id);
+      if (!file) return null;
+      const ctx = output(), bytes = file.data;
+      let buffer = await ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+      // as the game plays it: past two channels, the first two (host/musicdecode.c), and as much of it as the disc's songs are made of (OWN_MOST)
+      const channels = Math.min(2, buffer.numberOfChannels), frames = Math.min(buffer.length, Math.round(OWN_MOST * buffer.sampleRate));
+      if (channels < buffer.numberOfChannels || frames < buffer.length) {
+        const kept = ctx.createBuffer(channels, frames, buffer.sampleRate);
+        for (let channel = 0; channel < channels; channel++) kept.copyToChannel(buffer.getChannelData(channel).subarray(0, frames), channel);
+        buffer = kept;
+      }
+      // (the loop is in the file's own samples; the page's buffer is at the sound card's rate.) A loop that ends where it starts, or starts past the
+      // file's end, is no loop, as in the game: the file then plays round whole, or once where the game's song does
+      const rate = file.rate || buffer.sampleRate, start = file.loop ? file.loop.start / rate : 0;
+      const end = Math.min(buffer.duration, file.loop?.end != null ? file.loop.end / rate : buffer.duration);
+      const loop = file.loop && end > start ? { start, end } : file.once ? null : { start: 0, end: buffer.duration };
+      // ReplayGain: a gain on the song as it plays (start), not on its samples
+      return { buffer, loop, beats: null, own: true, level: file.gain !== null ? 10 ** (file.gain / 20) : 1 };
+    } catch (error) {
+      notice = `Your music for this song could not be played here (${message(error)}): the game's own plays instead.`;
+      return null;
+    }
+  }
+  // A song made, kept to be played; what is worked out about it comes later (study).
+  function keep(id, { buffer, loop, beats, own = false, level = 1 }) {
     // the song is kept as it is, to be played now; what is worked out about it (where it is heard, and for the visualizer its beat, intensity, tone and key)
     // comes a little later, from a worker, and is put on it then
-    songs.set(id, { buffer, loop: rendered.loop, beats: rendered.beats || null, grid: null, intensity: null, heard: null, studied: null });
+    songs.set(id, { buffer, loop, beats, own, level, grid: null, intensity: null, heard: null, studied: null });
     while (songs.size > KEEP) songs.delete(songs.keys().next().value);
     study(id, visualizerOn());
     return songs.get(id);
@@ -374,7 +410,7 @@
 
   // offset: where in the song to begin; keepPaused: seeking while paused leaves it paused, at the new place; fade: seconds over which it comes in as the
   // song that was playing, if any, goes out (a song starting from nothing comes in over QUICK).
-  async function start(id, { buffer, loop }, offset = 0, keepPaused = false, { fade: seconds = QUICK, partial = false } = {}) {
+  async function start(id, { buffer, loop, own = false, level = 1 }, offset = 0, keepPaused = false, { fade: seconds = QUICK, partial = false } = {}) {
     const ctx = output();
     if (!keepPaused) await ctx.resume();
     const source = ctx.createBufferSource(), fader = ctx.createGain();
@@ -382,13 +418,15 @@
     // in a playlist a song plays through once, and Loop starts the playlist again after its last
     if (loop) { source.loopStart = loop.start; source.loopEnd = loop.end; source.loop = $('jukebox-loop').checked && !queue; }
     fader.gain.value = 0;
-    source.connect(fader);
+    // (the player's own music at its ReplayGain)
+    if (level !== 1) { const levelled = ctx.createGain(); levelled.gain.value = level; source.connect(levelled); levelled.connect(fader); } else source.connect(fader);
     fader.connect(gain);
     fader.connect(analyser);
     // (the first seconds of a song, played while the rest is made, running out is not the song finishing: the whole song takes over from there)
     source.onended = () => { if (active?.source === source) { active = null; state = { ...state, playing: null, paused: false }; render(); if (!partial) finished(); } };
     // the length shown is the list's (the song played once), not the buffer's: that has the seconds the sound takes to die away after it
-    const known = tracks?.find(each => each.id === id)?.seconds;
+    // (the player's own music: its file's length)
+    const known = own ? 0 : tracks?.find(each => each.id === id)?.seconds;
     const shown = known > 0 ? (partial ? known : Math.min(known, buffer.duration)) : buffer.duration;
     const going = active;
     active = { id, source, fader, partial, loop: Boolean(loop), region: loop, duration: buffer.duration, shown, offset, startedAt: ctx.currentTime, fadeSeconds: seconds, heardEnd: songs.get(id)?.heard?.end ?? buffer.duration };
@@ -426,7 +464,7 @@
     try {
       const whole = song(id), known = tracks?.find(each => each.id === id)?.seconds;
       // a long song that is not made yet: its first seconds are made on their own, and play while the rest is
-      const first = !songs.has(id) && known >= HEAD_MIN
+      const first = !songs.has(id) && known >= HEAD_MIN && !yoursOf(tracks?.find(each => each.id === id))
         ? await Promise.race([whole.then(found => ({ found })), headOf(id).then(head => ({ head }), () => ({}))])
         : {};
       if (mine !== token) return;
@@ -588,6 +626,11 @@
       // (the game reads the folder as it starts: a change while it runs is heard from its next start)
       const changed = JSON.stringify(next?.files) !== JSON.stringify(yours?.files);
       yours = next;
+      // the Jukebox plays the song as the game will: made again, and the song playing starts over with it (play clears the notice, so it is set after)
+      if (changed) {
+        songs.delete(id);
+        if (active?.id === id && !state.paused) play(id, Boolean(queue));
+      }
       notice = changed && next?.playing ? 'The game plays your change from the next time you start it.' : '';
       render();
     })
