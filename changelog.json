@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "Turn on Random trainer IVs under Gameplay to give trainers’ ordinary Pokémon with no IVs random ones, as Shadow Pokémon have.",
       "In the Story editor, a move slot now opens a list you can search, and Backspace with the search empty clears the move.",
       "Fixed the Pokédex’s Look menu naming forms with Pokédex entries when the 3DS ROM is Sun or Moon, which also left Alola forms without their own models in the game. Run Make 3DS Pokémon assets again to fix them.",
       "Fixed lists such as Held item and Moves in Edit Pokémon and the team builder closing when you drag their scrollbar.",
@@ -35,6 +36,8 @@
       "Fixed language packs failing to download with \"operation not permitted\" on Windows when antivirus briefly held the launcher's folder; if Windows keeps blocking it, the message now says how to allow it instead of asking you to check your connection."
     ],
     "game": [
+      "Random trainer IVs: trainers’ Pokémon that aren’t Shadow Pokémon and have 0 IVs in every stat, as most do, can have random ones instead, in Colosseum and XD. Turn it on under Gameplay.",
+      "Colosseum: the Shadow Pokémon that More Shadow Pokémon adds now have random IVs, like the story’s, instead of 0 in every stat. Ones you’ve already met keep the IVs they have.",
       "Fixed a Pokémon you made a Shadow Pokémon in the Story editor battling as an ordinary Pokémon in Colosseum when your save had already snagged another one in its place.",
       "XD: an extra Shadow Pokémon on a Hexagon Brother's team is now on both of that battle's teams, so it no longer goes missing if you already snagged the brother's first Shadow Pokémon.",
       "Fixed the arrow keys and Control Stick moving the cursor the wrong way in XD's Purification Chamber on Mac, so Up and Left now reach the Poké Ball slots instead of getting stuck on Cancel.",

@@ -315,7 +315,7 @@ function saveConfig() {
 
 // Add a setting's control ID here when it ships. Existing installations discover it once,
 // even across skipped versions or Beta builds with the same version number.
-const SETTING_NOTICES = ['smartTrainers'];
+const SETTING_NOTICES = ['smartTrainers', 'randomTrainerIvs'];
 
 function loadConfig() {
   let saved = {};

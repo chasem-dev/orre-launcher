@@ -244,6 +244,8 @@ function normalizeSettings(input = {}, platform = process.platform, arch = gameA
     difficultyShadows: DIFFICULTY_SHADOWS.includes(Number(input.difficultyShadows)) ? Number(input.difficultyShadows) : 0,
     difficultySets: Boolean(input.difficultySets),
     smartTrainers: Boolean(input.smartTrainers),
+    // A trainer's ordinary Pokémon with 0 IVs gets random ones, as Shadow Pokémon do (host/gameplay.c). Off unless turned on.
+    randomTrainerIvs: Boolean(input.randomTrainerIvs),
     // A New Game asks whether to begin with Espeon and Umbreon, or two Pokémon the player picks. On unless turned off.
     chooseStarters: input.chooseStarters !== false,
     // The bag and shops list a TM by its move (Thunderbolt), its number in a tab over the description. On unless turned off.
@@ -511,6 +513,7 @@ const FEATURE_ENVIRONMENT = {
   expAll: ['COLO_EXP_ALL'],
   skipMovePrompt: ['COLO_SKIP_MOVE_PROMPT'],
   healAfterBattle: ['COLO_HEAL_AFTER_BATTLE'],
+  randomTrainerIvs: ['COLO_RANDOM_TRAINER_IVS'],
   ecard: ['COLO_ECARD', 'COLO_ECARD_NEXT'],
   cstickMove: ['COLO_CSTICK_MOVE'],
   partnerPass: ['COLO_PARTNER_PASS'],
@@ -595,6 +598,7 @@ function buildEnvironment(settings, disc, root, { customTextures = null, pbrText
   if (difficultyValue(settings)) env.COLO_DIFFICULTY = difficultyValue(settings);
   // Move selection doesn't change the teams the Story editor reads through difficultyValue.
   if (settings.smartTrainers) env.COLO_SMART_TRAINERS = '1';
+  if (settings.randomTrainerIvs) env.COLO_RANDOM_TRAINER_IVS = '1';
   if (settings.chooseStarters === false) env.COLO_CHOOSE_STARTERS = '0';
   if (settings.tmNames === false) env.COLO_TM_NAMES = '0';
   if (settings.infiniteTms) env.COLO_INFINITE_TMS = '1';

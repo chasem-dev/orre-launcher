@@ -642,6 +642,20 @@ test('Healing after each battle is off unless turned on, in both games', () => {
   }
 });
 
+test('Random trainer IVs are off unless turned on, in both games', () => {
+  const saved = process.env.COLO_RANDOM_TRAINER_IVS;
+  delete process.env.COLO_RANDOM_TRAINER_IVS;
+  const env = (settings, game) => port.buildEnvironment(port.normalizeSettings(settings), 'disc', '/port', game ? { game } : undefined);
+  try {
+    assert.equal(port.normalizeSettings({}).randomTrainerIvs, false);
+    assert.equal(env({}).COLO_RANDOM_TRAINER_IVS, undefined, 'off: the trainers\u2019 IVs are the disc\u2019s');
+    assert.equal(env({ randomTrainerIvs: true }).COLO_RANDOM_TRAINER_IVS, '1');
+    assert.equal(env({ randomTrainerIvs: true }, 'xd').COLO_RANDOM_TRAINER_IVS, '1', 'XD too');
+  } finally {
+    if (saved !== undefined) process.env.COLO_RANDOM_TRAINER_IVS = saved;
+  }
+});
+
 test('HD models are on unless turned off, and on leaves it to the game', () => {
   const env = hdModels => port.buildEnvironment(port.normalizeSettings({ hdModels }), 'disc', '/port').COLO_HD_MODELS;
   const saved = process.env.COLO_HD_MODELS;
