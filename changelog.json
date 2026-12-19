@@ -39,6 +39,7 @@
       "A copy button next to the launcher and game versions at the top of the window copies them, ready to paste into a support request."
     ],
     "game": [
+      "In Colosseum and XD, the Pomeg, Kelpsy, Qualot, Hondew, Grepa and Tamato Berries can now be used from the bag, as in Pokémon Emerald: each makes a Pokémon friendlier and lowers one stat’s effort value by 10.",
       "Fixed Battle Revolution Honchkrow looking tiny on the summary, the PC and the Strategy Memo in both games. Run Make Battle Revolution assets again to remake Honchkrow.",
       "In Colosseum, you can now see each Pokémon’s size at the top of the summary screen’s Ribbons page when Pokémon sizes is on.",
       "Feebas now evolves into Milotic when it levels up at level 20 or higher, in Colosseum and XD.",
