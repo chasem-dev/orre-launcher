@@ -3196,12 +3196,8 @@ async function playGame(installation = null, battle = null, { restarted = false 
   if (before) throw heldGameError(before, battle || playingTogether ? null : installation && installation === config.previousInstall ? 'playPrevious' : 'play');
   if (!battle) closeAdoptLink();
   const storyLink = !battle ? await openStoryLink(chosen.id) : null;
-  const playEnv = { ...port.buildEnvironment(settings, rom, root, { customTextures: customTextureDirectory(), pbrTextures: pbrTextureFolder(settings), usumTextures: usumTextureFolder(settings), laterGenerations: onlineFeatures(root).randomizerGenerations,
-    gen6Randomizer: onlineFeatures(root).randomizerGen6, gen7Randomizer: onlineFeatures(root).randomizerGen7,
-    // a new randomized run can have packs' own Pokémon: there are some, and the game can choose them
-    packPokemon: packPokemon > 0 && onlineFeatures(root).randomizerPacks,
-    noRepeats: onlineFeatures(root).randomizerNoRepeats, baseForms: onlineFeatures(root).randomizerBaseForms,
-    spread: onlineFeatures(root).randomizerSpread, game: chosen.id }),
+  const playEnv = { ...port.buildEnvironment(settings, rom, root, { customTextures: customTextureDirectory(), pbrTextures: pbrTextureFolder(settings), usumTextures: usumTextureFolder(settings),
+    ...randomizerCapabilities(root, true, packPokemon > 0), game: chosen.id }),
     ...saves.gameDataEnvironment(), ...bindingsEnvironment(settings),
     ...languageEnv,
     ...(supports('gbaLink') ? gbaLink.environment(config.gba, settings, gbaBackupFolder()) : {}),
@@ -4563,6 +4559,7 @@ function onlineFeatures(root, id = config.game) {
         randomizerBaseForms: bytes.includes('randomizer: base forms only'),
         // similar strength's choices spread evenly over the Pokémon close in strength
         randomizerSpread: bytes.includes('randomizer: similar strength spread evenly'),
+        randomizerFullBand: bytes.includes('randomizer: similar strength full band'),
         // the Fairy type (host/types.c, both games): the game reads the expansion file's TYPE chunk
         fairy: bytes.includes('online: Fairy type'),
         // generation 6's mechanics, each its own choice (host/mechanics.h, host/species.c, both games): X and Y's rules,
@@ -4584,7 +4581,7 @@ function onlineFeatures(root, id = config.game) {
   } catch (_) {
     return { online: false, story: false, members: false, rules: false, timers: false, picks: false, platinum: false, crossPlatinum: false, crossGen6: false, crossplay: false, spectate: false, replays: false,
       looks: false, storyEdits: false, storyLater: false, storyExtras: false, storyPrices: false, storyHidden: false, storyTeams: false, randomizer: false, randomizerGenerations: false, randomizerGen6: false, randomizerGen7: false, randomizerPacks: false, randomizerNoRepeats: false, randomizerBaseForms: false,
-      randomizerSpread: false, fairy: false, mechanics: false, music: false, battle: null };
+      randomizerSpread: false, randomizerFullBand: false, fairy: false, mechanics: false, music: false, battle: null };
   }
 }
 
@@ -4618,7 +4615,8 @@ function randomizerCapabilities(root, repoReady, packPokemon = hasOwnPackPokemon
     packPokemon: Boolean(packPokemon && features.randomizerPacks),
     noRepeats: features.randomizerNoRepeats,
     baseForms: features.randomizerBaseForms,
-    spread: features.randomizerSpread
+    spread: features.randomizerSpread,
+    fullBand: features.randomizerFullBand
   };
 }
 

@@ -41,6 +41,7 @@
       "Fixed the HD texture download failing with \"unknown encoding: idna\" on Windows when Smart App Control or antivirus blocked part of the launcher's tools: the message now says what blocked it and what to do."
     ],
     "game": [
+      "When you start or reroll a run in either game, Similar strength now picks from all eligible Pokémon in range without favoring the one after the original.",
       "Pokémon sizes: each new Pokémon now gets a random size, which you can change in the Pokémon editor. Pokémon already in your save keep their size, and a Pokémon that uses Transform takes its target's.",
       "Fixed Battle Revolution Honchkrow looking tiny on the summary, the PC and the Strategy Memo in both games. Run Make Battle Revolution assets again to remake Honchkrow.",
       "In Colosseum, you can now see each Pokémon’s size at the top of the summary screen’s Ribbons page when Pokémon sizes is on.",
