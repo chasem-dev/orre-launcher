@@ -49,6 +49,7 @@
       "XD: with More Shadow Pokémon on, extra Shadow Pokémon you missed on teams you can skip, such as Aferd’s, the Hexagon Brothers’ and Zook’s, now go to Miror B. after you beat Gorigan, so you can still snag them from him at the Poké Spots.",
       "Fixed the Realgam Tower Game Corner screens freezing with fast-forward on, so the clerk’s menu can be moved with the stick and D-pad again.",
       "Fixed Mind Blown costing its user half its HP for each Pokémon it hit; it now costs half once per use, even when it misses.",
+      "Fixed Ditto with Imposter keeping its own model after it transformed: it now looks like the Pokémon it copied, in Colosseum and XD.",
       "Fixed a disguised Zoroark’s HP box icon and name changing to another Pokémon after its partner fainted in a double battle.",
       "Fixed Heal after each battle not healing your party after Miror B.’s first battle at XD’s Cave Poké Spot and Zook’s two battles.",
       "Fixed randomized gifts such as DUKING’s Plusle being called a different Pokémon in each line of the story as your party changed.",
