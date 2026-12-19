@@ -102,8 +102,8 @@ async function load() {
   return loading;
 }
 
-// The later games' held items (main.js storyLaterLists `group`): each group's heading, and the settings that put it in the
-// game (the game has these items only under them: host/gen4.c colo_gen4_item_row)
+// The later games' items (main.js storyLater, storyLaterLists `group`): each group's heading, the settings that put it in the
+// game (the game has these items only under them: host/gen4.c colo_gen4_item_row; the mints are only of use with theirs)
 const ITEM_GROUPS = [
   ['gen4', 'Generation 4 items', 'Diamond and Pearl (Gen 4) battle rules or later'],
   ['gen6', 'Generation 5 and 6 items', 'X and Y (Gen 6) battle rules or later, or the Gen 6 items rule'],
@@ -111,12 +111,13 @@ const ITEM_GROUPS = [
   ['balls', 'Game Corner Poké Balls', 'an updated game'],
   ['mega', 'Mega Stones', 'X and Y (Gen 6) battle rules or later, or the Mega Evolution rule'],
   ['z', 'Z-Crystals', 'Sun and Moon (Gen 7) battle rules, or the Z-Moves rule'],
-  ['gen7', 'Generation 7 items', 'Sun and Moon (Gen 7) battle rules, or the Gen 7 items rule']
+  ['gen7', 'Generation 7 items', 'Sun and Moon (Gen 7) battle rules, or the Gen 7 items rule'],
+  ['mints', 'Nature mints', 'the Nature mints switch (Settings → Gameplay)']
 ];
-// What a later item needs to be held in battle, or '' for one it is now (an older game takes none of them)
+// What a later item needs to be held in battle or sold, or '' for one it is now (an older game takes none of them)
 function itemNeeds(item) {
   if (!item?.group || item.available !== false) return '';
-  if (!shadowsTaken()) return 'an update of the game (Play page)';
+  if (!shadowsTaken() || item.needsUpdate) return 'an update of the game (Play page)';
   return ITEM_GROUPS.find(([key]) => key === item.group)?.[2] || 'later battle rules';
 }
 const itemOrder = new Intl.Collator(undefined, { numeric: true });
@@ -929,7 +930,7 @@ function shopHtml(shop, solo = false) {
   const items = shopItems(shop), edited = shopEdited(shop), coupons = shop.kind >= 2 && shop.kind <= 4;
   const rows = items.map((id, i) => {
     const item = lookup.items.get(id), need = itemNeeds(item);
-    return `<li class="se-shop-item${need ? ' off' : ''}"><span class="se-shop-name">${escape(item?.name || `Item ${id}`)}${need ? `<small>Sold with ${escape(need)}${shadowsTaken() ? ' (Settings → Later generations)' : ''}</small>` : ''}</span>
+    return `<li class="se-shop-item${need ? ' off' : ''}"><span class="se-shop-name">${escape(item?.name || `Item ${id}`)}${need ? `<small>Sold with ${escape(need)}${shadowsTaken() && item.group !== 'mints' ? ' (Settings → Later generations)' : ''}</small>` : ''}</span>
       ${priceHtml(id, coupons)}
       <span class="se-shop-buttons"><button class="subtle se-small" type="button" data-action="up" data-i="${i}" aria-label="Move up"${i ? '' : ' disabled'}>↑</button>
       <button class="subtle se-small" type="button" data-action="down" data-i="${i}" aria-label="Move down"${i < items.length - 1 ? '' : ' disabled'}>↓</button>

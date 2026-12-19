@@ -815,3 +815,20 @@ test('moves dragged into another order are saved in it, each with its own PP and
   const xdAfter = edit.readSlot(sp.cardCopies(xdDir, 'xd').copies[0].ctx, xd.place).pokemon;
   assert.deepEqual(xdAfter.moves.map(m => [m.id, m.pp, m.ppUps]), [[39, 12, 2], [33, 30, 0]]);
 });
+
+test('a minted Pokémon shows the mint\'s nature, and a new nature keeps its personality', t => {
+  const dir = folder(t);
+  const rnd = 0x1237003b;   // Brave (2); the mint made it Adamant (3)
+  const mon = makeColosseumPokemon({ species: 197, rnd });
+  mon.writeUInt16BE(0x4d03, 0xd4);
+  makeColosseumCard(dir, [{ party: [mon] }]);
+  const ctx = sp.cardCopies(dir, 'colosseum').copies[0].ctx;
+  const opened = edit.readSlot(ctx, { area: 'party', box: 0, slot: 0 });
+  assert.equal(opened.pokemon.nature, 3);
+  assert.equal(opened.pokemon.mintNature, 3);
+  edit.applyEdit(ctx, opened.place, opened.identity, { nature: 10 });
+  const after = edit.readSlot(ctx, opened.place).pokemon;
+  assert.equal(after.rnd, rnd, 'the personality, and so its size, gender and shininess, stay');
+  assert.equal(after.nature, 10);
+  assert.equal(sp.slotAt(ctx, opened.place).bytes.readUInt16BE(0xd4), 0x4d0a, 'the mint\'s word has the new nature');
+});

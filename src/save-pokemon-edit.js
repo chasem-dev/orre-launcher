@@ -18,6 +18,7 @@ const generations = require('./generations');
 const saveImport = require('./save-import');
 const entries = require('./shadow-entries');
 const gen4 = require('./generations/gen4.json');
+const mints = require('./mint-nature');
 const gen6 = require('./generations/gen6.json');
 const gen7 = require('./generations/gen7.json');
 const fairy = require('./generations/fairy.json');
@@ -261,6 +262,7 @@ function readSlot(ctx, place, { speciesInfo = defaultSpeciesInfo } = {}) {
   const evs = [0, 1, 2, 3, 4, 5].map(i => b.readUInt16BE((x ? 0x9c : 0x98) + 2 * i));
   const ivs = [0, 1, 2, 3, 4, 5].map(i => (x ? b[0xa8 + i] : b.readUInt16BE(0xa4 + 2 * i)));
   const stats = [0, 1, 2, 3, 4, 5].map(i => b.readUInt16BE((x ? 0x90 : 0x8c) + 2 * i));
+  const spare = b.readUInt16BE(mints.MINT_AT[game]);
 
   return {
     place: { area: found.area, box: found.box, slot: found.slot },
@@ -273,7 +275,9 @@ function readSlot(ctx, place, { speciesInfo = defaultSpeciesInfo } = {}) {
       rawNickname,
       level: Math.max(1, Math.min(100, b[x ? 0x11 : 0x60] || 1)),
       exp: b.readUInt32BE(x ? 0x20 : 0x5c),
-      nature: rnd % 25,
+      // (a mint's, which the game reads in place of its personality's: src/mint-nature.js)
+      nature: mints.natureOf(rnd, spare),
+      mintNature: mints.mintedNature(spare),
       gender: teamSets.genderOf(rnd, genderRatio),
       shiny: isShiny(otId, rnd),
       ball: int(b[0x0f], 1, 12, 4),
@@ -372,7 +376,9 @@ function applyEdit(ctx, place, identity, changes, options = {}) {
     ? changes.gender
     : (genderOptions.length === 1 ? genderOptions[0] : (genderOptions.length === 2 ? current.gender : ''));
   const shiny = changes.shiny !== undefined ? Boolean(changes.shiny) : current.shiny;
-  const nextRnd = personalityFor(otId, origRnd, { species: nextSpecies, nature, gender, shiny }, genderRatio);
+  // (a mint's nature is its own word, which a new nature changes: its personality keeps the nature it has)
+  const nextRnd = personalityFor(otId, origRnd, { species: nextSpecies, nature: current.mintNature !== null ? (origRnd >>> 0) % mints.NATURES : nature, gender, shiny }, genderRatio);
+  const mintChanged = current.mintNature !== null && nature !== current.mintNature;
 
   // Nickname
   const cleanedNick = changes.nickname !== undefined ? teamSets.cleanNickname(changes.nickname) : current.nickname;
@@ -482,7 +488,7 @@ function applyEdit(ctx, place, identity, changes, options = {}) {
   // (a Munchlax on XD's empty row moves to its fourth-generation one, while the game has those rows)
   const nextRawSpecies = x && !speciesChanged && rawSpecies === XD_EMPTY_MUNCHLAX && !receiver.laterPokemon
     ? rawSpecies : convert.speciesFromColosseum(game, nextSpecies);
-  const changed = variantChanged || speciesChanged || nextRawSpecies !== rawSpecies || storedNick !== current.rawNickname || level !== current.level
+  const changed = variantChanged || mintChanged || speciesChanged || nextRawSpecies !== rawSpecies || storedNick !== current.rawNickname || level !== current.level
     || (nextRnd >>> 0) !== (origRnd >>> 0) || ball !== current.ball || friendship !== current.friendship
     || nextRawItem !== current.rawItem || ability !== current.ability || movesChanged
     || evs.some((v, i) => v !== current.evs[i]) || ivs.some((v, i) => v !== current.ivs[i]);
@@ -530,6 +536,7 @@ function applyEdit(ctx, place, identity, changes, options = {}) {
   if (x) b[0x1d] = ability === 2 ? ((b[0x1d] & ~0x40) | 0x10) : ((b[0x1d] & ~0x50) | (ability ? 0x40 : 0));
   else b[0xcc] = ability;
   if (variantChanged) writeVariant(b, game, variant);
+  if (mintChanged) b.writeUInt16BE(mints.mintWord(nature), mints.MINT_AT[game]);
 
   // Mark the Pokémon as edited whenever any field changed (bit 7 of flagAmari; never cleared once set).
   b[flagAt] |= savePokemon.EDITED_FLAG;

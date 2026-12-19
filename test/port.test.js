@@ -570,6 +570,21 @@ test('Premier Balls for any ten balls are on unless turned off, in both games; o
   }
 });
 
+test('nature mints are on unless turned off, in both games, whatever the battle rules', () => {
+  const saved = process.env.COLO_MINTS;
+  delete process.env.COLO_MINTS;
+  const env = (settings, game) => port.buildEnvironment(port.normalizeSettings(settings), 'disc', '/port', game ? { game } : undefined);
+  try {
+    assert.equal(port.normalizeSettings({}).mints, true);
+    assert.equal(env({}).COLO_MINTS, '1');
+    assert.equal(env({}, 'xd').COLO_MINTS, '1', 'XD too');
+    assert.equal(env({ mints: false }).COLO_MINTS, undefined, 'off: no mints sold, and using one does nothing');
+    assert.equal(env({ mints: false }, 'xd').COLO_MINTS, undefined);
+  } finally {
+    if (saved !== undefined) process.env.COLO_MINTS = saved;
+  }
+});
+
 test('Infinite TMs, Exp All and the C-Stick as the stick are off unless turned on; XD has the first two', () => {
   const keys = { infiniteTms: 'COLO_INFINITE_TMS', cstickMove: 'COLO_CSTICK_MOVE' };
   const saved = Object.fromEntries([...Object.values(keys), 'COLO_EXP_ALL'].map(key => [key, process.env[key]]));
