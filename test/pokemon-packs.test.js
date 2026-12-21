@@ -836,6 +836,106 @@ test('a Battle Revolution form 1 with a face of its own (the East Sea\'s Shellos
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test('3DS battle forms (Wishiwashi School, Aegislash Blade, Zygarde Complete, Minior Meteor) keep their form face and display name in FFAC', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'packs-battle-form-'));
+  try {
+    const model = byte => Buffer.alloc(0x100, byte);
+    const face = (r, g, b) => pokedex.png(2, 2, Buffer.from(Array(4).fill([r, g, b, 0xff]).flat()));
+    const put = (rel, data) => {
+      const full = path.join(root, rel);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, typeof data === 'string' ? data : data);
+    };
+    // Wishiwashi (#746): battle form is form 1 (School Form)
+    put('746/model.pkx', model(1));
+    put('746/model-form1.pkx', model(2));
+    put('746/face.png', face(0xee, 0xee, 0xff));
+    put('746/forms/school-form/model.pkx', model(2));
+    put('746/forms/school-form/face.png', face(0x10, 0x60, 0xd0));
+    put('746/forms/school-form/face-shiny.png', face(0x20, 0xa0, 0xf0));
+    put('746/forms/forms.json', JSON.stringify([{ folder: 'school-form', name: 'School Form', form: 1, female: false, kind: 'battle' }]));
+    // Aegislash (#681): battle form is form 1 (Blade Forme) with display name BLADE AEGISLASH
+    put('681/model.pkx', model(3));
+    put('681/model-form1.pkx', model(4));
+    put('681/face.png', face(0xaa, 0x90, 0x40));
+    put('681/forms/blade-forme/model.pkx', model(4));
+    put('681/forms/blade-forme/face.png', face(0xd0, 0x30, 0x30));
+    put('681/forms/forms.json', JSON.stringify([{ folder: 'blade-forme', name: 'Blade Forme', form: 1, female: false, kind: 'battle' }]));
+    // Zygarde (#718): form 1 in forms.json is 10% Forme, while battle form (model-form1.pkx) is form 4 (Complete Forme)
+    put('718/model.pkx', model(5));
+    put('718/model-form1.pkx', model(6));
+    put('718/face.png', face(0x20, 0xa0, 0x40));
+    put('718/forms/10-forme/model.pkx', model(7));
+    put('718/forms/10-forme/face.png', face(0x80, 0x80, 0x80));
+    put('718/forms/complete-forme/model.pkx', model(6));
+    put('718/forms/complete-forme/face.png', face(0x10, 0xd0, 0x90));
+    put('718/forms/forms.json', JSON.stringify([
+      { folder: '10-forme', name: '10% Forme', form: 1, female: false, kind: 'form' },
+      { folder: 'complete-forme', name: 'Complete Forme', form: 4, female: false, kind: 'battle' },
+    ]));
+    // Minior (#774): no kind === 'battle' (uses BASE_FORMS), form 1 is Meteor Form
+    put('774/model.pkx', model(8));
+    put('774/model-form1.pkx', model(9));
+    put('774/face.png', face(0xf0, 0x40, 0x60));
+    put('774/forms/meteor-form/model.pkx', model(9));
+    put('774/forms/meteor-form/face.png', face(0x90, 0x70, 0x60));
+    put('774/forms/forms.json', JSON.stringify([{ folder: 'meteor-form', name: 'Meteor Form', form: 1, female: false, kind: 'form' }]));
+
+    const t = tables();
+    const spec = name => ({ base: 'Umbreon', name });
+    const built = {
+      species: [
+        { id: 707, number: 681, generation: 6, spec: spec('Aegislash') },
+        { id: 744, number: 718, generation: 6, spec: spec('Zygarde') },
+        { id: 816, number: 746, generation: 7, spec: spec('Wishiwashi') },
+        { id: 844, number: 774, generation: 7, spec: spec('Minior') },
+      ],
+      moves: [],
+    };
+    const { pokemon } = packs.generationPokemon(t, built, { modelsDirectories: { 6: root, 7: root }, sources: { 6: '3ds', 7: '3ds' } });
+    const formLooks = packs.formModels(t, root, pokemon);
+    const bin = packs.compile({ pokemon, forms: formLooks });
+    const chunks = new Map();
+    for (let at = 16; at < bin.length;) {
+      const tag = bin.toString('latin1', at, at + 4), len = bin.readUInt32BE(at + 4);
+      chunks.set(tag, bin.subarray(at + 8, at + 8 + len));
+      at += 8 + ((len + 3) & ~3);
+    }
+    const ffac = chunks.get('FFAC');
+    assert.ok(ffac, 'FFAC chunk emitted');
+    const entries = new Map();
+    let at = 4;
+    const count = ffac.readUInt32BE(0);
+    for (let i = 0; i < count; i++) {
+      const species = ffac.readUInt16BE(at), form = ffac.readUInt16BE(at + 2), nameLen = ffac.readUInt16BE(at + 4);
+      at += 8;
+      let name = '';
+      for (let j = 0; j < nameLen; j++) name += String.fromCharCode(ffac.readUInt16BE(at + j * 2));
+      at += ((nameLen * 2) + 3) & ~3;
+      const faceLen = ffac.readUInt32BE(at);
+      at += 4;
+      const faceData = ffac.subarray(at, at + faceLen);
+      at += (faceLen + 3) & ~3;
+      entries.set(`${species}:${form}`, { name, face: faceData });
+    }
+    assert.deepEqual(
+      entries.get('816:1')?.face,
+      packs.spriteFile('face', t.headers.face, fs.readFileSync(path.join(root, '746/forms/school-form/face.png')), fs.readFileSync(path.join(root, '746/forms/school-form/face-shiny.png')), packs.threeDsFace),
+      'Wishiwashi form 1 gets School Form face in FFAC',
+    );
+    assert.equal(entries.get('816:1')?.name, '');
+    assert.equal(entries.get('707:1')?.name, 'BLADE AEGISLASH');
+    assert.ok(entries.get('707:1')?.face.length > 0, 'Aegislash form 1 gets Blade Forme face');
+    assert.equal(entries.get('744:1')?.name, 'ZYGARDE COMPLETE', 'Zygarde form 1 gets Complete Forme, not 10% Forme');
+    assert.deepEqual(
+      entries.get('744:1')?.face,
+      packs.spriteFile('face', t.headers.face, fs.readFileSync(path.join(root, '718/forms/complete-forme/face.png')), null, packs.threeDsFace),
+      'Zygarde form 1 gets Complete Forme face',
+    );
+    assert.ok(entries.get('844:1')?.face.length > 0, 'Minior form 1 gets Meteor Form face');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('Replace all models: the game\'s own Pokémon\'s Battle Revolution models go to the game in a chunk of their own', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'packs-look-'));
   try {

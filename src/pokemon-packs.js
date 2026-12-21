@@ -1330,11 +1330,29 @@ function convertedCry(folder, listing = false) {
   } catch (_) { return null; }
 }
 
+// A 3DS battle form's face and display name from `folder`/forms/forms.json (make_pack.py writes model-form1.pkx at the
+// folder root and keeps the form's face.png / face-shiny.png inside its forms/<folder>/ directory). Matches the entry
+// marked kind === 'battle' (Darmanitan's Zen Mode, Meloetta's Pirouette Forme, Aegislash's Blade Forme, Ash-Greninja,
+// Zygarde's Complete Forme, Wishiwashi's School Form, Mimikyu's Busted Form), or form 1 (Minior's Meteor Form).
+function battleFormLooks(folder, speciesName) {
+  let listed;
+  try { listed = JSON.parse(fs.readFileSync(path.join(folder, 'forms', 'forms.json'), 'utf8')); } catch { return null; }
+  if (!Array.isArray(listed)) return null;
+  const entry = listed.find(each => each?.kind === 'battle' && FORM_FOLDER.test(String(each.folder)))
+    || listed.find(each => !each?.female && each?.form === 1 && FORM_FOLDER.test(String(each.folder)));
+  if (!entry) return null;
+  const dir = path.join(folder, 'forms', entry.folder);
+  const read = name => { const at = path.join(dir, name); return fs.existsSync(at) ? fs.readFileSync(at) : null; };
+  const face = read(FILES.face), faceShiny = read(FILES.faceShiny);
+  const displayName = formDisplayName(speciesName, entry);
+  return (face || displayName) ? { face, faceShiny, displayName } : null;
+}
+
 // A converted Pokémon's own model, icons and cry, as a pack's are, or none. A cry that can't be read is left out.
 // listing: only what a list of Pokémon shows (the Pokédex's, the team builder's), so it can't be written into the game's
 // files: the game's sprite files and box icon, which take most of the time, are left out, and its models and cry are
 // their files' paths, to be read when one is shown or played (a few hundred models are well over a hundred megabytes).
-function ownLooks(folder, tables, { faceReader = battleRevolutionFace, listing = false } = {}) {
+function ownLooks(folder, tables, { faceReader = battleRevolutionFace, listing = false, speciesName = '' } = {}) {
   const file = name => { const at = path.join(folder, name); return fs.existsSync(at) ? fs.readFileSync(at) : null; };
   const modelFile = listing ? name => { const at = path.join(folder, name); return fs.existsSync(at) ? at : null; } : file;
   const cry = convertedCry(folder, listing);
@@ -1342,13 +1360,26 @@ function ownLooks(folder, tables, { faceReader = battleRevolutionFace, listing =
   if (!model) return { assets: {}, images: {}, cry };
   const body = file(FILES.body), bodyShiny = file(FILES.bodyShiny), face = file(FILES.face), faceShiny = file(FILES.faceShiny);
   const sprite = make => { if (listing) return undefined; try { return make(); } catch (_) { return undefined; } };
-  // its form 1, where the conversion made it: the form it changes into in battle (Cherrim's Sunshine Form: the game's
-  // host/gen4.c), or the East Sea's Shellos and Gastrodon (host/pokemonlook.c gives a Pokémon its sea), with that sea's
-  // face (Battle Revolution's)
+  // its form 1, where the conversion made it: the form it changes into in battle (Cherrim's Sunshine Form, Wishiwashi's
+  // School Form, Aegislash's Blade Forme, Zygarde's Complete Forme, Ash-Greninja, Minior's Meteor Form...), or the East
+  // Sea's Shellos and Gastrodon (host/pokemonlook.c gives a Pokémon its sea), with its face from face-form1.png (Battle
+  // Revolution) or forms/<folder>/face.png (3DS).
   const formModel = modelFile(FILES.formModel), formModelShiny = modelFile(FILES.formModelShiny), formFace = file(FILES.formFace);
   const formSize = formModel ? (listing ? fs.statSync(formModel).size : formModel.length) : 0;
-  const forms = formSize >= 0x100 ? [{ form: 1, model: formModel, modelShiny: formModelShiny || null,
-    ...(formFace ? { face: sprite(() => spriteFile('face', tables.headers.face, formFace, file(FILES.formFaceShiny), faceReader)) } : {}) }] : [];
+  let formEntry = null;
+  if (formSize >= 0x100) {
+    const battle = !formFace && !listing ? battleFormLooks(folder, speciesName) : null;
+    const facePng = formFace || battle?.face || null;
+    const faceShinyPng = formFace ? file(FILES.formFaceShiny) : (battle?.faceShiny || null);
+    const reader = formFace ? faceReader : threeDsFace;
+    const encodedFace = facePng && tables?.headers?.face ? sprite(() => spriteFile('face', tables.headers.face, facePng, faceShinyPng, reader)) : undefined;
+    formEntry = {
+      form: 1, model: formModel, modelShiny: formModelShiny || null,
+      ...(encodedFace ? { face: encodedFace } : {}),
+      ...(battle?.displayName ? { displayName: battle.displayName } : {}),
+    };
+  }
+  const forms = formEntry ? [formEntry] : [];
   // a female one's model, where the conversion made one (Battle Revolution's: Shinx's mane, Pikachu's tail)
   const female = femaleLooks(folder, { listing });
   if (female) forms.push({ form: FORM_FEMALE, ...female });
@@ -1435,7 +1466,7 @@ function generationPokemon(tables, built, { modelsDirectory = null, modelsDirect
     try {
       const made = buildRow(spec, withMoves, target);
       const source = sourceFor(generation), dir = dirFor(generation);
-      let own = dir ? ownLooks(path.join(dir, String(number)), tables, { faceReader: readerFor(source), listing }) : none();
+      let own = dir ? ownLooks(path.join(dir, String(number)), tables, { faceReader: readerFor(source), listing, speciesName: made.name }) : none();
       // a form (FIRST_FORM on): its base's looks and cry, with its form's own model where it has one (the 3DS converter's
       // forms/NAME folder, or Battle Revolution's for a fourth-generation Pokémon's)
       const form = number >= generationsLib.FIRST_FORM ? generationsLib.formFile(number)?.species[number] : null;
@@ -1445,7 +1476,7 @@ function generationPokemon(tables, built, { modelsDirectory = null, modelsDirect
         const baseSource = ownBase ? ownSource : sourceFor(generationOf(form.formOf));
         const baseDir = ownBase ? (ownSource && ownSource !== 'original' ? ownDirectory : null) : dirFor(generationOf(form.formOf));
         assetSource = baseSource;
-        own = baseDir ? ownLooks(path.join(baseDir, String(form.formOf)), tables, { faceReader: readerFor(baseSource), listing }) : none();
+        own = baseDir ? ownLooks(path.join(baseDir, String(form.formOf)), tables, { faceReader: readerFor(baseSource), listing, speciesName: made.name }) : none();
         own = { ...own, forms: (own.forms || []).filter(each => !(each.form & FORM_FEMALE)) };   /* (its base's female model isn't the form's) */
         for (const formDir of [forms3ds, baseDir].filter(Boolean)) {
           const folder = form.folder && path.join(formDir, String(form.formOf), 'forms', form.folder);
