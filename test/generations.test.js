@@ -449,6 +449,37 @@ test('Charge Beam, Grass Knot, Power Gem, Leaf Storm and Dazzling Gleam play typ
   assert.equal(leafStorm.row[5], 100, 'Leaf Storm keeps Overheat 100% effect chance');
 });
 
+test('Flash Cannon and Mirror Shot play Luster Purge instead of Doom Desire and keep their exact effects', () => {
+  const game = tables(), data4 = generations.load(4);
+  assert.equal(data4.colosseum.moves['Mirror Shot'].as, 'Luster Purge');
+  assert.equal(data4.colosseum.moves['Mirror Shot'].effectAs, 'Octazooka');
+  assert.equal(data4.colosseum.moves['Flash Cannon'].as, 'Luster Purge');
+  assert.equal(data4.colosseum.moves['Flash Cannon'].effectAs, 'Psychic');
+  game.moves.set('luster purge', 295);
+  game.moveRows[295].writeUInt16BE(72, 0x1a);
+  game.moveRows[295][5] = 50;
+  game.moves.set('octazooka', 190);
+  game.moveRows[190].writeUInt16BE(73, 0x1a);   // lower accuracy
+  game.moveRows[190][5] = 50;
+  game.moves.set('psychic', 94);
+  game.moveRows[94].writeUInt16BE(72, 0x1a);    // lower Sp. Def
+  game.moveRows[94][5] = 10;
+  const colosseum = {
+    ...data4.colosseum,
+    moves: {
+      'Mirror Shot': data4.colosseum.moves['Mirror Shot'],
+      'Flash Cannon': data4.colosseum.moves['Flash Cannon'],
+    },
+  };
+  const [mirrorShot, flashCannon] = generations.newMoves(game, { ...data4, newMoves: [429, 430], colosseum });
+  assert.equal(mirrorShot.as, 'Luster Purge');
+  assert.equal(mirrorShot.row.readUInt16BE(0x1a), 73, 'Mirror Shot keeps Octazooka accuracy-drop effect');
+  assert.equal(mirrorShot.row[5], 30, 'Mirror Shot keeps its 30% effect chance');
+  assert.equal(flashCannon.as, 'Luster Purge');
+  assert.equal(flashCannon.row.readUInt16BE(0x1a), 72, 'Flash Cannon keeps Psychic Sp. Def-drop effect');
+  assert.equal(flashCannon.row[5], 10, 'Flash Cannon keeps its 10% effect chance');
+});
+
 test('Egg Moves follow learnsets and evolution families, with only playable move IDs', () => {
   const third = generations.eggMoves(3, []);
   assert.deepEqual(third.get(197), third.get(133)); // Umbreon and Eevee

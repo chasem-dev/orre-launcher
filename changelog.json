@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "Flash Cannon and Mirror Shot now play Luster Purge's animation instead of Doom Desire's, so they show the hit on the target instead of taking HP off while the user is still charging.",
       "Fixed a following Mawile from the game's own models turning its jaw straight up and leaning back when it ran: it now walks faster instead.",
       "Set a Pokémon's size with a slider in the Pokémon editor, from 0.30x to 2.00x, when Pokémon sizes is on. Changing its nature, gender or shininess doesn't change its size, and Online Trades keep it.",
       "Fixed Munchlax in XD having no picture or model and freezing a battle when sent out, and the Story editor not adding Munchlax or Bonsly to XD teams. Munchlax in XD needs Generation 4 Pokémon on, and one already in your save is fixed the next time you save it in Edit Pokémon.",
