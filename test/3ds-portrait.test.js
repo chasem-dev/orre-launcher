@@ -236,3 +236,71 @@ print(json.dumps(dict(listed, posed=sorted(poses.PICTURES), forms=sorted(poses.F
   assert.deepEqual(posed, [...new Set(Object.values(POSED).flat())].sort((a, b) => a - b), 'each posed Pokémon is in a batch above');
   assert.deepEqual(forms.filter(([number]) => !posed.includes(number)), [], 'a posed form is made again with its Pokémon');
 });
+
+test('3DS pictures: an iris with an eye-open mask and a pupil-hole mask shows the dark pupil through the hole (Pancham)', { skip: !python }, () => {
+  const [middle, rim, lid] = JSON.parse(run(`
+import json, types, portrait
+img = lambda px: types.SimpleNamespace(width=2, height=2, pixels=bytearray(px))
+white = img([255, 255, 255, 255] * 4)
+# open mask: left half open (alpha 255), right half closed eyelid (alpha 0)
+open_mask = img([255, 255, 255, 255, 255, 255, 255, 0, 255, 255, 255, 255, 255, 255, 255, 0])
+# pupil hole: top-left transparent pupil hole (alpha 0), bottom-left solid iris (alpha 255)
+hole_mask = img([255, 255, 255, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255])
+uv = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+uv_tris = [uv[0], uv[1], uv[2], uv[0], uv[2], uv[3]]
+quad = lambda z, colour, **extra: dict(
+    vertices=[(-2.0, -2.0, z), (2.0, -2.0, z), (2.0, 2.0, z), (-2.0, 2.0, z)],
+    faces=[[0, 1, 2], [0, 2, 3]], normals=[(0.0, 0.0, 1.0)] * 6, uvs=uv_tris,
+    wrap=('CLAMP', 'CLAMP'), kind=extra.pop('kind', 'opaque'), lit=False, head=[0.0] * 4,
+    flat=colour, cull=False, image=extra.pop('image', None), **extra)
+eye_base = quad(0.0, (20, 20, 20, 255))
+iris = dict(quad(0.5, None, image=white, kind='blend',
+                 mask=(open_mask, ('CLAMP', 'CLAMP')), mask_uvs=uv_tris,
+                 extra_masks=[dict(image=(hole_mask, ('CLAMP', 'CLAMP')), uvs=uv_tris, adds=False, over=False, times=False)]))
+size = 32
+px = portrait._draw([eye_base, iris], size, (-2.0, -2.0, 4.0))
+at = lambda x, y: list(px[(y * size + x) * 4:(y * size + x) * 4 + 3])
+print(json.dumps([at(8, 24), at(8, 8), at(24, 8)]))
+`));
+  assert.deepEqual(middle, [20, 20, 20], 'the pupil hole lets the dark eye show through');
+  assert.deepEqual(rim, [255, 255, 255], 'the iris stays white outside the pupil hole');
+  assert.deepEqual(lid, [20, 20, 20], 'the eyelid mask still hides the iris on the closed side');
+});
+
+test('3DS pictures: convert._portraits keeps pupil-hole layers on uv_index 0 and recognises mesh-named eyes (Spiritomb)', { skip: !python }, () => {
+  const { masks, eyeFlag, faceWindow } = JSON.parse(run(`${converter(['_portraits', '_faces_moved', '_face_offset', '_cell_value'])}
+wrap = types.SimpleNamespace(value='CLAMP')
+l0 = types.SimpleNamespace(image='iris', wrap_s=wrap, wrap_t=wrap, uv_index=0, color_blend='MIX', alpha_blend='MULTIPLY')
+l1 = types.SimpleNamespace(image='eyelid', wrap_s=wrap, wrap_t=wrap, uv_index=1, color_blend='PASS', alpha_blend='MULTIPLY')
+l2 = types.SimpleNamespace(image='hole', wrap_s=wrap, wrap_t=wrap, uv_index=0, color_blend='PASS', alpha_blend='MULTIPLY')
+mat_iris = types.SimpleNamespace(texture_layers=[l0, l1, l2], fragment_blending=None, alpha=1.0, lighting='LIT', diffuse_color=(1.0, 1.0, 1.0))
+mat_body = types.SimpleNamespace(texture_layers=[l0], fragment_blending=None, alpha=1.0, lighting='LIT', diffuse_color=(1.0, 1.0, 1.0))
+uv0 = types.SimpleNamespace(uvs=[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)])
+uv1 = types.SimpleNamespace(uvs=[(0.2, 0.2), (0.8, 0.2), (0.2, 0.8)])
+mk = lambda mat, uvs: types.SimpleNamespace(material=mat, vertices=[(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)], normals=None,
+    faces=[[0, 1, 2]], uv_layers=uvs, color_layers=[], cull_back=False, cull_front=False,
+    bone_weights=types.SimpleNamespace(type='RIGID', bone_name='Head'), parent_bone_index=0)
+geometry = [('LIris', 'LIris', {'id': 'LIris'}), ('pm0442_00_EyeNormalSkin', 'BodyA', {'id': 'EyeMesh'})]
+meshes = [mk(mat_iris, [uv0, uv1]), mk(mat_body, [uv0])]
+bones = [{'name': 'Head', 'parent_index': None}]
+scope['_portraits']({'skeleton': None}, None, meshes, geometry, bones, {0: dict(name='idle', visibility={})}, [(None, [0])])
+p_iris, p_eye = drawn[-1][0]
+# Also verify a tiny Head bone smaller than the eyes does not shrink the face window
+portrait._draw = lambda parts, size, window: bytearray(size * size * 4)
+quad = lambda x, y, half, **extra: dict(
+    vertices=[(x - half, y - half, 0.0), (x + half, y - half, 0.0), (x + half, y + half, 0.0), (x - half, y + half, 0.0)],
+    faces=[[0, 1, 2], [0, 2, 3]], normals=[(0.0, 0.0, 1.0)] * 6, uvs=[(0.0, 0.0)] * 6, image=None,
+    wrap=('REPEAT', 'REPEAT'), kind='opaque', lit=False, head=extra.pop('head', [0.0] * 4), flat=(90, 90, 90, 255), cull=False, **extra)
+layout = {}
+portrait.render([quad(0.0, 0.0, 5.0), quad(0.0, 0.0, 0.05, head=[1.0] * 4), quad(-0.5, 0.5, 0.3, eye=True), quad(0.5, 0.5, 0.3, eye=True)],
+                has_head=True, layout_cache=layout)
+print(json.dumps(dict(
+    masks=[p_iris['mask'][0], [m['image'][0] for m in p_iris['extra_masks']]],
+    eyeFlag=p_eye['eye'],
+    faceWindow=layout['face_window'],
+)))
+`));
+  assert.deepEqual(masks, ['eyelid', ['hole']], 'both the eyelid mask and the pupil hole reach portrait.render');
+  assert.equal(eyeFlag, true, 'an eye mesh with a Body material still counts as eyes');
+  assert.ok(faceWindow[2] > 2.0, `tiny Head bone does not crush eye framing (got ${faceWindow[2]})`);
+});

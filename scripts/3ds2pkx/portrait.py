@@ -87,8 +87,9 @@ def _sampler(image, wrap):
 
 
 def _masked(sample, mask, adds=False, over=False, times=False):
-    def both(u, v, mu, mv, *rest):
-        r, g, b, a = sample(u, v, *rest)
+    def both(*args):
+        r, g, b, a = sample(*args[:-2])
+        mu, mv = args[-2], args[-1]
         if times:
             mr, mg, mb, _ = mask(mu, mv)
             return r * mr // 255, g * mg // 255, b * mb // 255, a
@@ -411,7 +412,7 @@ def _draw(parts, size, window):
         mc = part.get('mat_color')
         ma = part.get('mat_alpha', 1.0)
         has_mod = bool((mc and mc != (1.0, 1.0, 1.0)) or ma < 0.999)
-        simple_solid = (not is_late) and (not part.get('mask')) and (not part.get('tint')) and (not has_mod)
+        simple_solid = (not is_late) and (not part.get('mask')) and (not part.get('extra_masks')) and (not part.get('tint')) and (not has_mod)
 
         # Reuse precomputed view-space points/normals when attached by render()
         pts = part.get('_vpts')
@@ -466,6 +467,10 @@ def _draw(parts, size, window):
             sample = _masked(sample, _sampler(*part['mask']), part.get('mask_adds'), part.get('mask_over'),
                              part.get('mask_times'))
             uvs = [tuple(t) + tuple(m) for t, m in zip(uvs, part['mask_uvs'])]
+        for extra in part.get('extra_masks') or ():
+            sample = _masked(sample, _sampler(*extra['image']), extra.get('adds'), extra.get('over'),
+                             extra.get('times'))
+            uvs = [tuple(t) + tuple(m) for t, m in zip(uvs, extra['uvs'])]
         if part.get('tint'):
             sample = _tinted(sample)
             uvs = [tuple(t) + tuple(c[:3]) for t, c in zip(uvs, part['tint'])]
@@ -720,7 +725,9 @@ def render(parts, has_head=True, layout_cache=None, turned=0.0, tilted=0.0, crop
             fside = max((ex1 - ex0) * EYES_SPAN, (ey1 - ey0) * 3.0, side * 0.12)
             if len(head) >= 8:
                 hx0, hy0, hx1, hy1 = _box(head)
-                fside = min(fside, max(hx1 - hx0, hy1 - hy0) * FACE_FILL)
+                hside = max(hx1 - hx0, hy1 - hy0) * FACE_FILL
+                if hside >= max(ex1 - ex0, ey1 - ey0) * 1.1:
+                    fside = min(fside, hside)
             face_window = ((ex0 + ex1 - fside) / 2, (ey0 + ey1) / 2 - fside * 0.6, fside)
         elif len(head) >= 8:
             hx0, hy0, hx1, hy1 = _box(head)

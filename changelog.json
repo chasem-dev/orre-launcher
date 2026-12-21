@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "Fixed 3DS Pokédex, party and battle pictures showing blank white eyes on Pokémon such as Pancham, and fixed Spiritomb's 3DS face portrait zooming into the middle of its face. Run Make 3DS Pokémon assets again to remake them.",
       "Fixed a following Mawile from the game's own models turning its jaw straight up and leaning back when it ran: it now walks faster instead.",
       "Set a Pokémon's size with a slider in the Pokémon editor, from 0.30x to 2.00x, when Pokémon sizes is on. Changing its nature, gender or shininess doesn't change its size, and Online Trades keep it.",
       "Fixed Munchlax in XD having no picture or model and freezing a battle when sent out, and the Story editor not adding Munchlax or Bonsly to XD teams. Munchlax in XD needs Generation 4 Pokémon on, and one already in your save is fixed the next time you save it in Edit Pokémon.",
