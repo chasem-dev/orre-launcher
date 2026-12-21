@@ -2454,8 +2454,8 @@ def _portraits(gf, order, meshes, geometry, bone_fields, parsed_motions, slot_ac
             for layer, offset in layers:
                 slid[mesh_id, layer] = offset(face_frame)
 
-    def uvs_of(gi, layer):
-        uvs, by = meshes[gi].uv_layers[layer].uvs, slid.get((geometry[gi][2]['id'], layer))
+    def uvs_of(gi, uv_idx, layer=None):
+        uvs, by = meshes[gi].uv_layers[uv_idx].uvs, slid.get((geometry[gi][2]['id'], uv_idx if layer is None else layer))
         return [(u - by[0], v - by[1]) for u, v in uvs] if by and any(by) else uvs
 
     parts = []
@@ -2474,22 +2474,36 @@ def _portraits(gf, order, meshes, geometry, bone_fields, parsed_motions, slot_ac
         elif fb is not None and fb.effect == OutputBlendEffect.MULTIPLY:
             kind = 'mul'
         elif ((layer is not None and layer.alpha_blend != LayerBlendMode.NONE) or mat.alpha < 0.999
-              or (len(mat.texture_layers) > 1
-                  and mat.texture_layers[1].color_blend not in (LayerBlendMode.ALPHA_MASK, LayerBlendMode.MULTIPLY))):
+              or any(tl.color_blend not in (LayerBlendMode.ALPHA_MASK, LayerBlendMode.MULTIPLY)
+                     for tl in mat.texture_layers[1:])):
             kind = 'cut' if fb is not None else 'blend'
         else:
             kind = 'opaque'
-        seen = mat.texture_layers[1] if len(mat.texture_layers) > 1 and len(m.uv_layers) > 1 else None
+        masks = []
+        for li, tl in enumerate(mat.texture_layers[1:], 1):
+            ui = getattr(tl, 'uv_index', li)
+            if ui < len(m.uv_layers):
+                masks.append(dict(
+                    image=(tl.image, (tl.wrap_s.value, tl.wrap_t.value)),
+                    uvs=uvs_of(gi, ui, li),
+                    adds=bool(tl.alpha_blend == LayerBlendMode.ADD),
+                    over=bool(tl.color_blend == LayerBlendMode.ALPHA_MASK),
+                    times=bool(tl.color_blend == LayerBlendMode.MULTIPLY),
+                ))
+        seen = masks[0] if masks else None
+        mesh_name = geometry[gi][0]
         parts.append(dict(vertices=vertices, faces=m.faces, normals=normals, uvs=uvs_of(gi, 0),
                           image=layer.image if layer else None,
                           wrap=(layer.wrap_s.value, layer.wrap_t.value) if layer else ('REPEAT', 'REPEAT'),
                           kind=kind, lit=mat.lighting == LightingModel.LIT, cull=m.cull_back, cull_front=m.cull_front, head=on_head,
-                          eye='eye' in (mat_name or '').lower() and not eyes_elsewhere, limb=on_limbs,
-                          mask=(seen.image, (seen.wrap_s.value, seen.wrap_t.value)) if seen else None,
-                          mask_uvs=uvs_of(gi, 1) if seen else None,
-                          mask_adds=bool(seen and seen.alpha_blend == LayerBlendMode.ADD),
-                          mask_over=bool(seen and seen.color_blend == LayerBlendMode.ALPHA_MASK),
-                          mask_times=bool(seen and seen.color_blend == LayerBlendMode.MULTIPLY),
+                          eye=('eye' in (mat_name or '').lower() or 'eye' in (mesh_name or '').lower()) and not eyes_elsewhere,
+                          limb=on_limbs,
+                          mask=seen['image'] if seen else None,
+                          mask_uvs=seen['uvs'] if seen else None,
+                          mask_adds=seen['adds'] if seen else False,
+                          mask_over=seen['over'] if seen else False,
+                          mask_times=seen['times'] if seen else False,
+                          extra_masks=masks[1:] or None,
                           tint=m.color_layers[0].colors if m.color_layers else None, flat=flat,
                           mat_color=mat.diffuse_color[:3], mat_alpha=mat.alpha))
     layout = portrait_cache.setdefault('layout', {}) if portrait_cache is not None else None
