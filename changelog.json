@@ -40,6 +40,7 @@
       "Fixed following Battle Revolution Pokémon that fell apart or lost their shape when they walked or ran: Kangaskhan ran on its belly, Sandshrew went flat and Sandslash curled into a still ball when running, Ninetales lay flat with its tails stretched out, Jigglypuff's and Heracross's bodies came apart, and Scizor stretched out. Hitmontop walked above the ground and now spins on its head as it does in battle.",
       "A copy button next to the launcher and game versions at the top of the window copies them, ready to paste into a support request.",
       "Fixed the HD texture download failing with \"unknown encoding: idna\" on Windows when Smart App Control or antivirus blocked part of the launcher's tools: the message now says what blocked it and what to do.",
+      "Fixed battle portraits not switching to the form's portrait when Wishiwashi, Darmanitan, Meloetta, Aegislash, Mimikyu, Minior, Ash-Greninja or Zygarde changes form in battle.",
       "Fixed XD's Pokédex leaving Generation 4 to 7 Pokémon out without a word when Colosseum's disc isn't set up: it now says to set up Colosseum's disc on the Play page first."
     ],
     "game": [
