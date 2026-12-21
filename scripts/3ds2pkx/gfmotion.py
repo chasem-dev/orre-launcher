@@ -15,12 +15,19 @@ def _decode_keyframe_list(data, pos, mode, frames_count):
 
     Returns (keyframes, new_pos) where keyframes is a list of (frame, value, slope).
     mode:
-      0 -> absent
+      0 -> absent (keep bone/material rest value)
+      1 -> constant 0.0 (no payload bytes)
+      2 -> constant 1.0 (no payload bytes)
       3 -> constant float
-      4 -> quantized (u8 frame if frames_count<=255 else u16, u16 val, u16 slope? Wait: SPICA mode 4=u8/f32, 5=u16, 6=float, 7=Hermite)
+      4 -> quantized u16 values and slopes (Hermite)
+      5 -> raw float values and slopes (Hermite)
+      6 -> quantized u16 values (linear)
+      7 -> raw float values (linear)
     """
-    if mode <= 2:
+    if mode == 0:
         return [], pos
+    if mode in (1, 2):
+        return [(0, float(mode - 1), 0.0)], pos
     if mode == 3:
         val = struct.unpack_from('<f', data, pos)[0]
         return [(0, val, 0.0)], pos + 4
@@ -274,11 +281,8 @@ def read_gfmotion(data):
                     tp, channels = cp, []
                     for ch in range(5):
                         mode = (flags >> (ch * 3)) & 7
-                        if mode in (1, 2):   # a channel held at 0 or at 1, with no keys
-                            channels.append([(0, float(mode - 1), 0.0)])
-                        else:
-                            kfs, tp = _decode_keyframe_list(data, tp, mode, frames_count)
-                            channels.append(kfs)
+                        kfs, tp = _decode_keyframe_list(data, tp, mode, frames_count)
+                        channels.append(kfs)
                     uv.setdefault(mn, {})[unit] = channels
                     cp += length
         elif sid == 5 and saddr + 8 <= len(data):
@@ -301,11 +305,8 @@ def read_gfmotion(data):
                     tp, channels = cp, []
                     for ch in range(4):
                         mode = (flags >> (ch * 3)) & 7
-                        if mode in (1, 2):   # a channel held at 0 or at 1, with no keys
-                            channels.append([(0, float(mode - 1), 0.0)])
-                        else:
-                            kfs, tp = _decode_keyframe_list(data, tp, mode, frames_count)
-                            channels.append(kfs)
+                        kfs, tp = _decode_keyframe_list(data, tp, mode, frames_count)
+                        channels.append(kfs)
                     constants.setdefault(mn, {})[index] = channels
                     cp += length
         elif sid == 6 and saddr + 8 <= len(data):
