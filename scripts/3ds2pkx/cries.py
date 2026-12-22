@@ -6,8 +6,8 @@ internal dev ID `pm0XXX`, `PVNJ_801`.. for Gen 7), and entries cseq_end..end are
 archives, each holding one mono Nintendo DSP-ADPCM CWAV.
 
 Collapsing sub-sequences (5-entry groups, SMF_*, PVXY750_01..04, PVXY771_01..04) produces the
-exact ordered list of voices matching the CWAR table (with a fixed +3 offset before PV124 from
-extra Pikachu voice clips, dynamically derived as `cwar_count - len(groups)`).
+ordered list of voices matching the CWAR table: 1:1 from PV001 through Pikachu's PV025 entries,
+then shifted by the extra Pikachu voice clips (`cwar_count - len(groups)`, +3) starting at PV026.
 """
 import re
 import struct
@@ -149,9 +149,15 @@ def build_cry_map(rom):
     relabel_shifted(groups)
     offset = cwar_cnt - len(groups)
     label_to_entry = {}
+    pika_seen = False
+    pika_done = False
     for idx, (_, lbl) in enumerate(groups):
+        if lbl.startswith('PV025'):
+            pika_seen = True
+        elif pika_seen:
+            pika_done = True
         if lbl not in label_to_entry:
-            entry = cseq_end + idx + offset
+            entry = cseq_end + idx + (offset if pika_done else 0)
             if cseq_end <= entry < g73.entry_cnt:
                 label_to_entry[lbl] = entry
     return label_to_entry
