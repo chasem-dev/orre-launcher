@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "Fixed 3DS Pokémon cries for Bulbasaur through Pikachu (including Alolan Rattata, Alolan Raticate, and Mega Venusaur, Charizard X/Y, Blastoise, Beedrill and Pidgeot) playing the wrong cry because Pikachu's extra voice clips shifted earlier entries by three. Run Make 3DS Pokémon assets again to update them.",
       "Text and UI size: scale the launcher's text and controls from 80% to 150% under Settings → Launcher → Appearance.",
       "Randomizer spoiler lists now open inside the launcher with search and a Hide snagged toggle, while still letting you open the plain text file.",
       "Story editor: edit added Shadow Pokémon directly from the Shadow Pokémon panel, press Enter in search to open the first match, and bulk-add shop items with checkboxes and category buttons.",
