@@ -665,14 +665,18 @@ def _parse_mesh_points(data, start):
     return out
 
 
-def read_gfmodel_points(data, max_points=600):
-    """Parse only a GFModel's skeleton and up to `max_points` strided (position, weights) vertices (for walks.py)."""
+def read_gfmodel_points(data, max_points=600, skip_meshes=None):
+    """Parse only a GFModel's skeleton and up to `max_points` strided (position, weights) vertices (for walks.py).
+
+    `skip_meshes`: mesh names hidden while standing (e.g. a rolled-up ball or battle-effect mesh), left out of the
+    sampled cloud so hidden geometry below the floor doesn't shift the model's bounds or lift.
+    """
     if len(data) < 0x20 or struct.unpack_from('<I', data, 0)[0] != 0x15122117:
         raise ValueError('Not a GFModel (bad magic)')
 
     pos = 0x10
     skeleton = []
-    submeshes = []
+    mesh_starts = []
     n_data = len(data)
 
     while pos + 16 <= n_data:
@@ -706,8 +710,14 @@ def read_gfmodel_points(data, max_points=600):
                     'translation': vals[6:9],
                 })
         elif tag == b'mesh':
-            submeshes.extend(_parse_mesh_points(data, pos))
+            mname = data[pos + 20:pos + 84].split(b'\x00', 1)[0].decode('ascii', errors='replace')
+            mesh_starts.append((mname, pos))
         pos += 16 + slen
+
+    kept = [p for mname, p in mesh_starts if not skip_meshes or mname not in skip_meshes] or [p for _, p in mesh_starts]
+    submeshes = []
+    for p in kept:
+        submeshes.extend(_parse_mesh_points(data, p))
 
     total = sum(len(sm[0]) for sm in submeshes)
     if not total:

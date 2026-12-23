@@ -300,3 +300,58 @@ test('tidy removes stale per-worker partial walk files', () => {
     assert.deepEqual(fs.readdirSync(folder), [keep]);
   } finally { fs.rmSync(folder, { recursive: true, force: true }); }
 });
+
+test('a floating 3DS Pokémon whose run swings its arms low still floats and does not sink', () => {
+  // Floating chandelier-like skeleton (like Chandelure): Origin + Waist + LHand + RHand, body sits below y=0 in 3DS field clips
+  const spec = [['Origin', -1, [0, 0, 0]], ['Waist', 0, [0, 2, 0]], ['LHand', 1, [3, 0, 0]], ['RHand', 1, [-3, 0, 0]]];
+  const jList = spec.map(([name, parent, at]) => ({ name, parent, classicalScale: false, scale: [1, 1, 1], rotation: [0, 0, 0], translation: at }));
+  const rest = valuesOf(jList);
+  const count = jList.length, frames = 20;
+  // Stand and walk float around y=-3..10 with no sliding feet
+  const makeClip = swingArms => {
+    const values = new Float32Array(frames * count * 9);
+    for (let f = 0; f < frames; f++) {
+      values.set(rest, f * count * 9);
+      const t = f / frames * 2 * Math.PI;
+      values[(f * count + 1) * 9 + 7] = 2 + Math.sin(t) * 0.4;
+      if (swingArms) {
+        // Arms sweep low and backward at the bottom of their arc (mimicking Chandelure's run)
+        for (const [idx, phase] of [[2, 0], [3, Math.PI]]) {
+          const a = t + phase;
+          values[(f * count + idx) * 9 + 7] = -1.2 + Math.sin(a) * 0.5;
+          values[(f * count + idx) * 9 + 8] = Math.cos(a) * 2.0;
+        }
+      }
+    }
+    return { frames, values };
+  };
+  const bones = jList.map(j => ({ ...j, rest: [...j.scale, ...j.rotation, ...j.translation], stand: [...j.scale, ...j.rotation, ...j.translation] }));
+  // Cloud extends down to y=-3 below ground (tall=15, low/tall=-20%)
+  const cloud = [{ joint: 1, at: [0, -3, 0] }, { joint: 1, at: [0, 12, 0] }];
+  const motion = { joints: bones, cloud, walk: makeClip(false), run: makeClip(true), stand: makeClip(false) };
+  const model = { joints: jList, inverseBind: jList.map(() => null), draw: [], shapes: [] };
+  const made = walk.fromMotion(model, motion, [idleOf(model)]);
+  assert.equal(made.exact, true);
+  assert.equal(made.walk.floats, true);
+  assert.equal(made.run.floats, true, 'run must stay floating instead of mistaking swinging arms for feet');
+  assert.equal(made.run.speed, 0);
+  // Lifted Waist Y in run should be well above its unlifted 2.0 (lifted above ground)
+  assert.ok(made.run.values[1 * 9 + 7] > 5, `run Waist lifted (${made.run.values[1 * 9 + 7]})`);
+});
+
+test('a grounded 3DS Pokémon stays on the ground when standing, walking, and crouching slightly to run', () => {
+  const model = biped(), motion = bipedMotion();
+  // Add a crouching run (no sliding feet, dips ~8% below y=0 like Alolan Sandshrew curling up)
+  const count = motion.joints.length, frames = 8, values = new Float32Array(frames * count * 9);
+  const standVals = valuesOf(model.joints);
+  for (let f = 0; f < frames; f++) {
+    values.set(standVals, f * count * 9);
+    values[(f * count + 1) * 9 + 7] -= 0.7;
+  }
+  motion.run = { frames, values };
+  const made = walk.fromMotion(model, motion, [idleOf(model)]);
+  assert.equal(made.exact, true);
+  assert.equal(made.stand.floats, false);
+  assert.equal(made.walk.floats, false);
+  assert.equal(made.run.floats, false);
+});
