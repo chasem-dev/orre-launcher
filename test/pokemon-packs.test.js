@@ -1156,3 +1156,32 @@ test('EGGS carries National numbers and full move IDs in both games', () => {
   assert.equal(file.readUInt32BE(20), 14);
   assert.deepEqual(Array.from({ length: 7 }, (_, i) => file.readUInt16BE(24 + i * 2)), [133, 2, 174, 503, 470, 1, 174]);
 });
+
+test('packs recognize Frenzy Plant and other modern Gen 3 move names alongside the disc\'s own names', () => {
+  const game = tables();
+  game.moveNames = new Map([
+    [9, 'Thunderpunch'], [11, 'Vicegrip'], [76, 'Solarbeam'], [120, 'Selfdestruct'],
+    [136, 'Hi Jump Kick'], [185, 'Faint Attack'], [245, 'Extremespeed'], [338, 'Frenzy Plant']
+  ]);
+  for (const [id, name] of game.moveNames) game.moves.set(name.toLowerCase(), id);
+  game.moves.set('solid plant', 338);
+  packs.addLaterMoveNames(game.moves, game.moveNames);
+
+  const built = packs.buildRow({
+    base: 'Umbreon', name: 'Pal',
+    moves: [[1, 'Frenzy Plant'], [5, 'Solar Beam'], [10, 'Extreme Speed'], [15, 'High Jump Kick'],
+      [20, 'Feint Attack'], [25, 'Self-Destruct'], [30, 'Thunder Punch'], [35, 'Vise Grip'], [40, 'Vice Grip']],
+    evolutions: [{ into: 'Raichu', knowsMove: 'Frenzy Plant' }]
+  }, game, () => 26);
+  const learned = Array.from({ length: 9 }, (_, i) => built.row.readUInt16BE(0xbc + i * 4));
+  assert.deepEqual(learned, [338, 76, 245, 136, 185, 120, 9, 11, 11]);
+  assert.equal(built.row.readUInt16BE(0x9c + 2), 338, 'knowsMove accepts Frenzy Plant');
+
+  // Legacy packs using US Colosseum's "Solid Plant" or Gen 3 spellings still load
+  const legacy = packs.buildRow({ base: 'Umbreon', name: 'Old', moves: [[1, 'Solid Plant'], [5, 'Solarbeam']] }, game, noTarget);
+  assert.deepEqual([legacy.row.readUInt16BE(0xbc), legacy.row.readUInt16BE(0xc0)], [338, 76]);
+
+  // Exporting a Pokémon with move 338 names it Frenzy Plant
+  game.species[2].row.writeUInt16BE(338, 0xbc);
+  assert.deepEqual(packs.exportSpec(game, 'Umbreon').moves, [[1, 'Frenzy Plant']]);
+});
