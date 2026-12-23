@@ -33,7 +33,7 @@ import gfmodel     # noqa: E402
 import gfmotion    # noqa: E402
 import rom3ds      # noqa: E402
 
-VERSION = 2
+VERSION = 3
 UNIT = 0.1         # 3DS centimetres to the model's units (convert.py's UNIT, ten times over as its scene composer does)
 STAND, WALK, RUN = 0, 2, 3
 POINTS = 600
@@ -293,10 +293,14 @@ def pokemon(rom, garc, national, form, female, cache=None):
         archive = read(asset, 4)
         m = gfmotion.read_gfmotion(archive[0]) if archive and archive[0] else None
         motions[STAND] = m or motions[WALK]
-    skeleton, sampled = gfmodel.read_gfmodel_points(read(asset, 0)[0], POINTS)
+    stand_motion = motions[STAND]
+    hidden = {
+        name for name, vis in stand_motion.get('visibility', {}).items()
+        if vis is False or (isinstance(vis, list) and vis and not any(vis))
+    }
+    skeleton, sampled = gfmodel.read_gfmodel_points(read(asset, 0)[0], POINTS, skip_meshes=hidden or None)
     order, parents = order_of(skeleton)
     rest = _rest_pose(skeleton, order, parents)
-    stand_motion = motions[STAND]
     stand_frames = stand_motion['frames']
     sample_stand_frames = MOST // 2 if stand_frames > MOST else stand_frames
     clips = [

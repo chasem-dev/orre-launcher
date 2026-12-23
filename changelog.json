@@ -48,7 +48,8 @@
       "A copy button next to the launcher and game versions at the top of the window copies them, ready to paste into a support request.",
       "Fixed the HD texture download failing with \"unknown encoding: idna\" on Windows when Smart App Control or antivirus blocked part of the launcher's tools: the message now says what blocked it and what to do.",
       "Fixed XD's Pokédex leaving Generation 4 to 7 Pokémon out without a word when Colosseum's disc isn't set up: it now says to set up Colosseum's disc on the Play page first.",
-      "Fixed Deoxys, Shaymin and Hoopa trying to learn every form's level-up moves regardless of their current form."
+      "Fixed Deoxys, Shaymin and Hoopa trying to learn every form's level-up moves regardless of their current form.",
+      "Fixed floating 3DS Pokémon such as Chandelure sinking into the ground when running, and grounded 3DS Pokémon such as Alolan Sandshrew floating above the ground when walking or standing."
     ],
     "game": [
       "Extra TMs (TM51 through TM184) now show their real move descriptions in the Bag and shops in both games instead of placeholder text.",

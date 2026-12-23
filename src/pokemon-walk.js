@@ -327,7 +327,7 @@ function feetOf(motion, moves, tall) {
   names.forEach((name, b) => {
     if (!/^[LR]/.test(name) || !/(Foot|Hand|Toe|Leg|ForeArm)/.test(name) || spare(name)) return;
     const at = moves.frames.map(({ world }) => place(world[b])), low = Math.min(...at.map(p => p[1])), slide = Math.max(...at.map(p => p[2])) - Math.min(...at.map(p => p[2]));
-    if (!(slide > 0.06 * tall && low < 0.2 * tall)) return;
+    if (!(slide > 0.06 * tall && low > -0.05 * tall && low < 0.2 * tall)) return;
     // on the ground, it goes back with it: at much the same speed all along
     const span = Math.max(...at.map(p => p[1])) - low, speeds = at.map((p, f) => { const q = at[(f + 1) % at.length]; return Math.max(p[1], q[1]) - low < 0.2 * span + 0.004 * tall ? p[2] - q[2] : null; }).filter(v => v !== null);
     const back = speeds.filter(v => v > 0);
@@ -977,7 +977,7 @@ function likestPoses(model, motion, clips, bound = boundValues(model)) {
 
 // How far up to put a clip that goes under the ground: the 3DS games lift what flies or floats themselves
 const CLEAR = 1.5;
-function liftOf(motion, clip, scale) {
+function liftOf(motion, clip, scale, { grounded = false, floating = false } = {}) {
   const bones = motion.joints, back = worlds(bones, Float32Array.from(bones.flatMap(bone => bone.stand))).map(m => invert(m)), tall = sizeOf(boundsOf(motion.stood || motion.cloud))[1];
   const points = (motion.stood || motion.cloud).map(({ joint, at }) => back[joint] && { joint, at: apply(back[joint], at) }).filter(Boolean), lows = [];
   for (let k = 0; k < 10; k++) {
@@ -986,9 +986,10 @@ function liftOf(motion, clip, scale) {
   }
   // (one whose feet come down to the ground is where it should be)
   const least = Math.min(...lows), feet = feetOf(motion, boneMoves(motion, clip), tall).length;
-  if (feet >= 2 && least > -0.2 * tall) return 0;
+  if ((grounded || feet >= 2) && least > -0.2 * tall) return 0;
   const mean = lows.reduce((sum, v) => sum + v, 0) / lows.length;
-  return least < -0.07 * tall ? CLEAR + Math.min(3, 0.1 * tall * scale) - (least + mean) / 2 * scale : 0;
+  const sunk = floating ? 0 : -0.1 * tall;
+  return least < sunk ? CLEAR + Math.min(3, 0.1 * tall * scale) - (least + mean) / 2 * scale : 0;
 }
 
 // How much a clip pulls the model's faces out of shape: how many of their edges are far longer than as it stands
@@ -1125,15 +1126,22 @@ function fromMotion(model, motion, clips, parts = [], { pose: which = 0, near = 
   const base = clips[0].values.slice(0, model.joints.length * 9), lead = sameSkeleton(model, motion);
   if (lead >= 0) {
     const over = { scale: 1, tall: sizeOf(boundsOf(motion.cloud))[1] };
-    const made = clip => {
+    // a run's feet are the walk's, so floating Pokémon swinging arms/flippers in their run aren't mistaken for feet
+    const walkFeet = feetOf(motion, boneMoves(motion, motion.walk), over.tall).map(({ bone, name }) => ({ bone, name }));
+    const standFloats = Boolean(motion.stand && !walkFeet.length && liftOf(motion, motion.stand, 1) > 0);
+    const made = (clip, { useWalkFeet = false, grounded = false, floating = false } = {}) => {
       if (!clip) return null;
-      const out = exactClip(model, base, motion, clip, lead), count = model.joints.length, lift = liftOf(motion, clip, 1);
+      const src = useWalkFeet ? { ...motion, feet: walkFeet } : motion;
+      const out = exactClip(model, base, motion, clip, lead), count = model.joints.length, lift = liftOf(src, clip, 1, { grounded, floating });
       // (its bones on the first one, or on the one on that: the model's own root stays)
       const tops = motion.joints.map(({ parent }, b) => (b > 0 && parent <= 0 ? b + lead : -1)).filter(j => j > 0);
       if (lift) for (let f = 0; f < out.frames; f++) for (const j of tops) out.values[(f * count + j) * 9 + 7] += lift;
-      return { ...out, floats: lift > 0, speed: speedOf(motion, clip, over) };
+      return { ...out, floats: lift > 0, speed: speedOf(src, clip, over) };
     };
-    return { exact: true, walk: made(motion.walk), run: made(motion.run), stand: made(motion.stand) };
+    const walkClip = made(motion.walk, { floating: standFloats });
+    const runClip = made(motion.run, { useWalkFeet: true, floating: standFloats });
+    const standClip = made(motion.stand, { useWalkFeet: true, grounded: walkFeet.length >= 2 && !walkClip.floats });
+    return { exact: true, walk: walkClip, run: runClip, stand: standClip };
   }
   if (/own|slither/.test(style)) return { ...ownWalk(model, clips, parts, style), hover: true };
   const baseStudy = study(model, base, parts);
