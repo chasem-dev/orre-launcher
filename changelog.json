@@ -51,6 +51,7 @@
       "Fixed Deoxys, Shaymin and Hoopa trying to learn every form's level-up moves regardless of their current form."
     ],
     "game": [
+      "Fixed Camouflage, Secret Power and Nature Power always using indoor terrain under Generation 4 to 7 battle rules in offline battles: they now match each battle arena's terrain in both games, while active Terrain moves still take priority and online battles keep indoor terrain.",
       "Extra TMs (TM51 through TM184) now show their real move descriptions in the Bag and shops in both games instead of placeholder text.",
       "In Colosseum, holding B while dialogue prints speeds up text just like in XD.",
       "Mute when unfocused: optionally mute the game's sound while another window is in front, under Settings → Sound or in-game Settings.",
