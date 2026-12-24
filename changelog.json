@@ -1,6 +1,9 @@
 {
   "beta": {
     "launcher": [
+      "The Pokémon tab and Edit Pokémon open faster, and the Pokémon tab checks your save and packs when you open it.",
+      "Edit Pokémon lets you switch between Rotom’s appliance forms even when Generation 4 Pokémon are turned off.",
+      "The Pokédex opens faster, picks up custom evolution changes on Reload and keeps model controls in sync as you browse.",
       "The held item search in Edit Pokémon now lists exact matches first and includes all items your settings allow, even items like Water Stone that have no effect when held.",
       "Text and UI size: scale the launcher's text and controls from 80% to 150% under Settings → Launcher → Appearance.",
       "Randomizer spoiler lists now open inside the launcher with search and a Hide snagged toggle, while still letting you open the plain text file.",

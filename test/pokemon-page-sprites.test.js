@@ -21,8 +21,8 @@ async function page() {
   const document = { getElementById: id => elements.get(id) || elements.set(id, element()).get(id), createElement: tag => Object.assign(element(), { tag }),
     addEventListener() {}, querySelector: () => element(), querySelectorAll: () => [] };
   const window = { colo: new Proxy({
-    pokedex: async () => ({ species: [{ id: 197, name: 'Umbreon', sprite: 'data:umbreon', spriteShiny: 'data:umbreon-shiny' }],
-      packs: [{ speciesId: 500, name: 'Packmon', sprite: 'data:packmon', spriteShiny: null }] }),
+    pokemonSpecies: async () => [{ id: 197, name: 'Umbreon', sprite: 'data:umbreon', spriteShiny: 'data:umbreon-shiny' },
+      { id: 500, name: 'Packmon', sprite: 'data:packmon', spriteShiny: null }],
   }, { get: (target, name) => target[name] || (() => () => {}) }), addEventListener() {} };
   const context = vm.createContext({ document, window, console, setTimeout, clearTimeout, setInterval, clearInterval, Promise, Map, Set });
   vm.runInContext(source, context);

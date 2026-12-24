@@ -77,7 +77,7 @@ function packsDirectory(userData) { return path.join(userData, 'mods', 'pokemon'
 
 // A cry.wav as the game takes it: { rate, samples (mono Int16Array) }. A WAV of 8- or 16-bit PCM, mono or stereo (the
 // channels' mean), at 8000 to 48000 Hz and no longer than 4 seconds at 32000 Hz (or as many samples at its rate).
-function readCry(file) {
+function readCry(file, { validateOnly = false } = {}) {
   if (file.length < 12 || file.toString('latin1', 0, 4) !== 'RIFF' || file.toString('latin1', 8, 12) !== 'WAVE') throw new Error('isn\'t a WAV file');
   let format = null, data = null;
   for (let at = 12; at + 8 <= file.length;) {
@@ -96,6 +96,7 @@ function readCry(file) {
   const width = format.bits / 8, frame = width * format.channels, count = Math.floor(data.length / frame);
   if (!count) throw new Error('has no sound');
   if (count > CRY.longest) throw new Error('is longer than 4 seconds');
+  if (validateOnly) return;
   const sample = at => (width === 2 ? data.readInt16LE(at) : (data[at] - 128) << 8);
   const samples = new Int16Array(count);
   for (let i = 0; i < count; i++) {
@@ -773,8 +774,9 @@ function listFolders(dir) {
 }
 
 // Every pack in `dir`, checked against `tables` (readGameTables). Pokémon with something
-// wrong are left out, each with a problem saying what. ids gives each its row.
-function loadPacks(dir, tables, registry) {
+// wrong are left out, each with a problem saying what. ids gives each its row. Previews keep
+// model paths for the Pokédex instead of reading the bytes needed to launch the game.
+function loadPacks(dir, tables, registry, { preview = false } = {}) {
   const problems = [], found = [];
   for (const pack of listFolders(dir)) {
     let about = {};
@@ -825,14 +827,18 @@ function loadPacks(dir, tables, registry) {
     try {
       const spec = readJson(path.join(each.dir, ENTRY_FILE));
       const built = buildRow(spec, tables, target(each.pack));
-      const files = {};
+      const files = {}, sizes = {};
       for (const asset of ASSETS) {
         const file = path.join(each.dir, FILES[asset]);
         if (!fs.existsSync(file)) continue;
-        if (fs.statSync(file).size > (asset.startsWith('model') ? MAX_MODEL : MAX_PNG)) throw new Error(`${FILES[asset]} is too big`);
-        files[asset] = fs.readFileSync(file);
+        const size = fs.statSync(file).size, model = asset.startsWith('model');
+        if (size > (model ? MAX_MODEL : MAX_PNG)) throw new Error(`${FILES[asset]} is too big`);
+        // Model validation only needs the size. Keep validating pack contents so an invalid pack
+        // can't be selected in the save editor when the game would leave it out.
+        sizes[asset] = size;
+        files[asset] = preview && model ? file : fs.readFileSync(file);
       }
-      if (files.modelShiny && !files.model) throw new Error(`${FILES.modelShiny} needs a ${FILES.model} beside it`);
+      if ('modelShiny' in sizes && !('model' in sizes)) throw new Error(`${FILES.modelShiny} needs a ${FILES.model} beside it`);
       if (files.faceShiny && !files.face) throw new Error(`${FILES.faceShiny} needs a ${FILES.face} beside it`);
       if (files.bodyShiny && !files.body) throw new Error(`${FILES.bodyShiny} needs a ${FILES.body} beside it`);
       const cryFile = path.join(each.dir, FILES.cry);
@@ -840,11 +846,20 @@ function loadPacks(dir, tables, registry) {
       if (fs.existsSync(cryFile)) {
         if (fs.statSync(cryFile).size > MAX_WAV) throw new Error(`${FILES.cry} is too big`);
         const wav = fs.readFileSync(cryFile);
-        try { cry = { ...readCry(wav), wav }; } catch (error) { throw new Error(`${FILES.cry} ${error.message}`); }
+        try {
+          if (preview) {
+            readCry(wav, { validateOnly: true });
+            cry = { file: cryFile };
+          } else cry = { ...readCry(wav), wav };
+        } catch (error) { throw new Error(`${FILES.cry} ${error.message}`); }
       }
-      for (const asset of ['model', 'modelShiny']) if (files[asset] && files[asset].length < 0x100) throw new Error(`${FILES[asset]} is too small to be a model`);
+      for (const asset of ['model', 'modelShiny']) if (sizes[asset] < 0x100) throw new Error(`${FILES[asset]} is too small to be a model`);
       const sprite = (asset, make) => {
-        try { return make(); } catch (error) { throw new Error(`${FILES[asset]} ${error.message}`); }
+        try {
+          if (!preview) return make();
+          if (asset === 'faceShiny') decodePng(files.face);
+          decodePng(files[asset]);
+        } catch (error) { throw new Error(`${FILES[asset]} ${error.message}`); }
       };
       const assets = { model: files.model, modelShiny: files.modelShiny,
         body: files.body && sprite('body', () => spriteFile('body', tables.headers.body, files.body)),
@@ -852,7 +867,7 @@ function loadPacks(dir, tables, registry) {
         face: files.face && sprite(files.faceShiny ? 'faceShiny' : 'face', () => spriteFile('face', tables.headers.face, files.face, files.faceShiny)) };
       // Images the Pokédex shows, as they are
       const images = { body: files.body || null, bodyShiny: files.bodyShiny || null, face: files.face || null };
-      let icon = boxIconOrNone(files.body, files.bodyShiny), doll = false;
+      let icon = preview ? null : boxIconOrNone(files.body, files.bodyShiny), doll = false;
       // Based on a later generation's Pokémon (packSpecies), it looks and sounds as that one does where it has nothing
       // of its own: the model, sprites and cry made for it, or Substitute's doll, as the row it starts from has
       const from = built.base.looks;
@@ -863,11 +878,11 @@ function loadPacks(dir, tables, registry) {
           const standIn = tables.later?.standInModel?.(built.base.national);
           if (standIn !== null && standIn !== undefined) built.row.writeUInt32BE(standIn, ROW.model);
         }
-        if (!assets.body) {
+        if (!files.body) {
           Object.assign(assets, { body: from.assets?.body, bodyShiny: from.assets?.bodyShiny });
           Object.assign(images, { body: from.images?.body || null, bodyShiny: from.images?.bodyShiny || null });
         }
-        if (!assets.face) { assets.face = from.assets?.face; images.face = from.images?.face || null; }
+        if (!files.face) { assets.face = from.assets?.face; images.face = from.images?.face || null; }
         if (!icon) icon = from.icon || null;
       }
       // (and with "cry" naming one of a later generation's, its cry)
@@ -1301,7 +1316,7 @@ const SILENT_CRY = (() => {
   wav.write('RIFF', 0, 'latin1'); wav.writeUInt32LE(36 + samples.length * 2, 4); wav.write('WAVEfmt ', 8, 'latin1');
   wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28);
   wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36, 'latin1'); wav.writeUInt32LE(samples.length * 2, 40);
-  return { rate: 8000, samples, wav };
+  return { rate: 8000, samples, wav, silent: true };
 })();
 // `images`: the doll's rendered pictures ({ face, body }, PNGs), or none yet
 let dollCache = null;
@@ -1334,18 +1349,19 @@ function convertedCry(folder, listing = false) {
 // listing: only what a list of Pokémon shows (the Pokédex's, the team builder's), so it can't be written into the game's
 // files: the game's sprite files and box icon, which take most of the time, are left out, and its models and cry are
 // their files' paths, to be read when one is shown or played (a few hundred models are well over a hundred megabytes).
-function ownLooks(folder, tables, { faceReader = battleRevolutionFace, listing = false } = {}) {
+function ownLooks(folder, tables, { faceReader = battleRevolutionFace, listing = false, bodyOnly = false } = {}) {
   const file = name => { const at = path.join(folder, name); return fs.existsSync(at) ? fs.readFileSync(at) : null; };
   const modelFile = listing ? name => { const at = path.join(folder, name); return fs.existsSync(at) ? at : null; } : file;
   const cry = convertedCry(folder, listing);
   const model = modelFile(FILES.model);
   if (!model) return { assets: {}, images: {}, cry };
-  const body = file(FILES.body), bodyShiny = file(FILES.bodyShiny), face = file(FILES.face), faceShiny = file(FILES.faceShiny);
+  const body = file(FILES.body), bodyShiny = file(FILES.bodyShiny);
+  const face = bodyOnly ? null : file(FILES.face), faceShiny = bodyOnly ? null : file(FILES.faceShiny);
   const sprite = make => { if (listing) return undefined; try { return make(); } catch (_) { return undefined; } };
   // its form 1, where the conversion made it: the form it changes into in battle (Cherrim's Sunshine Form: the game's
   // host/gen4.c), or the East Sea's Shellos and Gastrodon (host/pokemonlook.c gives a Pokémon its sea), with that sea's
   // face (Battle Revolution's)
-  const formModel = modelFile(FILES.formModel), formModelShiny = modelFile(FILES.formModelShiny), formFace = file(FILES.formFace);
+  const formModel = modelFile(FILES.formModel), formModelShiny = modelFile(FILES.formModelShiny), formFace = bodyOnly ? null : file(FILES.formFace);
   const formSize = formModel ? (listing ? fs.statSync(formModel).size : formModel.length) : 0;
   const forms = formSize >= 0x100 ? [{ form: 1, model: formModel, modelShiny: formModelShiny || null,
     ...(formFace ? { face: sprite(() => spriteFile('face', tables.headers.face, formFace, file(FILES.formFaceShiny), faceReader)) } : {}) }] : [];
@@ -1413,7 +1429,7 @@ function femaleLooks(folder, { listing = false } = {}) {
 // that Pokémon until its own model is made; dollImages: the doll's pictures (dollLooks). modelsDirectory: the older
 // option, Generation 4's folder.
 // listing: each Pokémon's looks as a list shows them (ownLooks), not to be written into the game's files.
-function generationPokemon(tables, built, { modelsDirectory = null, modelsDirectories = null, sources = null, formsDirectory = null, ownDirectory = null, ownSource = null, dollImages = null, listing = false } = {}) {
+function generationPokemon(tables, built, { modelsDirectory = null, modelsDirectories = null, sources = null, formsDirectory = null, ownDirectory = null, ownSource = null, dollImages = null, listing = false, bodyOnly = false } = {}) {
   const generationsLib = require('./generations');
   // the generation's moves, and its abilities where its rules are on (the game has them then: host/gen4.c)
   const withMoves = { ...tables, ...(built.typeNames ? { types: built.typeNames } : {}),
@@ -1435,7 +1451,7 @@ function generationPokemon(tables, built, { modelsDirectory = null, modelsDirect
     try {
       const made = buildRow(spec, withMoves, target);
       const source = sourceFor(generation), dir = dirFor(generation);
-      let own = dir ? ownLooks(path.join(dir, String(number)), tables, { faceReader: readerFor(source), listing }) : none();
+      let own = dir ? ownLooks(path.join(dir, String(number)), tables, { faceReader: readerFor(source), listing, bodyOnly }) : none();
       // a form (FIRST_FORM on): its base's looks and cry, with its form's own model where it has one (the 3DS converter's
       // forms/NAME folder, or Battle Revolution's for a fourth-generation Pokémon's)
       const form = number >= generationsLib.FIRST_FORM ? generationsLib.formFile(number)?.species[number] : null;
@@ -1445,12 +1461,12 @@ function generationPokemon(tables, built, { modelsDirectory = null, modelsDirect
         const baseSource = ownBase ? ownSource : sourceFor(generationOf(form.formOf));
         const baseDir = ownBase ? (ownSource && ownSource !== 'original' ? ownDirectory : null) : dirFor(generationOf(form.formOf));
         assetSource = baseSource;
-        own = baseDir ? ownLooks(path.join(baseDir, String(form.formOf)), tables, { faceReader: readerFor(baseSource), listing }) : none();
+        own = baseDir ? ownLooks(path.join(baseDir, String(form.formOf)), tables, { faceReader: readerFor(baseSource), listing, bodyOnly }) : none();
         own = { ...own, forms: (own.forms || []).filter(each => !(each.form & FORM_FEMALE)) };   /* (its base's female model isn't the form's) */
         for (const formDir of [forms3ds, baseDir].filter(Boolean)) {
           const folder = form.folder && path.join(formDir, String(form.formOf), 'forms', form.folder);
           if (!folder || !fs.existsSync(path.join(folder, FILES.model))) continue;
-          const looks = ownLooks(folder, tables, { faceReader: formDir === forms3ds ? threeDsFace : readerFor(baseSource), listing });
+          const looks = ownLooks(folder, tables, { faceReader: formDir === forms3ds ? threeDsFace : readerFor(baseSource), listing, bodyOnly });
           // (and its form's box icon, made from the form's body.png as its body sprites are: XD's PC box and party list
           // show it, where without it they show its base's, an orange Vulpix for an Alolan one; and its form's own cry,
           // where the 3DS games have one: Shaymin's Sky Forme, the Therian Formes, Kyurem's, Lycanroc's)
@@ -1464,7 +1480,10 @@ function generationPokemon(tables, built, { modelsDirectory = null, modelsDirect
       }
       const doll = !own.assets.model && !own.ownBase;
       // (with its own cry, where one was made without the model)
-      if (doll) own = { ...dollLooks(tables, dollImages), cry: own.cry || SILENT_CRY };
+      if (doll) {
+        const looks = bodyOnly ? { assets: {}, images: { body: dollImages?.body }, doll: true } : dollLooks(tables, dollImages);
+        own = { ...looks, cry: own.cry || SILENT_CRY };
+      }
       pokemon.push({ pack: `generation-${generation}`, folder: String(number), key: `generation:${number}`, id, ...made,
         ...(doll ? { row: withDollModel(made.row) } : {}), national: number,
         ...(form ? { displayName: formRowDisplayName(form.name) } : {}),
@@ -1508,6 +1527,17 @@ function packTables(tables, built, pokemon = [], looks = {}) {
     return standIn ? standIn.row.readUInt32BE(ROW.model) : null;
   };
   return out;
+}
+
+// ownRows writes pack evolutions into their source Pokémon. Keep cached previews pristine across Reload,
+// copying only the rows and overflow lists that may change. Sprites and other assets stay shared.
+function previewEvolutionRows(pokemon, packs) {
+  const sources = new Set(packs.flatMap(pack => (pack.evolvesFrom || []).map(each => each.from)));
+  if (!sources.size) return pokemon;
+  return pokemon.map(each => sources.has(each.id) ? {
+    ...each, row: Buffer.from(each.row),
+    more: each.more && { ...each.more, evolutions: [...each.more.evolutions] }
+  } : each);
 }
 
 // The game's own Pokémon as a later generation has them (src/generations.js ownSpecies), and with the evolutions into
@@ -1753,7 +1783,7 @@ function generationNote(each) {
   const source = is3ds ? '3DS Pokémon ROM' : 'Battle Revolution disc';
   const genLabel = each.generation === 6 ? '5 and 6' : each.generation;
   const start = `Added by the Generation ${genLabel} Pokémon setting`, end = 'From Pokémon Showdown\'s data.';
-  if (each.doll) return `${start}. Until it has a model of its own, it's a Substitute doll${each.cry === SILENT_CRY ? ', with no cry' : ''}: choose where its models come from under Settings → Later generations → Pokémon models. ${end}`;
+  if (each.doll) return `${start}. Until it has a model of its own, it's a Substitute doll${each.cry?.silent ? ', with no cry' : ''}: choose where its models come from under Settings → Later generations → Pokémon models. ${end}`;
   if (each.ownBase) return `${start}. It looks like ${each.base.name} until its own model is made. ${end}`;
   const made = `with its ${each.cry ? 'model, icons and cry' : 'model and icons'} from your ${source} (StarsMmd's Blender-Addon-Gamecube-Models writes the models)`;
   return `${start}, ${made}.${each.cry ? '' : ` ${each.base.name}'s cry stands in for its own.`} ${end}`;
@@ -1924,6 +1954,6 @@ function formNumber(folder, look) {
 
 module.exports = { formNumber, DOLL_MODEL, DOLL_FLAG, dollLooks, FIRST_ID, LAST_ID, FIRST_PAST_GAP, REGISTRY_FILE, FILES, packsDirectory, readGameTables, readRegistry, writeRegistry, assignIds,
   decodePng, mirrored, threeDsFace, resize, encodeRgba8, spriteFile, hdSprites, battleRevolutionFace, boxIcon, buildRow, evolutionBytes, loadPacks, compile, compileWithin, generationPokemon, ownRows, ownModels, OWN_NATIONALS, pokedexEntries, applyBuiltToPokedex, laterAbility, abilityDisplayName, readCry,
-  exportSpec, packTables, NotInGame, formatJson, ENTRY_FILE, PACK_FILE, FOLDER, FORM_LOOK, formLooks, formModelFile, formModels, formDisplayName, formRowDisplayName, FORM_FEMALE, FIRST_3DS, FEMALE_LOOK, femaleLooks,
+  exportSpec, packTables, previewEvolutionRows, NotInGame, formatJson, ENTRY_FILE, PACK_FILE, FOLDER, FORM_LOOK, formLooks, formModelFile, formModels, formDisplayName, formRowDisplayName, FORM_FEMALE, FIRST_3DS, FEMALE_LOOK, femaleLooks,
   // A species the original game hasn't: a pack's, or a later generation's
   isPackSpecies: id => (id >= FIRST_ID && id <= LAST_ID) || id >= 413 };

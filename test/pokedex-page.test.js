@@ -36,7 +36,7 @@ function fakeDocument() {
 }
 
 // The page with a stand-in 3D view that records what it's told, and a disc with one Pokémon whose idle has 40 frames.
-async function page({ frames = 40, list = null } = {}) {
+async function page({ frames = 40, list = null, details = async (_key, forms) => ({ forms, hasCry: true }) } = {}) {
   const document = fakeDocument(), viewers = [];
   const createViewer = (canvas, options = {}) => {
     const viewer = { options, calls: [], setModel() {}, setClip(clip) { viewer.calls.push(['clip', clip?.frames]); },
@@ -50,6 +50,7 @@ async function page({ frames = 40, list = null } = {}) {
   const window = {
     colo: {
       pokedex: async () => list || ({ species: [entry], packs: [], problems: [], canMakePacks: false }),
+      pokedexDetails: details,
       pokedexModel: async () => model,
       pokedexClip: async (_key, _form, index) => ({ frames: index ? frames + 10 : frames, fps: 30, values: new Float32Array(0), materials: [] }),
     },
@@ -184,6 +185,84 @@ test('an Alola form chosen under Look shows its own family: Alolan Vulpix evolve
   $('pokedex-form').dispatch('change');
   await settle();
   assert.deepEqual(chainOf($), { texts: ['#037', 'Vulpix', 'Fire Stone', '#038', 'Ninetales'], current: '#038 Ninetales' });
+});
+
+test('the list loads before details, and an old response cannot replace a newer selection', async () => {
+  const pending = Promise.withResolvers(), requests = [];
+  const { $ } = await page({ list: alolaList(), details: async (key, forms) => {
+    requests.push(key);
+    if (key === '37') await pending.promise;
+    return { forms, hasCry: true };
+  } });
+  const rows = $('pokedex-list').children;
+  assert.equal(rows.length, 2);
+  assert.deepEqual(requests, ['37']);
+  rows[1].click();
+  await settle();
+  assert.equal($('pokedex-name').textContent, 'Ninetales');
+  pending.resolve();
+  await settle();
+  assert.equal($('pokedex-name').textContent, 'Ninetales');
+  rows[0].click();
+  await settle();
+  assert.equal($('pokedex-name').textContent, 'Vulpix');
+  assert.deepEqual(requests, ['37', '38']);
+});
+
+test('motion and export controls cannot act on a pending Pokédex selection', async () => {
+  const pending = Promise.withResolvers(), exports = [], clips = [], packs = [];
+  const { $, window } = await page({ list: { ...alolaList(), canMakePacks: true }, details: async (key, forms) => {
+    if (key === '38') await pending.promise;
+    return { forms, hasCry: true };
+  } });
+  window.colo.pokedexSaveModel = async (...args) => { exports.push(args); };
+  window.colo.pokedexMakePack = async number => { packs.push(number); throw new Error('unexpected pack'); };
+  const clip = window.colo.pokedexClip;
+  window.colo.pokedexClip = async (...args) => { clips.push(args); return clip(...args); };
+  const rows = $('pokedex-list').children;
+  rows[1].click();
+  assert.equal($('pokedex-controls').inert, true);
+  // Events already queued on Vulpix's controls must not use Ninetales' key.
+  $('pokedex-motion').value = '1';
+  $('pokedex-motion').dispatch('change');
+  $('pokedex-form').dispatch('change');
+  $('pokedex-save-model').click();
+  $('pokedex-make-pack').click();
+  await settle();
+  assert.deepEqual(clips, []);
+  assert.deepEqual(exports, []);
+  assert.deepEqual(packs, []);
+  pending.resolve();
+  await settle();
+  assert.equal($('pokedex-name').textContent, 'Ninetales');
+  assert.equal(rows[1].classList.contains('selected'), true);
+  assert.equal($('pokedex-controls').inert, false);
+  $('pokedex-motion').dispatch('change', { target: { value: '1' } });
+  $('pokedex-save-model').click();
+  await settle();
+  assert.deepEqual(clips.at(-1), ['38', 'normal', 1]);
+  assert.deepEqual(exports, [['38', 'normal', 'Ninetales']]);
+});
+
+test('leaving while details load preserves the requested Pokémon and its look on return', async () => {
+  const pending = Promise.withResolvers();
+  const { $, window } = await page({ list: alolaList(), details: async (key, forms) => {
+    if (key === '38') await pending.promise;
+    return { forms, hasCry: true };
+  } });
+  $('pokedex-form').value = 'form:alola-form';
+  $('pokedex-form').dispatch('change');
+  await settle();
+  stages($('pokedex-chain')).find(node => texts(node).includes('Ninetales (Alola)')).click();
+  window.coloPokedex.hide();
+  pending.resolve();
+  await settle();
+  assert.equal($('pokedex-name').textContent, 'Vulpix');
+  window.coloPokedex.show();
+  await settle();
+  assert.equal($('pokedex-name').textContent, 'Ninetales');
+  assert.equal($('pokedex-form').value, 'form:alola-form');
+  assert.equal($('pokedex-controls').inert, false);
 });
 
 test('a form with a row of its own and no family says so under its own name', async () => {

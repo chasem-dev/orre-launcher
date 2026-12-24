@@ -250,7 +250,7 @@
       if (draft.variant && (draft.variant & 0x7f)) draft.variant = null;
       pickSpecies(Number(form.value));
     });
-    const national = entry?.national >= 10000 ? session.byId.get(family?.[0])?.national : entry?.national;
+    const national = session.catalog.formBases?.[draft.species] ?? entry?.national;
     const looks = (session.catalog.variants || {})[national] || [];
 
     const shiny = el('input', { type: 'checkbox', checked: draft.shiny });

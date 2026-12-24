@@ -31,6 +31,21 @@ const put = (dir, files) => {
   for (const [name, byte] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), Buffer.alloc(0x140, byte));
 };
 
+test('Rotom appliances stay selectable without enabling Generation 4 or offering base Rotom', t => {
+  const runtime = main(t);
+  runtime.setConfig({ settings: { generationPokemon: [6] } });
+  const ids = [753, 754, 755, 756, 757];
+  const dex = ids.map(id => ({ id, national: 10000 + id }));
+  const catalog = runtime.editFormsCatalog(dex);
+  assert.deepEqual(Array.from(catalog.formFamilies.find(family => family.includes(753)) || []), ids);
+  assert.equal(catalog.formNames[754], 'Rotom (Wash)');
+  assert.equal(catalog.formBases[753], 479);
+  assert.equal(dex.some(entry => entry.id === 505), false);
+  runtime.setConfig({ settings: { generationPokemon: [4, 6] } });
+  const enabled = runtime.editFormsCatalog([...dex, { id: 505, national: 479 }]);
+  assert.deepEqual(Array.from(enabled.formFamilies.find(family => family.includes(753))), [505, ...ids]);
+});
+
 test('the Pokédex and the editor show a female Pokémon\'s Battle Revolution model to Arceus, and the 3DS one after', t => {
   const runtime = main(t);
   const repo = path.join(runtime.root, 'game');
