@@ -108,6 +108,21 @@ function readCry(file) {
 
 // --- What the disc has: species, moves and abilities by name, and the sprites' headers ----
 
+// Add later-generation names for Gen 1-3 moves so packs can use modern spellings (Solar Beam, Extreme Speed,
+// High Jump Kick, Feint Attack, Self-Destruct, Vise Grip / Vice Grip, and Frenzy Plant for US Colosseum's
+// misnamed Solid Plant) while still recognizing the disc's own names.
+function addLaterMoveNames(moves, moveNames) {
+  try {
+    const generations = require('./generations'), later = generations.load(4).moves;
+    for (let id = 1; id < generations.FIRST_NEW_MOVE; id++) {
+      const name = moveNames.has(id) && later[id]?.name;
+      if (name && !moves.has(key(name))) moves.set(key(name), id);
+    }
+    // Gen 6-7 spelled move 11 "Vice Grip" (disc: "Vicegrip", Gen 8+ / Showdown: "Vise Grip").
+    if (moveNames.has(11) && !moves.has('vice grip')) moves.set('vice grip', 11);
+  } catch { /* no later generation's data */ }
+}
+
 function readGameTables(rom) {
   const disc = new Disc(rom);
   try {
@@ -125,9 +140,13 @@ function readGameTables(rom) {
     for (let id = 0; id < MOVES.count; id++) moveRows.push(Buffer.from(data.subarray(MOVES.offset + id * MOVES.size, MOVES.offset + (id + 1) * MOVES.size)));
     for (let id = 1; id < MOVES.count; id++) {
       const name = messages.get(data.readUInt32BE(MOVES.offset + id * MOVES.size + MOVES.name));
-      if (name) moveNames.set(id, pokedex.displayName(name));
-      if (name && !moves.has(key(name))) moves.set(key(name), id);
+      if (!name) continue;
+      const shown = pokedex.moveDisplayName(id, name);
+      moveNames.set(id, shown);
+      if (!moves.has(key(shown))) moves.set(key(shown), id);
+      if (!moves.has(key(name))) moves.set(key(name), id);
     }
+    addLaterMoveNames(moves, moveNames);
     const abilities = new Map(), abilityNames = new Map();
     for (let id = 1; id <= ABILITY_COUNT; id++) {
       const name = messages.get(pokedex.ABILITY_MESSAGES + id);
@@ -1922,7 +1941,7 @@ function formNumber(folder, look) {
   return { form: Number(each?.form) || 0, female: Boolean(each?.female) };
 }
 
-module.exports = { formNumber, DOLL_MODEL, DOLL_FLAG, dollLooks, FIRST_ID, LAST_ID, FIRST_PAST_GAP, REGISTRY_FILE, FILES, packsDirectory, readGameTables, readRegistry, writeRegistry, assignIds,
+module.exports = { formNumber, DOLL_MODEL, DOLL_FLAG, dollLooks, FIRST_ID, LAST_ID, FIRST_PAST_GAP, REGISTRY_FILE, FILES, packsDirectory, addLaterMoveNames, readGameTables, readRegistry, writeRegistry, assignIds,
   decodePng, mirrored, threeDsFace, resize, encodeRgba8, spriteFile, hdSprites, battleRevolutionFace, boxIcon, buildRow, evolutionBytes, loadPacks, compile, compileWithin, generationPokemon, ownRows, ownModels, OWN_NATIONALS, pokedexEntries, applyBuiltToPokedex, laterAbility, abilityDisplayName, readCry,
   exportSpec, packTables, NotInGame, formatJson, ENTRY_FILE, PACK_FILE, FOLDER, FORM_LOOK, formLooks, formModelFile, formModels, formDisplayName, formRowDisplayName, FORM_FEMALE, FIRST_3DS, FEMALE_LOOK, femaleLooks,
   // A species the original game hasn't: a pack's, or a later generation's

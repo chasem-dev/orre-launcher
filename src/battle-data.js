@@ -43,7 +43,7 @@ function readMoves(data, messages) {
     const name = messages.get(data.readUInt32BE(at + 0x20));
     if (!name) continue;
     const type = pokedex.TYPES[data[at + 0x02]] || '???', power = data.readInt16BE(at + 0x16);
-    moves.push({ id, name: pokedex.displayName(name), type, power, accuracy: data[at + 0x04], pp: data[at + 0x01],
+    moves.push({ id, name: pokedex.moveDisplayName(id, name), type, power, accuracy: data[at + 0x04], pp: data[at + 0x01],
       priority: data.readInt8(at), category: power ? category(type) : 'Status',
       contact: Boolean(data[at + 0x06]), doc: prose(messages.get(data.readUInt32BE(at + 0x2c))) });
   }

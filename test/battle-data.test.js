@@ -31,3 +31,10 @@ test('the learnsets\' generation or Hidden abilities bring a later entry, as Edi
   assert.deepEqual(names(rulesSpecies(battle, 3, {}, 800)), ['Prism Armor'], 'a generation 7 Pokémon is always its own generation\'s');
   assert.equal(rulesSpecies(battle, 7, {}, 999), null);
 });
+
+test('US Colosseum\'s misnamed Solid Plant (move 338) displays as Frenzy Plant', () => {
+  const pokedex = require('../src/pokedex');
+  assert.equal(pokedex.moveDisplayName(338, 'SOLID PLANT'), 'Frenzy Plant');
+  assert.equal(pokedex.moveDisplayName(338, 'FRENZY PLANT'), 'Frenzy Plant');
+  assert.equal(pokedex.moveDisplayName(76, 'SOLARBEAM'), 'Solarbeam');
+});

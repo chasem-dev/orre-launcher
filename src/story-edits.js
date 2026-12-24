@@ -259,7 +259,7 @@ function readColosseum(disc) {
   const moves = [];
   for (let id = 1; id <= COLO.moves.last; id++) {
     const at = COLO.moves.offset + id * COLO.moves.size, name = messages.get(data.readUInt32BE(at + 0x20));
-    if (name && !/^\?+$/.test(name)) moves.push({ id, name: clean(name), type: pokedex.TYPES[data[at + 2]] || '', shadow: id > 354,
+    if (name && !/^\?+$/.test(name)) moves.push({ id, name: clean(pokedex.moveDisplayName(id, name)), type: pokedex.TYPES[data[at + 2]] || '', shadow: id > 354,
       power: data.readInt16BE(at + 0x16), target: data[at + 3] });
   }
   const rows = pokedex.dolOffset(dol, COLO.items.rows), slots = pokedex.dolOffset(dol, COLO.items.slots), items = [];
@@ -362,7 +362,7 @@ function readXd(disc) {
   const moves = [];
   for (let id = 1; id <= XD.moves.last; id++) {
     const at = XD.moves.offset + id * XD.moves.size, name = messages.get(data.readUInt32BE(at + 0x20));
-    if (name && !/^\?+$/.test(name)) moves.push({ id, name: clean(name), type: pokedex.TYPES[data[at + 2]] || '', shadow: id > 354,
+    if (name && !/^\?+$/.test(name)) moves.push({ id, name: clean(pokedex.moveDisplayName(id, name)), type: pokedex.TYPES[data[at + 2]] || '', shadow: id > 354,
       power: data.readInt16BE(at + 0x18), target: data[at + 3] });
   }
   const items = [];

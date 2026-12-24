@@ -64,6 +64,12 @@ function displayName(text) {
   return text.toLowerCase().replace(/(^|[\s.-])(\p{L})/gu, (_, before, letter) => before + letter.toUpperCase());
 }
 
+// US Pokémon Colosseum misnamed move 338 (Frenzy Plant) as "SOLID PLANT" (fixed in European Colosseum and XD).
+function moveDisplayName(id, text) {
+  const name = displayName(text);
+  return id === 338 && name === 'Solid Plant' ? 'Frenzy Plant' : name;
+}
+
 // A message's text: UTF-16, with 0xFFFF and a byte for each of the game's control codes. Code 0 starts a
 // new line of the game's box, which reads as a space on one line here.
 function messageText(data, at, limit = 200) {
@@ -428,5 +434,5 @@ function create() {
 // Substitute's doll's model, in both games' discs
 const DOLL_ARCHIVE = 'pkx_migawari.fsys';
 
-module.exports = { DOLL_ARCHIVE, create, readPokedex, discLooks, classify, availability, displayName, messageText, png, relData, readMessages, readDol, dolOffset, spritesOf, withShinySprite,
+module.exports = { DOLL_ARCHIVE, create, readPokedex, discLooks, classify, availability, displayName, moveDisplayName, messageText, png, relData, readMessages, readDol, dolOffset, spritesOf, withShinySprite,
   SPECIES, TYPES, TYPE_NAMES, MESSAGES, ABILITY_MESSAGES, GIFTS, BONUS_DISC_GIFTS };
