@@ -135,7 +135,9 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 #game-art-colosseum .game-art-scene { background-image: linear-gradient(#480a2d55, #480a2d05 31%, #3f0926aa), url('assets/launcher-bg.png'); background-position: 42% center; }
 .shell:has(.home-page.has-panel) #game-art[data-active="colosseum"] #game-art-colosseum .game-art-scene { filter: brightness(.76); }
 #game-art-xd .game-art-scene { background-image: linear-gradient(#0a0f2a55, #0a0f2a05 31%, #080b22a8), url('assets/xd-launcher-bg.png'); background-position: 66% center; }
-#game-art-legacy .game-art-scene { background-image: linear-gradient(#16053122, #18032b40 45%, #13062d44), url('assets/legacy-launcher-bg.png'); background-position: 64% center; }
+/* Anchor the portrait on Wes's face as the panel narrows, with the title over his coat. */
+#game-art-legacy .game-art-scene { background-position: 39% 35%;
+  background-image: linear-gradient(transparent 46%, #090f2440 72%, #090f2466), url('assets/legacy-launcher-bg.png'); }
 .game-art[data-active="xd"] #game-art-colosseum .game-art-scene,
 .game-art[data-active="colosseum"] #game-art-xd .game-art-scene { filter: grayscale(.16) brightness(.83); }
 .shell:not(.log-expanded):has(#page-home:not([hidden])) .game-art:not(.locked) :is(#game-art-legacy,
@@ -236,6 +238,7 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .launch-panel { flex: none; align-self: center; width: min(100%, 620px); padding: 16px 19px 14px; border-color: #e1a8d97d; background: linear-gradient(135deg, #551638f2, #8a0f6ff0); box-shadow: 0 16px 36px #33081b90; text-align: center; backdrop-filter: blur(14px); }
 .launch-primary { display: flex; align-items: stretch; gap: 9px; margin-top: 14px; }
 .play { display: block; width: 100%; min-width: 0 !important; min-height: 72px; margin-top: 14px; padding: 10px 20px; border-radius: 11px; background: #ffc75a; color: #461732; font-size: 26px; font-weight: 850; letter-spacing: -.035em; box-shadow: 0 4px 0 #b98127, 0 10px 20px #380b2340; }
+#game-legacy { position: fixed; }
 #game-legacy .game-tab-state { border: 1px solid #ffda86cc; border-radius: 20px; padding: 3px 12px; color: #ffe1a3;
   background: #291035dc; font-size: 10px; text-transform: uppercase; letter-spacing: .1em; }
 #game-legacy .game-tab-state::before, #game-legacy .game-tab-state::after { content: none; }
