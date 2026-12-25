@@ -29,6 +29,8 @@ function fixture(t) {
     write(path.join(paths.root, 'src', 'play.sh'), 'ok');
   }
   write(path.join(paths.root, '.git', 'HEAD'), legacy.source.commit);
+  // The managed toolchain only supplies MSYS2_ROOT when the installation exists.
+  write(path.join(paths.tools, 'msys64', 'usr', 'bin', 'bash.exe'), 'fixture');
   write(path.join(paths.tools, 'ready.json'), '{}');
   return { home, config, paths, outputs, write };
 }
@@ -96,12 +98,20 @@ test('play uses the campaign profile and both discs without building or requirin
   await assert.rejects(legacy.play(paths, config, {}), /disc file/);
 });
 
-test('Windows uses MSYS bash with relative script arguments and no command interpolation', () => {
-  const root = "D:\\Orre's Games & Saves";
-  legacy.script(root, { MSYS2_ROOT: 'C:\\msys64' }, 'build', (command, args, options) => {
-    assert.equal(command, 'C:\\msys64\\usr\\bin\\bash.exe');
+test('Windows resolves managed UCRT64 tools and passes relative script arguments without shell interpolation', t => {
+  const { paths, config } = fixture(t);
+  const selected = legacy.status(paths, config).files;
+  selected.ultra = { file: "D:\\Orre's Games & Saves\\Ultra Moon.3ds" };
+  const env = legacy.environment(paths, selected, true, 'win32', { Path: 'C:\\Windows' });
+  const msys = path.join(paths.tools, 'msys64');
+  assert.equal(env.MSYSTEM, 'UCRT64');
+  assert.equal(env.MSYS2_ROOT, msys);
+  assert.equal(env.PATH.split(';')[0], path.join(msys, 'ucrt64', 'bin'));
+  assert.equal(env.LEGACY_3DS, "D:/Orre's Games & Saves/Ultra Moon.3ds");
+  legacy.script(paths.root, env, 'build', (command, args, options) => {
+    assert.equal(command, path.win32.join(msys, 'usr', 'bin', 'bash.exe'));
     assert.equal(options.argv0, 'bash');
-    assert.equal(options.cwd, root);
+    assert.equal(options.cwd, paths.root);
     assert.deepEqual(args, ['src/build.sh']);
   }, 'win32');
 });
