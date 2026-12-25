@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "XD’s randomizer now tells you when you need to set up your Colosseum disc to use Gen 4–7 Pokémon and Pokémon packs.",
       "Fixed Windows builds failing immediately with \"No such file or directory\" when your Windows account name or game folder has an apostrophe in it.",
       "Fixed following animations for the game's own Hitmontop, Seedot, Spheal, Shellder, Golem, Hitmonlee and Unown models so they stay right side up and keep their shape when walking and running.",
       "The held item search in Edit Pokémon now lists exact matches first and includes all items your settings allow, even items like Water Stone that have no effect when held.",

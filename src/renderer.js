@@ -2114,28 +2114,31 @@ function renderRandomizer(data) {
   // The fourth, fifth and sixth generations' Pokémon are the randomizer's to choose only once they're added, by a game that knows them
   const settings = data.config.settings, gen4Pokemon = Boolean(settings.generation4Pokemon), gen4Game = data.randomizerGenerations !== false;
   const gen6Pokemon = Boolean(settings.generation6Pokemon), gen6Game = data.randomizerGen6 !== false;
+  const missingDisc = data.currentGame?.id === 'xd' && data.teamDiscReady === false;
+  $('randomizer-disc-note').hidden = !missingDisc;
   $('randomizerGen4').disabled = !gen4Pokemon || !gen4Game;
   $('randomizer-gen4').classList.toggle('disabled', !gen4Pokemon || !gen4Game);
-  $('randomizer-gen4-note').hidden = !settings.randomizerGen4 || (gen4Pokemon && gen4Game);
+  $('randomizer-gen4-note').hidden = missingDisc || !settings.randomizerGen4 || (gen4Pokemon && gen4Game);
   $('randomizer-gen4-note').textContent = !gen4Pokemon ? 'Gen 4 counts once you turn on Generation 4 Pokémon, under Later generations.'
     : 'Update your game to have Gen 4 Pokémon in a randomized run.';
   $('randomizerGen5').disabled = !gen6Pokemon || !gen6Game;
   $('randomizerGen6').disabled = !gen6Pokemon || !gen6Game;
   $('randomizer-gen5').classList.toggle('disabled', !gen6Pokemon || !gen6Game);
   $('randomizer-gen6').classList.toggle('disabled', !gen6Pokemon || !gen6Game);
-  $('randomizer-gen56-note').hidden = !(settings.randomizerGen5 || settings.randomizerGen6) || (gen6Pokemon && gen6Game);
+  $('randomizer-gen56-note').hidden = missingDisc || !(settings.randomizerGen5 || settings.randomizerGen6) || (gen6Pokemon && gen6Game);
   $('randomizer-gen56-note').textContent = !gen6Pokemon ? 'Gen 5 and 6 count once you turn on Generation 5 and 6 Pokémon, under Later generations.'
     : 'Update your game to have Gen 5 and 6 Pokémon in a randomized run.';
   const gen7Pokemon = Boolean(settings.generation7Pokemon), gen7Game = data.randomizerGen7 !== false;
   $('randomizerGen7').disabled = !gen7Pokemon || !gen7Game;
   $('randomizer-gen7').classList.toggle('disabled', !gen7Pokemon || !gen7Game);
-  $('randomizer-gen7-note').hidden = !settings.randomizerGen7 || (gen7Pokemon && gen7Game);
+  $('randomizer-gen7-note').hidden = missingDisc || !settings.randomizerGen7 || (gen7Pokemon && gen7Game);
   $('randomizer-gen7-note').textContent = !gen7Pokemon ? 'Gen 7 counts once you turn on Generation 7 Pokémon, under Later generations.'
     : 'Update your game to have Gen 7 Pokémon in a randomized run.';
   // Pokémon packs' own Pokémon, which a run can have once the game can choose them
   const packsGame = data.randomizerPacks !== false;
   $('randomizerPacks').disabled = !packsGame;
-  $('randomizer-packs-note').textContent = !packsGame ? 'Update your game to have your Pokémon packs\' Pokémon in a randomized run.'
+  $('randomizer-packs-note').textContent = missingDisc ? 'Set up your Colosseum disc to use Pokémon packs in XD.'
+    : !packsGame ? 'Update your game to have your Pokémon packs\' Pokémon in a randomized run.'
     : 'Your Pokémon packs\' Pokémon can be chosen too, whichever generations are ticked. Keep the same packs for the whole run: adding or removing one changes what it chooses. Anyone you share the seed with needs them too.';
   // No repeats and first forms only, which a run can have once the game knows them
   const noRepeatsGame = data.randomizerNoRepeats !== false, baseFormsGame = data.randomizerBaseForms !== false;

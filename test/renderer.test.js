@@ -1505,7 +1505,14 @@ test('XD\'s later generations explain where they come from, and need Colosseum\'
   assert.equal(ui.elements.get('generations-disc-note').hidden, true);
   assert.equal(off('pbr-row'), false);
   data.teamDiscReady = false;
+  data.randomizerGenerations = false;
+  Object.assign(data.config.settings, { randomizer: true, randomizerGen4: true, generation4Pokemon: true });
+  await ui.refresh();
+  assert.equal(ui.elements.get('randomizer-disc-note').hidden, true);
   await ui.click('game-xd');
+  assert.equal(ui.elements.get('randomizer-disc-note').hidden, false);
+  assert.equal(ui.elements.get('randomizer-gen4-note').hidden, true);
+  assert.match(text('randomizer-packs-note'), /Colosseum disc/);
   assert.equal(off('pbr-row'), false, 'Battle Revolution assets for XD\'s Gen 4 Pokémon too');
   assert.equal(text('battle-rules-gen3'), 'XD (Gen 3)');
   assert.equal(text('battle-rules-note'), 'XD\'s own battle rules. XD\'s online battles use Gen 3 rules for now.');
@@ -1514,6 +1521,9 @@ test('XD\'s later generations explain where they come from, and need Colosseum\'
   assert.match(text('generations-disc-note'), /made from your Pokémon Colosseum disc/);
   data.teamDiscReady = true;
   await ui.refresh();
+  assert.equal(ui.elements.get('randomizer-disc-note').hidden, true);
+  assert.equal(ui.elements.get('randomizer-gen4-note').hidden, false);
+  assert.match(text('randomizer-gen4-note'), /Update your game/);
   assert.equal(ui.elements.get('generations-disc-note').hidden, true);
 });
 
