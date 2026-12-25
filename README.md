@@ -82,7 +82,7 @@ Maintainers choose the public campaigns and exact source revisions in [projects.
 From a launcher checkout with Node.js 22, run this command to register Shadow Legacy or refresh its entry. Substitute another public HTTPS clone URL and full commit for a different campaign.
 
 ```sh
-npm run register:project -- https://git.softwareauralabs.com/chase/shadow-legacy.git 7eca0c7c30259592551ca8c40c4d555d55a5db11
+npm run register:project -- https://git.softwareauralabs.com/chase/shadow-legacy.git 15fe1fcca9cabb5771ba28d8a70cfd6bf16867a8
 ```
 
 The command reads the public manifest at that commit without credentials. It updates the local catalog and increments its revision. It never runs project code or pushes changes. Supported hosts are GitHub, GitLab.com and git.softwareauralabs.com. New projects must use the Orre SDK 1.0.0-beta.2 `managed` XD recipe.
