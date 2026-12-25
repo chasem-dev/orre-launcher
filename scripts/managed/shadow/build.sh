@@ -231,7 +231,7 @@ trail_grids() {
     pending_pack=
 }
 # trailgrid is C++, so nothing is traced: its source and table, and the stamps of the places pack and the roads it reads.
-step "trail grids" cached trails --also "$here/trailgrid.cpp" --also "$here/roadbook.inc" --also "$game/.places.sources" \
+step "trail grids" cached trails --also "$here/trailgrid.cpp" --also "$here/place_file.h" --also "$here/frame.h" --also "$here/roadbook.inc" --also "$game/.places.sources" \
     --also "$game/.scenery.sources" "$game/trails.bin" -- trail_grids
 travel_check() { (cd "$game" && LEGACY_CHECK_TRAVEL=1 "$work/checks"); }
 step "travel check" travel_check

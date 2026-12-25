@@ -1,10 +1,10 @@
 {
-  "revision": 5,
+  "revision": 6,
   "projects": [
     {
       "id": "shadow-legacy",
       "repository": "https://git.softwareauralabs.com/chase/shadow-legacy.git",
-      "commit": "0e0b76b312c8f805a52ff1cd90deeca795eca3ea",
+      "commit": "3e73df0cc62b71a1b381134013dcffc53362536e",
       "enabled": true,
       "name": "Shadow Legacy",
       "version": "0.1.0",
@@ -19,7 +19,7 @@
         "colosseum",
         "xd"
       ],
-      "description": "Return to Orre with Wes and Rui, three years after XD."
+      "description": "Play the prologue through Chapter 3, then keep exploring Orre. Your save carries over when more chapters open."
     }
   ]
 }

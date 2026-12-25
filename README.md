@@ -67,6 +67,8 @@ The progress bar shows what's happening. **View build log** opens more detail; c
 
 ## Shadow Legacy early access
 
+The preview includes the prologue through Chapter 3. After Pikachu’s choice you can still explore open routes, recover missed partners and save. A future update can unlock the next objective on the same save. Saves already beyond Chapter 3 remain on disk until a build supports them.
+
 On **Play**, choose **Orre Expanded** for the fan-made Shadow Legacy campaign, then select **Set up Shadow Legacy**. **Orre Classics** returns to your last choice of Colosseum or XD. Use the arrows to switch between those two games, or X (Square) on a controller to cycle through all three. The launcher remembers your selection even if you close it before playing. You can start here even if you haven't installed either GameCube game. The launcher reuses compatible images you've already selected. Changing a file in this dialog only changes Shadow Legacy.
 
 1. Choose your US Colosseum (GC6E01) and XD (GXXE01) discs as raw ISO or GCM files, plus a decrypted Ultra Sun or Ultra Moon cartridge image (.3ds). Sun and Moon lack five of the 807 Pokémon.
@@ -82,7 +84,7 @@ Maintainers choose the public campaigns and exact source revisions in [projects.
 From a launcher checkout with Node.js 22, run this command to register Shadow Legacy or refresh its entry. Substitute another public HTTPS clone URL and full commit for a different campaign.
 
 ```sh
-npm run register:project -- https://git.softwareauralabs.com/chase/shadow-legacy.git 0e0b76b312c8f805a52ff1cd90deeca795eca3ea
+npm run register:project -- https://git.softwareauralabs.com/chase/shadow-legacy.git 3e73df0cc62b71a1b381134013dcffc53362536e
 ```
 
 The command reads the public manifest at that commit without credentials. It updates the local catalog and increments its revision. It never runs project code or pushes changes. Supported hosts are GitHub, GitLab.com and git.softwareauralabs.com. New projects must use the Orre SDK 1.0.0-beta.2 `managed` XD recipe.

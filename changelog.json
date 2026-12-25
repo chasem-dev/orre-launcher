@@ -1,6 +1,8 @@
 {
   "beta": {
     "launcher": [
+      "Rebuild Shadow Legacy to fix a Windows crash when loading certain rooms and battle arenas.",
+      "Shadow Legacy early access ends after Chapter 3, and you can keep exploring and save for the next chapter.",
       "Rebuild Shadow Legacy to prevent a crash during Lux’s battle in the Overhang concert.",
       "Shadow Legacy now registers its own title and destinations with XD and keeps your existing saves across rebuilds.",
       "Orre Expanded now shows campaigns and updates approved by the launcher team and remembers the last available list offline.",
