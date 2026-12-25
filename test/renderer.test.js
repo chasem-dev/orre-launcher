@@ -1420,7 +1420,7 @@ test('choosing XD on the Play page names it, asks for its disc, and hides what o
   assert.equal(ui.elements.get('randomizer-packs-row').hidden, false);
 });
 
-// The Play page's two games: the art split by a diagonal (style.css #game-art), the chosen game's side the larger.
+// The two GameCube panels switch the current game. The third opens Shadow Legacy.
 test('the split follows the chosen game: the line moves at once, and a failure puts it back', async () => {
   const data = { ...state(), currentGame: games.summary('colosseum'), game: { ...state().game, needsUpdate: false } };
   const ui = await renderer(data);
@@ -1588,7 +1588,7 @@ function stageWindow(ui) {
     'home-headline': () => box(28 + at('home-headline', '--x') - 70, 129 + (panel() ? 230 : at('home-headline', '--top')), 140, 24),
     'add-to-steam': () => box(0, 0, 0, 0)
   };
-  for (const id of ['colosseum', 'xd']) {
+  for (const id of ['colosseum', 'xd', 'legacy']) {
     const w = () => at(`game-${id}`, '--w'), x = () => at(`game-${id}`, '--x'), y = () => 129 + at(`game-${id}`, '--y');
     rects[`game-mark-${id}`] = () => box(x() - w() / 2, y(), w(), w() / 2.4);
     rects[`game-state-${id}`] = () => box(x() - 45, y() + w() / 2.4 + 6, 90, 24);
@@ -1614,17 +1614,20 @@ test('the Play page knows when a panel is over the art: setting up has one, read
   assert.equal(setup.elements.get('page-home').classList.contains('stage-placed'), true);
 });
 
-test('ready to play, both logos are large and centred; a panel puts the chosen one small at the top', async () => {
+test('ready to play, all three titles are visible and only the chosen one moves to the setup band', async () => {
   const data = { ...state(), currentGame: games.summary('colosseum'), game: { ...state().game, needsUpdate: false } };
   const ui = await renderer(data), stage = stageWindow(ui);
   await ui.refresh();
-  assert.ok(stage.width('colosseum') > 400 && stage.width('xd') > 240, `${stage.width('colosseum')} and ${stage.width('xd')} wide`);
+  assert.ok(stage.width('colosseum') > 390 && stage.width('xd') > 240, `${stage.width('colosseum')} and ${stage.width('xd')} wide`);
+  assert.equal(stage.width('legacy'), stage.width('xd'));
+  assert.equal(stage.vars('game-legacy')['--x'], '918px');
   assert.ok(stage.top('colosseum') > 100, 'the chosen logo is down in the middle');
   assert.ok(Number.parseFloat(stage.vars('home-headline')['--top']) > stage.top('colosseum'), 'with the headline under it');
   Object.assign(data, { repoReady: false, binaryReady: false, config: { ...data.config, completedSetup: false } });
   await ui.refresh();
   assert.ok(stage.top('colosseum') < 10 && stage.width('colosseum') < 200, 'setting up, it is small at the top');
-  assert.ok(stage.width('xd') > 240, 'the other game\'s stays large');
+  assert.equal(stage.width('legacy'), stage.width('xd'));
+  assert.ok(stage.width('xd') > 220, 'the other game\'s stays large');
 });
 
 test('switching games tweens the logos, their Switch and the headline with the line\'s time and easing', async () => {
@@ -2167,13 +2170,35 @@ test('Settings can send logs any time, and has the switch for the offers', async
   assert.equal(ui.calls.filter(call => call[0] === 'sendReport').length, 1);
 });
 
+test('the third panel opens Shadow Legacy from XD without changing games, only on Play and while idle', async () => {
+  const data = { ...state(), currentGame: games.summary('xd'),
+    shadowLegacy: { files: { colosseum: {}, xd: {}, ultra: {} } } };
+  const ui = await renderer(data);
+  const dialog = ui.elements.get('legacy-setup');
+  await ui.click('nav-saves');
+  await ui.click('game-art-legacy');
+  assert.equal(dialog.open, false);
+  await ui.click('nav-play');
+  data.active = { label: 'Build game', startedAt: Date.now() };
+  await ui.refresh();
+  assert.equal(ui.elements.get('game-legacy').disabled, true);
+  await ui.click('game-art-legacy');
+  assert.equal(dialog.open, false);
+  data.active = null;
+  await ui.refresh();
+  await ui.click('game-art-legacy');
+  assert.equal(dialog.open, true);
+  assert.equal(ui.elements.get('game-art').dataset.active, 'xd');
+  assert.equal(ui.calls.some(([method]) => method === 'selectGame'), false);
+});
+
 test('Shadow Legacy setup opens before either port is installed and play no longer requires the cartridge after building', async () => {
   const data = newPlayer();
   data.repoReady = false;
   data.shadowLegacy = { files: { colosseum: {}, xd: {}, ultra: {} }, canBuild: false, installed: false, discs: false };
   const ui = await renderer(data);
   const get = id => ui.elements.get(id);
-  await ui.click('open-legacy');
+  await ui.click('game-legacy');
   assert.equal(get('legacy-setup').open, true);
   assert.equal(get('legacy-build').disabled, true);
   assert.equal(get('legacy-play').disabled, true);

@@ -119,43 +119,30 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 @media (max-width: 920px) { .topbar { gap: 14px; padding: 0 18px; } .viewport, .statusbar { padding-left: 18px; padding-right: 18px; } .brand { min-width: 160px; } .tab { padding: 0 9px; } }
 @media (prefers-reduced-motion: reduce) { .spinner, .progress-track.indeterminate #progress-fill, .status-icon.checking svg { animation-duration: 3s; } }
 
-/* The window's backdrop: both games, split by a diagonal (#game-art). The chosen game's side takes 70% in full colour,
-   the other 30%, faded; choosing the other moves the line across. Each is a painting made for the launcher: Colosseum's
-   desert train, and XD's S.S. Libra wrecked in the sand under the moon. */
-/* --split is where the line crosses the middle, and --slant how far it leans, each in hundredths of the window's width:
-   numbers, so the Play page's game buttons above the art can follow the line too (in vw). */
-@property --split { syntax: '<number>'; inherits: true; initial-value: 70; }
+/* The two dividers follow the logo positions from play-stage.js. */
+@property --split { syntax: '<percentage>'; inherits: true; initial-value: 40%; }
+@property --legacy-start { syntax: '<percentage>'; inherits: true; initial-value: 70%; }
 :root { background: #420d2b; }
-.shell { --split: 70; --slant: 7; --tween: .75s cubic-bezier(.7, 0, .25, 1); position: relative; isolation: isolate; background: #2a0b26; transition: --split var(--tween); }
-.shell:has(> .game-art[data-active="xd"]) { --split: 30; }
-.game-art { --at: calc(var(--split) * 1%); --lean: calc(var(--slant) * 1%); position: absolute; inset: 0; z-index: -1; overflow: hidden; background: #1a0f2c; }
-.game-art-side { position: absolute; inset: 0; transition: filter var(--tween); }
-.game-art-side[data-game="colosseum"] { clip-path: polygon(0 0, calc(var(--at) + var(--lean)) 0, calc(var(--at) - var(--lean)) 100%, 0 100%); }
-.game-art-side[data-game="xd"] { clip-path: polygon(calc(var(--at) + var(--lean)) 0, 100% 0, 100% 100%, calc(var(--at) - var(--lean)) 100%); }
-/* Each side's scene slides with the line, so what it shows stays in view on its narrow side. */
-.game-art-scene { position: absolute; inset: 0; }
-.game-art-side[data-game="colosseum"] .game-art-scene { translate: calc((var(--split) - 70) * .55%) 0;
-  background:
-    linear-gradient(180deg, #480a2d70 0%, #480a2d05 31%, #3f0926aa 100%),
-    linear-gradient(90deg, #420a28ac 0%, #420a282e 47%, transparent 80%),
-    url('assets/launcher-bg.png') 40% center / cover no-repeat; }
-/* XD's painting is no taller than the window below the title bar, so a narrow window still has the wreck from its
-   funnels to the moon; above it, the night sky's colour. */
-.game-art-side[data-game="xd"] .game-art-scene { translate: calc((var(--split) - 30) * .25%) 0;
-  background:
-    linear-gradient(180deg, #0a0f2a80 0%, #0a0f2a05 31%, #080b22a8 100%),
-    linear-gradient(270deg, #0a0f2a70 0%, #0a0f2a1a 40%, transparent 70%),
-    url('assets/xd-launcher-bg.png') 50% 100% / max(100%, calc((100vh - 58px) * 1.777)) auto no-repeat #151f36; }
-/* The side not chosen: faded, until the pointer is over it */
-.game-art[data-active="xd"] .game-art-side[data-game="colosseum"] { filter: grayscale(.6) brightness(.55); }
-.game-art[data-active="colosseum"] .game-art-side[data-game="xd"] { filter: grayscale(.5) brightness(.72); }
-.shell:not(.log-expanded):has(#page-home:not([hidden])) .game-art:not(.locked)[data-active="colosseum"] .game-art-side[data-game="xd"]:hover,
-.shell:not(.log-expanded):has(#page-home:not([hidden])) .game-art:not(.locked)[data-active="xd"] .game-art-side[data-game="colosseum"]:hover { filter: grayscale(.25) brightness(.78); cursor: pointer; }
-/* The line between them: a thin light with a soft glow */
-.game-art-edge { position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(180deg, #fff3d600 0%, #fff3d6d0 22%, #e4dcffd0 78%, #e4dcff00 100%);
-  clip-path: polygon(calc(var(--at) + var(--lean) - 1px) 0, calc(var(--at) + var(--lean) + 1px) 0, calc(var(--at) - var(--lean) + 1px) 100%, calc(var(--at) - var(--lean) - 1px) 100%);
-  filter: drop-shadow(0 0 6px #ffe7b0aa); }
+.shell { --tween: .75s cubic-bezier(.7, 0, .25, 1); position: relative; isolation: isolate; background: #2a0b26;
+  transition: --split var(--tween), --legacy-start var(--tween); }
+.game-art { position: absolute; inset: 0; z-index: -1; display: grid;
+  grid-template-columns: var(--split) calc(var(--legacy-start) - var(--split)) 1fr; background: #1a0f2c; }
+.game-art-side { position: relative; }
+.game-art-side + .game-art-side::after { content: ''; position: absolute; inset: 0 auto 0 -1px; width: 2px; pointer-events: none;
+  background: linear-gradient(180deg, #fff3d600 0%, #fff3d6d0 22%, #e4dcffd0 78%, #e4dcff00 100%); box-shadow: 0 0 6px #ffe7b077; }
+.game-art-scene { position: absolute; inset: 58px 0 0; background-size: cover; background-position: center;
+  transition: filter var(--tween); pointer-events: none; }
+#game-art-colosseum .game-art-scene { background-image: linear-gradient(#480a2d55, #480a2d05 31%, #3f0926aa), url('assets/launcher-bg.png'); background-position: 42% center; }
+.shell:has(.home-page.has-panel) #game-art[data-active="colosseum"] #game-art-colosseum .game-art-scene { filter: brightness(.76); }
+#game-art-xd .game-art-scene { background-image: linear-gradient(#0a0f2a55, #0a0f2a05 31%, #080b22a8), url('assets/xd-launcher-bg.png'); background-position: 66% center; }
+#game-art-legacy .game-art-scene { background-image: linear-gradient(#16053122, #18032b40 45%, #13062d44), url('assets/legacy-launcher-bg.png'); background-position: 64% center; }
+.game-art[data-active="xd"] #game-art-colosseum .game-art-scene,
+.game-art[data-active="colosseum"] #game-art-xd .game-art-scene { filter: grayscale(.16) brightness(.83); }
+.shell:not(.log-expanded):has(#page-home:not([hidden])) .game-art:not(.locked) :is(#game-art-legacy,
+  [data-active="xd"] #game-art-colosseum, [data-active="colosseum"] #game-art-xd):hover {
+  cursor: pointer;
+  & .game-art-scene { filter: brightness(1.05); }
+}
 /* On the Play page the art takes the clicks the page's own controls don't. */
 .viewport:has(> #page-home:not([hidden])), #page-home, #page-home .intro, #page-home .hero-spacer { pointer-events: none; }
 #page-home :is(.intro > *, .setup-flow, .launch-panel, .game-tab) { pointer-events: auto; }
@@ -176,12 +163,7 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .intro h1 { font-size: clamp(30px, 3.5vw, 44px); }
 .intro .eyebrow { color: #f6ddf0; }
 .intro #home-description { color: #fef1fa; font-size: clamp(14px, 1vw, 17px); }
-/* The games over their sides of the art: each one's logo from the player's disc (renderer.js showLogos), or its name
-   until that is read, and the button that chooses it. renderer.js layoutPlayStage places them (play-stage.js): the
-   other game's large and centred in its strip, with Switch under it; the chosen game's large and centred above Play
-   with the headline under it, or small at the top of its side while a panel (the setup steps) is over the art.
-   Choosing the other game, or a panel coming or going, moves them there with the line, by transforms (renderer.js
-   tweenPlayStage), and their fading takes the line's time and easing too (--tween). */
+/* The disc logos (or names) and Shadow Legacy's own title mark follow their panels. */
 .home-page { --logo-band: clamp(66px, 14vh, 160px); --page-left: 28px; position: relative; padding-top: calc(var(--logo-band) + 2px); }
 /* ready to play, nothing is at the top: the logo and the headline are over the art above Play */
 .home-page.ready-mode { padding-top: 0; }
@@ -204,9 +186,9 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .game-tab-state { display: grid; place-items: center; height: 24px; margin-top: 6px; font-size: 11px; font-weight: 800; letter-spacing: .06em; line-height: 16px; text-shadow: none; }
 .game-tab-state::before, .game-tab-state::after { grid-area: 1 / 1; transition: opacity var(--tween); }
 .game-tab-state::before { content: ''; width: 38px; height: 3px; border-radius: 3px; background: #ffc75a; box-shadow: 0 0 10px #ffc75a99; }
-.game-tab-state::after { content: 'Switch \203A'; padding: 3px 10px; border: 1px solid #ffffff5c; border-radius: 20px; background: #ffffff1a; color: #fff; }
+.game-tab-state::after { content: 'Switch \203A'; padding: 3px 10px; border: 1px solid #ffffff5c; border-radius: 20px; background: #180f29a1; color: #fff; }
 .game-tab[aria-pressed="true"] .game-tab-state::after, .game-tab[aria-pressed="false"] .game-tab-state::before { opacity: 0; }
-.game-tab[aria-pressed="false"] { opacity: .78; }
+.game-tab[aria-pressed="false"] { opacity: .96; }
 .game-tab[aria-pressed="false"]:hover:not(:disabled), .shell:has(#game-art-xd:hover) .game-tab[data-game="xd"][aria-pressed="false"]:not(:disabled),
 .shell:has(#game-art-colosseum:hover) .game-tab[data-game="colosseum"][aria-pressed="false"]:not(:disabled) { opacity: 1; background: #ffffff14; border-color: #ffffff30; }
 .game-tab[aria-pressed="true"] { cursor: default; }
@@ -216,37 +198,34 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .game-tab-logo { display: block; width: 100%; height: auto; filter: grayscale(0) brightness(1) drop-shadow(0 3px 12px #12051add); transition: filter var(--tween); }
 .game-tab-logo[hidden] { display: none; }
 .game-tab.has-logo .game-tab-art :is(small, strong, .game-tab-subtitle) { display: none; }
-.game-tab.has-logo[aria-pressed="false"] .game-tab-logo { filter: grayscale(.5) brightness(.75) drop-shadow(0 3px 12px #12051add); }
-.game-tab.has-logo[aria-pressed="false"]:hover:not(:disabled) .game-tab-logo { filter: grayscale(.2) brightness(.95) drop-shadow(0 3px 12px #12051add); }
-/* The headline, under the chosen game's logo (layoutPlayStage's --x): setting up, below the logo at the top of the page;
-   ready, only the status line shows (the logo names the game), under the logo wherever it is (--top, as wide as --max).
-   The chosen game's banner (Add to Steam) is on its side, at the window's edge; setting up, the headline is centred in
-   the room beside it (play-stage.js), and the banner drops its second line when that room is short. */
+.game-tab.has-logo[aria-pressed="false"] .game-tab-logo { filter: grayscale(.08) brightness(.98) drop-shadow(0 3px 12px #12051add); }
+.game-tab.has-logo[aria-pressed="false"]:hover:not(:disabled) .game-tab-logo { filter: grayscale(0) brightness(1.08) drop-shadow(0 3px 12px #12051add); }
+/* The headline follows the chosen logo. A Steam offer can take the setup
+   headline's place, keeping the two other titles clear even in a short window. */
 #page-home .intro { position: relative; min-height: 22px; }
 #page-home:not(.ready-mode) .intro { min-height: calc(clamp(30px, 3.5vw, 44px) * 1.1 + 25px); }
-#home-headline { position: absolute; top: 0; left: var(--x, 50%); translate: -50% 0; width: max-content; max-width: 60vw; text-align: center; }
+#home-headline { position: absolute; top: 0; left: var(--x, 50%); translate: -50% 0; width: max-content; max-width: calc(var(--chosen-width) - 36px); text-align: center; }
 #page-home.ready-mode .intro { position: static; }
 #page-home.ready-mode #home-headline { top: var(--top, 0px); max-width: var(--max, 60vw); }
-#page-home .intro-banners { margin-left: 0; margin-right: auto; }
-#page-home:not(.ready-mode) #home-headline { max-width: var(--max, 60vw); }
-/* a short window setting up: the step's own heading says it, so the headline goes (kept for screen readers) */
+#page-home .intro-banners { max-width: calc(var(--chosen-width) - 36px); margin: 0; position: relative; left: calc(var(--chosen-center) - var(--page-left)); translate: -50% 0; }
+#page-home:not(.ready-mode) .intro:has(#add-to-steam:not([hidden])) #home-headline { clip-path: inset(50%); }
 @media (max-height: 720px) {
   #page-home:not(.ready-mode) .intro { min-height: 0; }
-  #page-home:not(.ready-mode) .intro > div:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #page-home:not(.ready-mode) #home-headline { width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
-.shell:has(> .game-art[data-active="xd"]) #page-home .intro-banners { margin-left: auto; margin-right: 0; }
-/* Setting up, the steps and the button under them stay on the chosen game's side, clear of the line where it is
-   nearest (63% of the width at the window's foot for Colosseum, 37% at its head for XD), so the other game's logo has
-   its strip: as wide as fits there, and under the chosen game's logo where they can be. */
-#page-home:not(.ready-mode) :is(.setup-flow, .launch-panel) { --side-w: calc(63vw - 18px - var(--page-left)); align-self: flex-start;
-  margin-left: clamp(0px, 37.1vw - var(--page-left) - var(--flow-w) / 2, 63vw - 18px - var(--page-left) - var(--flow-w)); }
-#page-home:not(.ready-mode) .setup-flow { --flow-w: min(660px, var(--side-w)); width: var(--flow-w); }
-#page-home:not(.ready-mode) .launch-panel { --flow-w: min(620px, var(--side-w)); width: var(--flow-w); }
-/* (on XD's side, the page's own width, which a scroll bar narrows) */
-.shell:has(> .game-art[data-active="xd"]) #page-home:not(.ready-mode) :is(.setup-flow, .launch-panel) { --side-w: calc(100% + var(--page-left) - 37vw - 18px);
-  margin-left: clamp(37vw + 18px - var(--page-left), 67.1vw - var(--page-left) - var(--flow-w) / 2, 100% - var(--flow-w)); }
+#page-home :is(.setup-flow, .launch-panel) {
+  --flow-w: min(var(--flow-max, 620px), calc(var(--chosen-width) - 2 * var(--page-left)));
+  align-self: flex-start; width: var(--flow-w);
+  margin-left: calc(var(--chosen-center) - var(--page-left) - var(--flow-w) / 2);
+}
+#page-home .setup-flow { --flow-max: 660px; }
+#page-home.ready-mode .launch-panel { --flow-max: 580px; }
+@media (max-width: 1080px) {
+  .brand-games { display: none; }
+  .launch-primary .play { font-size: 21px; padding-inline: 8px; }
+}
 /* Reduced motion: no tween (renderer.js tweenPlayStage doesn't move the logos either), just where it ends */
-@media (prefers-reduced-motion: reduce) { .shell, .game-art-side, .game-tab, .game-tab-logo, .game-tab-state::before, .game-tab-state::after { transition-duration: .01s; } }
+@media (prefers-reduced-motion: reduce) { .shell, .game-art-scene, .game-tab, .game-tab-logo, .game-tab-state::before, .game-tab-state::after { transition-duration: .01s; } }
 /* XD's panels take its indigo; Play itself stays as it is */
 .shell:has(> .game-art[data-active="xd"]) .launch-panel { border-color: #a9a8ff6e; background: linear-gradient(135deg, #1d1a52f2, #43248ef0); box-shadow: 0 16px 36px #0a082490; }
 .shell:has(> .game-art[data-active="xd"]) .setup-step { border-color: #c4c3ff5e; background: #17143fe8; box-shadow: 0 10px 28px #0a082466; }
@@ -257,19 +236,14 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .launch-panel { flex: none; align-self: center; width: min(100%, 620px); padding: 16px 19px 14px; border-color: #e1a8d97d; background: linear-gradient(135deg, #551638f2, #8a0f6ff0); box-shadow: 0 16px 36px #33081b90; text-align: center; backdrop-filter: blur(14px); }
 .launch-primary { display: flex; align-items: stretch; gap: 9px; margin-top: 14px; }
 .play { display: block; width: 100%; min-width: 0 !important; min-height: 72px; margin-top: 14px; padding: 10px 20px; border-radius: 11px; background: #ffc75a; color: #461732; font-size: 26px; font-weight: 850; letter-spacing: -.035em; box-shadow: 0 4px 0 #b98127, 0 10px 20px #380b2340; }
-.legacy-entry { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; padding: 6px 12px; border-radius: 8px; background: transparent; color: white; font-size: 14px; font-weight: 700; }
-.legacy-entry:hover:not(:disabled) { background: #ffffff20; }
-.legacy-entry:focus-visible { outline-color: #ffc75a; }
-#setup-heading { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
-#setup-heading .setup-progress { flex: 1; margin: 0; }
-#setup-heading .legacy-entry { margin: 0; background: #35112bee; border-color: #ffda8680; }
-#setup-heading .legacy-entry:hover:not(:disabled) { background: #641450; }
+#game-legacy .game-tab-state { border: 1px solid #ffda86cc; border-radius: 20px; padding: 3px 12px; color: #ffe1a3;
+  background: #291035dc; font-size: 10px; text-transform: uppercase; letter-spacing: .1em; }
+#game-legacy .game-tab-state::before, #game-legacy .game-tab-state::after { content: none; }
+#game-legacy:hover:not(:disabled), .shell:has(#game-art-legacy:hover) #game-legacy:not(:disabled) { background: #ffffff14; border-color: #ffffff30; }
 #legacy-setup .helper { font-size: 12px; }
 .shell:not(.dark) #legacy-setup .helper { color: #71586a; }
 #legacy-play { background: #75155d; color: white; }
 #legacy-play:hover:not(:disabled) { background: #971f7a; }
-.legacy-entry svg { width: 20px; height: 20px; fill: none; stroke: #ffda86; stroke-width: 1.7; stroke-linejoin: round; }
-.legacy-entry span { border: 1px solid #ffda8699; border-radius: 5px; padding: 2px 5px; color: #ffe1a3; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; }
 .legacy-file { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; border-bottom: 1px solid #93778b55; font-size: 14px; }
 .legacy-file .helper { display: block; margin-top: 4px; overflow-wrap: anywhere; }
 .legacy-file button { flex: none; }
@@ -322,7 +296,7 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .setup-step .helper { color: #e3c8dd; }
 .setup-ready-note { margin-top: 20px; padding: 13px 15px; border: 1px solid #e4c9e75c; border-radius: 9px; background: #ffffff14; color: #dff6ed; font-size: 12px; }
 .launch-primary { margin-top: 0; }
-.ready-mode .launch-panel { width: min(100%, 580px); padding: 15px; }
+.ready-mode .launch-panel { padding: 15px; }
 .statusbar { flex-basis: 36px; padding: 0 28px; border-top: 1px solid #ffffff30; background: #420b28c7; color: #eed3e7; backdrop-filter: blur(16px); }
 .status-link { color: #fff0bf; }
 .status-icon:hover:not(:disabled) { background: #ffffff1f; color: #fff0bf; }
@@ -873,7 +847,6 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .discord-logo svg { width: 23px; height: 23px; fill: #fff; }
 .steam-logo { background: linear-gradient(135deg, #1b2838, #2a475e); }
 .steam-banner:disabled { opacity: .75; cursor: progress; }
-.steam-banner.compact small { display: none; }
 .discord-copy { display: grid; gap: 2px; }
 .discord-copy strong { font-size: 14px; font-weight: 750; letter-spacing: -.01em; }
 .discord-copy small { color: #d2eaf0; font-size: 11px; font-weight: 500; }
