@@ -76,7 +76,7 @@ After setup, the main screen is just **Play** and the tabs above it.
 - **Graphics** has presets (Low, Medium, High, Ultra and Steam Deck), the renderer (Vulkan or OpenGL, and Metal on Apple Silicon, where it is the default), picture sharpness up to 4×, anti-aliasing, filtering, upscaling, the HD textures and HD models.
 - **Controls** sets the keys and controller buttons for each GameCube button, and the sticks, triggers and rumble.
 - **Manage game** has game updates, rebuilding, the setup folder and disc file, and space cleanup.
-- **Launcher** has dark mode, automatic updates, crash reports and your launcher, game and tool versions for support.
+- **Launcher** has the launcher's language (English or Spanish), dark mode, automatic updates, crash reports and your launcher, game and tool versions for support.
 
 The search box above the tabs finds any setting by a word in its name or description (Ctrl+F, or Cmd+F on a Mac). A setting's description shows two lines, with **More** for the rest.
 

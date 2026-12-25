@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, net, screen, protocol, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog: systemDialog, shell, clipboard, net, screen, protocol, nativeImage } = require('electron');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -94,6 +94,7 @@ const modelFile = require('./model-file');
 const randomizer = require('./randomizer');
 const storyEdits = require('./story-edits');
 const languagePacks = require('./language-packs');
+const launcherText = require('./launcher-text');
 const titleLogo = require('./title-logo');
 const { retrying, httpError } = require('./retry');
 const savePokemon = require('./save-pokemon');
@@ -126,6 +127,8 @@ let window;
 let applyWindowZoom = null;
 let previewUiScale = null;
 let config;
+// The system's dialogs, in the launcher's language.
+const dialog = launcherText.dialogs(systemDialog, () => config?.settings?.launcherLanguage);
 const saveRun = randomizer.createSaveReader();
 // Each game's spoiler log is its own: a run of one game opened doesn't overwrite the other's.
 const spoilerFile = () => path.join(app.getPath('userData'), config.game === games.DEFAULT ? randomizer.SPOILER_FILE : `randomizer-spoiler-${config.game}.txt`);

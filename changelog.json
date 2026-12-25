@@ -53,7 +53,8 @@
       "Fixed XD's Pokédex leaving Generation 4 to 7 Pokémon out without a word when Colosseum's disc isn't set up: it now says to set up Colosseum's disc on the Play page first.",
       "Fixed Deoxys, Shaymin and Hoopa trying to learn every form's level-up moves regardless of their current form.",
       "Fixed Steam Deck's on-screen keyboard typing doubled letters in Steam Game Mode and controller buttons switching tabs or scrolling the launcher while typing in a text field.",
-      "Fixed a crash report on Linux and the Steam Deck when you closed the game with Stop in Steam, which 0.3.0 still showed. The launcher now runs from its own copy of about 300 MB in your cache folder, made the first time it opens after each update."
+      "Fixed a crash report on Linux and the Steam Deck when you closed the game with Stop in Steam, which 0.3.0 still showed. The launcher now runs from its own copy of about 300 MB in your cache folder, made the first time it opens after each update.",
+      "The launcher is available in Spanish: choose it under Settings → Launcher → Appearance → Launcher language."
     ],
     "game": [
       "Fixed Colosseum Spheal’s spots repeating across its body on Intel OpenGL graphics drivers.",

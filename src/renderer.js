@@ -8,6 +8,7 @@ let wizardStep = null;
 let directPlayShown = null;
 let openglOffer = null; // main.js offerOpengl
 let closeGameOffer = null; // main.js offerCloseGame
+let messageText = ''; // the message as written: the page may show it in another language (launcher-text.js)
 let setupPending = false;
 // The setup guide's page, and what finishing it does next (openSetupGuide)
 let guidePage = 0, guideThen = null;
@@ -783,7 +784,8 @@ $('copy-activity-log').addEventListener('click', async () => {
 
 function setMessage(text, error = false) {
   const box = $('message');
-  $('message-text').textContent = text || '';
+  messageText = text || '';
+  $('message-text').textContent = messageText;
   $('message-view-log').hidden = !error || !text;
   renderOpenglOffer();
   renderCloseGameOffer();
@@ -1402,6 +1404,7 @@ function refresh(data) {
   $('language-note').hidden = data.languagesReady !== false || config.settings.language === 'en';
   $('language-note').textContent = 'Update your game to play in this language. This version of the game plays in English.';
   for (const key of SELECTS) $(key).value = String(config.settings[key]);
+  window.launcherText?.use(config.settings.launcherLanguage);
   renderRanges();
   for (const key of SWITCHES) $(key).checked = config.settings[key];
   renderSantaHats();
@@ -1458,7 +1461,7 @@ function renderSantaHats(now = new Date()) {
 }
 
 // The settings that are a list or a range, and the ones that are a switch: each saves under its element's id.
-const SELECTS = ['ownModels', 'gen4Models', 'laterModels', 'difficultyLevels', 'difficultyLevelsFrom', 'difficultyTeam', 'difficultyShadows', 'buttonPrompts', 'promptPad', 'battleRules', 'widescreen', 'resolution', 'frameRate', 'vsync', 'fullscreenMode', 'exclusiveResolution', 'display', 'msaa', 'anisotropic', 'sharpen', 'brightness', 'aspect', 'presentFilter', 'fsrMode', 'textureLoading', 'renderer', 'hdText', 'expAllShare', 'shinyOdds', 'prizeMoney', 'pokeCoupons', 'language', 'pronouns', 'textSpeed', 'battleSpeed', 'fastForward', 'fastForwardSpeed', 'coopHero', 'coopSplit', 'coopPads', 'padMode', 'updateChannel', 'randomizerSeed', 'uiScale'];
+const SELECTS = ['ownModels', 'gen4Models', 'laterModels', 'difficultyLevels', 'difficultyLevelsFrom', 'difficultyTeam', 'difficultyShadows', 'buttonPrompts', 'promptPad', 'battleRules', 'widescreen', 'resolution', 'frameRate', 'vsync', 'fullscreenMode', 'exclusiveResolution', 'display', 'msaa', 'anisotropic', 'sharpen', 'brightness', 'aspect', 'presentFilter', 'fsrMode', 'textureLoading', 'renderer', 'hdText', 'expAllShare', 'shinyOdds', 'prizeMoney', 'pokeCoupons', 'language', 'pronouns', 'textSpeed', 'battleSpeed', 'fastForward', 'fastForwardSpeed', 'coopHero', 'coopSplit', 'coopPads', 'padMode', 'updateChannel', 'randomizerSeed', 'uiScale', 'launcherLanguage'];
 const SWITCHES = ['difficultyEvolve', 'smartTrainers', 'difficultySets', 'randomizer', 'randomizerStarters', 'randomizerShadow', 'randomizerTrainers', 'randomizerGifts', 'randomizerGen1', 'randomizerGen2', 'randomizerGen3', 'randomizerGen4', 'randomizerGen5', 'randomizerGen6', 'randomizerGen7', 'randomizerPacks', 'randomizerSimilar', 'randomizerNoLegendaries', 'randomizerNoRepeats', 'randomizerBaseForms', 'generation4Pokemon', 'generation6Pokemon', 'generation7Pokemon', 'fairyType', 'fullscreen', 'hudEdges', 'skipMovies', 'fastForwardSounds', 'muteAlarm', 'muteUnfocused', 'skipBattleAnimations', 'quickMoves', 'quickStatus', 'shinyShadow', 'shinyStarters', 'chooseHero', 'chooseStarters', 'tmNames', 'infiniteTms', 'premierBalls', 'mints', 'expAll', 'healAfterBattle', 'skipMovePrompt', 'noTradeEvolutions', 'abilityFree', 'cstickMove', 'partnerPass', 'battleLighting', 'santaHats', 'cryVolumeOwn', 'shadowAura', 'pokemonSizes', 'pokemonFollow', 'moveRelearner', 'skipMtBattleQuestion', 'coop', 'pokeSpotPool', 'overlay', 'backgroundInput', 'gbaAutoPower', 'gbaTradeAnytime', 'fxaa', 'textures', 'hdModels', 'shaderWarmup', 'autoUpdate', 'autoBackups', 'shareUsage', 'discordPresence', 'offerLogReports', 'darkMode'];
 
 // The languages: English, the launcher's packs and any found in the languages folder. One chosen and then
@@ -1722,6 +1725,7 @@ function runWizardAction(method) {
 
 function renderTheme() { $('shell').classList.toggle('dark', $('darkMode').checked); }
 $('darkMode').addEventListener('input', renderTheme);
+if (window.launcherText) $('launcherLanguage').replaceChildren(...window.launcherText.choices().map(([code, name]) => new Option(name, code)));
 $('uiScale').addEventListener('input', () => {
   renderRanges();
   window.colo.setUiScale?.(Number($('uiScale').value));
@@ -2092,7 +2096,8 @@ function offerUsumModels() {
 // Choose starters asks nothing in a randomized run that chooses the starters itself (host/starters.c), so while the
 // randomizer's Starters is on it's greyed out, saying why and how to have it back (Settings and the setup guide)
 function startersLockedText() {
-  return `Your randomizer chooses your ${$('randomizer-starters-title').textContent.toLowerCase()}. Turn off its ${$('randomizer-starters-title').textContent} to pick ${$('randomizer-starters-title').textContent === 'Starter' ? 'yours' : 'them'} yourself.`;
+  const one = chosenGame(current)?.id === 'xd', title = one ? 'Starter' : 'Starters';
+  return `Your randomizer chooses your ${title.toLowerCase()}. Turn off its ${title} to pick ${one ? 'yours' : 'them'} yourself.`;
 }
 function renderStartersLock(settings, data) {
   const locked = gameHas(data, 'randomizer') && Boolean(settings.randomizer && settings.randomizerStarters);
@@ -2559,7 +2564,7 @@ $('report-logs-send').addEventListener('click', async () => {
 function renderOpenglOffer() {
   const offeredFor = text => Boolean(openglOffer && text === openglOffer.message);
   for (const id of ['message-opengl', 'report-logs-use-opengl']) $(id).textContent = openglOffer?.again ? 'Use OpenGL and play again' : 'Use OpenGL';
-  $('message-opengl').hidden = !offeredFor($('message-text').textContent);
+  $('message-opengl').hidden = !offeredFor(messageText);
   $('report-logs-opengl').hidden = !offeredFor(reportOffer?.message);
 }
 async function useOpengl() {
@@ -2584,7 +2589,7 @@ window.colo.onOpenglOffer(offer => {
 // Close the old game, after Play found the game still running from before (main.js offerCloseGame): a button beside
 // that error, which ends the old game and plays.
 function renderCloseGameOffer() {
-  $('message-close-game').hidden = !(closeGameOffer && $('message-text').textContent === closeGameOffer.message);
+  $('message-close-game').hidden = !(closeGameOffer && messageText === closeGameOffer.message);
 }
 $('message-close-game').addEventListener('click', async () => {
   const offer = closeGameOffer;
@@ -2718,7 +2723,7 @@ $('steam-add-confirm').addEventListener('click', async () => {
   }
   // Play's offer plays afterwards, keeping the Steam message in view; an error stays to be read.
   if (play && !failed) {
-    const shown = $('message-text').textContent;
+    const shown = messageText;
     runWizardAction('launchGame');
     if (shown) setMessage(shown);
   }
@@ -3686,7 +3691,7 @@ async function updateGameNow() {
   renderUpdateUi();
   await updateOnly();
   if (!updateFlow) return;
-  if (current.game.needsUpdate) { failUpdate($('message-text').textContent || 'The game update stopped. The activity log says why.'); return; }
+  if (current.game.needsUpdate) { failUpdate(messageText || 'The game update stopped. The activity log says why.'); return; }
   if (updateFlow.other && !await updateOtherGame()) return;
   // done: the window says so if it's open; hidden, the message under Play does
   if ($('update-modal').open) { updateFlow.phase = 'done'; setMessage(''); renderUpdateUi(); }
@@ -3702,10 +3707,10 @@ async function updateOtherGame() {
   let problem = null;
   try {
     await chooseGame(other.id);
-    if (chosenGame(current).id !== other.id) problem = $('message-text').textContent || `Couldn't switch to ${other.name} to update it.`;
+    if (chosenGame(current).id !== other.id) problem = messageText || `Couldn't switch to ${other.name} to update it.`;
     else {
       await updateOnly();
-      if (current.game.needsUpdate) problem = $('message-text').textContent || `The ${other.name} update stopped. The activity log says why.`;
+      if (current.game.needsUpdate) problem = messageText || `The ${other.name} update stopped. The activity log says why.`;
     }
   } catch (error) { problem = errorText(error); }
   finally { if (chosenGame(current).id !== home) await chooseGame(home); }

@@ -10,6 +10,7 @@ const randomizer = require('./randomizer');
 const generations = require('./generations');
 const modelSources = require('./model-sources');
 const languagePacks = require('./language-packs');
+const launcherText = require('./launcher-text');
 const { normalizeChannel } = require('./update-channel');
 const { prependWindowsPath } = require('./windows-path');
 const { Disc, describe } = require('./disc');
@@ -346,6 +347,8 @@ function normalizeSettings(input = {}, platform = process.platform, arch = gameA
     darkMode: Boolean(input.darkMode),
     // Launcher UI and text zoom in percent (80% to 150%; 100 is unchanged).
     uiScale: numberSetting(input.uiScale, 100, 80, 150),
+    // The language of the launcher's own window (launcher-text.js); the game's is `language`.
+    launcherLanguage: launcherText.normalize(input.launcherLanguage),
     // Keys and controller buttons the player changed in Settings → Controls; the rest stay the game's defaults.
     keyBindings: bindings.normalize(input.keyBindings),
     padBindings: bindings.normalizePads(input.padBindings),
