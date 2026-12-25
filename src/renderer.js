@@ -840,7 +840,7 @@ function showWizardStep(data) {
   const required = requiredStep(data);
   if (required === 0) wizardStep = 0;
   else if (wizardStep === null || wizardStep === 0 || wizardStep > required) wizardStep = required;
-  const ready = wizardStep === 0;
+  const ready = legacySelected || wizardStep === 0;
   const downloadTextures = ready && data.binaryReady && needsTextureDownload(data);
   const home = $('page-home');
   const show = () => {
@@ -848,10 +848,11 @@ function showWizardStep(data) {
     // a panel over the art (the setup steps): the chosen game's logo goes small to the top for it (layoutPlayStage)
     home.classList.toggle('has-panel', !ready);
     $('setup-flow').hidden = ready;
-    $('home-title').textContent = ready ? chosenGame(data).name : 'Set up your game';
+    $('home-title').textContent = legacySelected ? 'Pokémon Shadow Legacy' : ready ? chosenGame(data).name : 'Set up your game';
     // ready, the game's logo or name above says which game it is; the heading stays for screen readers
     $('home-title').classList.toggle('visually-hidden', ready);
-    $('home-description').textContent = ready
+    $('home-description').textContent = legacySelected ? 'Return to Orre with Wes and Rui, three years after XD.'
+      : ready
       ? downloadTextures ? 'Set up HD visuals to finish setup.'
         : !data.binaryReady ? `This version of the game is not set up yet. Prepare & play gets it ready and starts it, or ▾ Prepare only gets it ready for later.`
         : data.game.needsUpdate ? `Game update${data.game.availableVersion ? ` ${data.game.availableVersion}` : ''} is ready. Your saves carry over.` : 'Ready when you are.'
@@ -883,7 +884,8 @@ function showWizardStep(data) {
   $('choose-repo-settings').hidden = data.portable;
   for (let step = 1; step <= 3; step++)
     $(`setup-step-${step}`).hidden = ready || step !== wizardStep;
-  if (ready) $('play').textContent = downloadTextures
+  if (legacySelected) $('play').textContent = legacyPlayable(data) ? '▶  Play Shadow Legacy' : 'Set up Shadow Legacy';
+  else if (ready) $('play').textContent = downloadTextures
     ? setupPending || data.active?.label === 'Install HD textures' ? 'Setting up…' : 'Finish HD setup'
     : !data.binaryReady ? '▶  Prepare & play'
       : data.game.needsUpdate && data.config.settings.autoUpdate ? '↻  Update & play' : '▶  Play';
@@ -901,9 +903,14 @@ function showWizardStep(data) {
   }
 }
 
+function legacyPlayable(data) {
+  return data.shadowLegacy?.installed && data.shadowLegacy.discs;
+}
 function renderLegacy(data) {
   const legacy = data.shadowLegacy;
   $('game-legacy').disabled = !legacy || Boolean(data.active) || setupPending;
+  $('legacy-manage').hidden = !legacySelected || !legacyPlayable(data);
+  $('legacy-manage').disabled = $('game-legacy').disabled;
   if (!legacy) return;
   for (const id of ['colosseum', 'xd', 'ultra']) {
     const { file, error } = legacy.files[id];
@@ -922,18 +929,15 @@ function renderLegacy(data) {
     : 'The first build downloads the tools and game source, then prepares all 807 Pokémon and the scenery. Plan for about 15 GB of free space. You can stop and resume the build.';
 }
 
-$('game-art-legacy').addEventListener('click', () => {
-  if (page === 'play' && !consoleExpanded) $('game-legacy').click();
-});
-$('game-legacy').addEventListener('click', async () => {
-  if (choosingGame) return;
+async function openLegacySetup() {
   try {
     await sync();
-    if ($('game-legacy').disabled || page !== 'play' || consoleExpanded) return;
+    if (!legacySelected || choosingGame || $('game-legacy').disabled || page !== 'play' || consoleExpanded) return;
     $('legacy-error').hidden = true;
     $('legacy-setup').showModal();
   } catch (error) { showError(error); }
-});
+}
+$('legacy-manage').addEventListener('click', openLegacySetup);
 for (const id of ['colosseum', 'xd', 'ultra']) {
   $(`legacy-${id}`).addEventListener('click', async () => {
     $('legacy-error').hidden = true;
@@ -952,9 +956,12 @@ $('legacy-build').addEventListener('click', async () => {
 });
 $('legacy-play').addEventListener('click', () => {
   $('legacy-setup').close();
+  playLegacy();
+});
+function playLegacy() {
   setConsoleFollowing(true);
   action('playShadowLegacy');
-});
+}
 
 let playMenuOpen = false;
 function renderPlayMenu(data) {
@@ -980,7 +987,7 @@ function renderPlayMenu(data) {
   const others = Object.entries({ 'menu-update-play': 'Update & play', 'menu-update-only': $('menu-update-only-label').textContent, 'menu-play-now': 'Play now' })
     .filter(([id]) => !$(id).hidden).map(([, item]) => item);
   // ▾ only when the menu has more than Play itself
-  const offered = data.romReady && wizardStep === 0 && others.length > 0;
+  const offered = !legacySelected && data.romReady && wizardStep === 0 && others.length > 0;
   $('play-more').hidden = !offered;
   $('play').classList.toggle('has-more', offered);
   $('play-more').disabled = Boolean(data.active) || setupPending;
@@ -1011,6 +1018,7 @@ function renderActivity(active) {
   if (usumNote) $('usum-note').textContent = usumNote;
   if (current) { renderPbrBanner({ ...current, active }); renderUsumBanner({ ...current, active }); }
   $('task-status').textContent = active ? taskName(active.label)
+    : legacySelected ? legacyPlayable(current) ? 'Ready to play' : 'Finish setup to play'
     : current?.binaryReady && needsTextureDownload(current) ? 'HD setup needed'
     : current?.game.needsUpdate && current.config.completedSetup ? 'Update ready'
     : $('page-home').classList.contains('ready-mode') ? 'Ready to play' : 'Finish setup to play';
@@ -1043,7 +1051,7 @@ const TITLE_IDS = [...GAME_IDS, 'legacy'];
 function showChosenGame(id) {
   const show = () => {
     $('game-art').dataset.active = id;
-    for (const each of GAME_IDS) $(`game-${each}`).setAttribute('aria-pressed', String(each === id));
+    for (const each of TITLE_IDS) $(`game-${each}`).setAttribute('aria-pressed', String(each === id));
   };
   // Move the logos with the panel boundaries.
   if ($('game-art').dataset.active !== id) tweenPlayStage(show); else show();
@@ -1082,7 +1090,7 @@ function renderGame(data) {
   }
   renderedGame = chosen.id;
   renderedPokedexKey = dexKey;
-  showChosenGame(choosingGame || chosen.id);
+  showChosenGame(choosingGame || (legacySelected ? 'legacy' : chosen.id));
   for (const id of GAME_IDS) $(`game-${id}`).disabled = locked;
   // the art can't be clicked to choose either while a task runs
   $('game-art').classList.toggle('locked', locked);
@@ -1190,14 +1198,22 @@ function renderPokemonText(chosen) {
 }
 
 // The line moves across as the game is chosen, before the launcher has switched to it; a failure puts it back.
+// Shadow Legacy has its own files and launch path. Keep the disc selection for the other tabs.
+let legacySelected = false;
 let choosingGame = null;
 async function chooseGame(id) {
-  if (chosenGame(current).id === id || choosingGame || $(`game-${id}`).disabled) return;
+  if (choosingGame || $(`game-${id}`).disabled || $('game-art').dataset.active === id) return;
   setMessage('');
+  if (id === 'legacy' || id === chosenGame(current).id) {
+    legacySelected = id === 'legacy';
+    refresh(current);
+    return;
+  }
   choosingGame = id;
   showChosenGame(id);
   try {
     const result = await window.colo.selectGame(id);
+    legacySelected = false;
     wizardStep = null;
     if (result?.config) refresh(result);
     await sync();
@@ -1209,11 +1225,13 @@ async function chooseGame(id) {
     if (current) renderGame(current);
   }
 }
-// The other game: what a controller's X (or Square) does on the Play page.
-function switchGame() { chooseGame(GAME_IDS.find(id => id !== chosenGame(current).id)); }
-for (const id of GAME_IDS) {
+// X (or Square) cycles through the panels from left to right.
+function switchGame() {
+  const ids = current.shadowLegacy ? TITLE_IDS : GAME_IDS;
+  chooseGame(ids[(ids.indexOf($('game-art').dataset.active) + 1) % ids.length]);
+}
+for (const id of TITLE_IDS) {
   $(`game-${id}`).addEventListener('click', () => chooseGame(id));
-  // the side of the art not chosen is the other game's, to click (the chosen side's clicks do nothing)
   $(`game-art-${id}`).addEventListener('click', () => { if (page === 'play' && !consoleExpanded) chooseGame(id); });
 }
 
@@ -1250,7 +1268,7 @@ function stageGeometry() {
   const home = $('page-home'), viewport = home.parentElement;
   if (home.hidden || !viewport || typeof window.getComputedStyle !== 'function') return null;
   const active = $('game-art').dataset.active, panel = home.classList.contains('has-panel');
-  const columns = window.ColoPlayStage.columns(active, panel);
+  const columns = window.ColoPlayStage.columns(active);
   const [left, right] = columns[active];
   // The backdrop slides. Measure the controls at their destination for tweenPlayStage.
   $('shell').style.setProperty('--split', columns.xd[0] + '%');
@@ -1261,7 +1279,7 @@ function stageGeometry() {
   if (!shell.width || !shell.height || !page.width) return null;
   // the page's own heights are from its top, and the window's across from its left; the page as it is when it isn't
   // scrolled (setting up, it can be)
-  const scroll = viewport.scrollTop || 0;
+  const scroll = viewport.scrollTop || 0, view = viewport.getBoundingClientRect();
   const play = $('launch-panel').getBoundingClientRect(), banner = $('add-to-steam'), bannerBox = banner.getBoundingClientRect();
   const aspect = {};
   for (const id of TITLE_IDS) {
@@ -1272,7 +1290,8 @@ function stageGeometry() {
     W: shell.width, active, panel, columns, aspect,
     playTop: play.top - page.top,
     // the window's foot
-    visibleBottom: viewport.getBoundingClientRect().bottom - page.top - scroll - 8,
+    visibleBottom: view.bottom - page.top - scroll - 8,
+    viewport: { top: view.top, bottom: view.bottom, right: viewport.clientWidth || view.width },
     banner: !banner.hidden && bannerBox.height ? {
       left: bannerBox.left - shell.left, right: bannerBox.right - shell.left, bottom: bannerBox.bottom - page.top
     } : null,
@@ -1301,7 +1320,7 @@ function layoutPlayStage() {
   }
   for (const id of TITLE_IDS) {
     const place = places[id], tab = $(`game-${id}`);
-    tab.style.setProperty('--x', px(place.cx - geometry.origin.x));
+    tab.style.setProperty('--x', px(place.cx - (id === geometry.active ? geometry.origin.x : 0)));
     tab.style.setProperty('--y', px(place.cy - place.h / 2));
     tab.style.setProperty('--w', px(place.w));
   }
@@ -1345,6 +1364,7 @@ function tweenPlayStage(change, { carry = false } = {}) {
 if (typeof ResizeObserver === 'function') {
   const observer = new ResizeObserver(() => layoutPlayStage());
   for (const id of ['page-home', 'launch-panel', 'add-to-steam']) observer.observe($(id));
+  observer.observe($('page-home').parentElement);
 }
 for (const id of TITLE_IDS) $(`game-logo-${id}`).addEventListener('load', () => layoutPlayStage());
 
@@ -1354,6 +1374,7 @@ function refresh(data) {
   const { config, platform } = data;
   renderGame(data);
   renderLegacy(data);
+  renderSteamBanner();
   syncLogos(config);
   $('platform').textContent = platform.name;
   $('repo-path').textContent = config.repo;
@@ -1402,7 +1423,9 @@ function refresh(data) {
   renderUpdateUi();
   const installedVersion = data.binaryReady ? data.game.installedVersion : null;
   const gameVersion = installedVersion || (data.binaryReady ? 'Version unavailable' : 'Not installed');
-  $('version-summary').textContent = `Launcher v${data.game.launcherVersion} · Game ${installedVersion || (data.binaryReady ? 'version unavailable' : 'not installed')}`;
+  const versionLabel = legacySelected ? 'Shadow Legacy early access'
+    : `Game ${installedVersion || (data.binaryReady ? 'version unavailable' : 'not installed')}`;
+  $('version-summary').textContent = `Launcher v${data.game.launcherVersion} · ${versionLabel}`;
   $('copy-versions').disabled = false;
   $('launcher-version').textContent = `v${data.game.launcherVersion}`;
   $('installed-game-version').textContent = gameVersion;
@@ -1590,7 +1613,7 @@ function renderGameSource(data) {
   // Under Play, so nobody plays a chosen source thinking it is this launcher's release.
   const ref = chosen?.override?.port?.ref || chosen?.override?.decomp?.ref || '';
   const commit = String(chosen?.version || '').replace(/^custom /, '');
-  $('play-source').hidden = !chosen;
+  $('play-source').hidden = legacySelected || !chosen;
   $('play-source-detail').textContent = [ref, commit !== ref && commit].filter(Boolean).join(' · ');
 }
 
@@ -2005,7 +2028,7 @@ function renderPbrBanner(data) {
   const missing = (pbr.wanted || 0) - (pbr.made || 0) - (pbr.outdated || 0) - (pbr.noCry || 0);
   // hidden while they're being made: the progress bar below shows that
   const show = Boolean(pbr.supported && pbr.wanted && pbr.disc && !making && (pbr.discProblem || pbr.outdated || pbr.noCry || (missing > 0 && pbr.made > 0)));
-  $('pbr-banner').hidden = !show;
+  $('pbr-banner').hidden = legacySelected || !show;
   if (!show) return;
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   // with Replace all models, the game's own Pokémon are among them
@@ -2089,7 +2112,7 @@ function renderUsumBanner(data) {
   const usum = data.usum || {}, making = Boolean(usumProgress(data.active));
   const missing = (usum.wanted || 0) - (usum.made || 0) - (usum.outdated || 0) - (usum.noCry || 0);
   const show = Boolean(usum.supported && usum.wanted && usum.rom && !making && (usum.romProblem || usum.outdated || usum.noCry || (missing > 0 && usum.made > 0)));
-  $('usum-banner').hidden = !show;
+  $('usum-banner').hidden = legacySelected || !show;
   if (!show) return;
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   $('usum-banner-title').textContent = usum.romProblem ? 'Your 3DS Pokémon ROM can\'t be used'
@@ -2692,7 +2715,7 @@ function steamBannerText() {
 }
 function renderSteamBanner() {
   const banner = $('add-to-steam'), text = steamBannerText();
-  banner.hidden = !steam.available && !steam.inSteam;
+  banner.hidden = legacySelected || (!steam.available && !steam.inSteam);
   banner.classList.toggle('in-steam', Boolean(steam.inSteam) && !steam.needsFix);
   banner.classList.toggle('needs-fix', Boolean(steam.needsFix));
   banner.disabled = !steam.available;
@@ -3113,6 +3136,8 @@ $('guide-all-settings').addEventListener('click', async () => {
 $('open-setup-guide').addEventListener('click', () => openSetupGuide());
 
 $('play').addEventListener('click', () => {
+  if (choosingGame) return;
+  if (legacySelected) return legacyPlayable(current) ? playLegacy() : openLegacySetup();
   if (wizardStep === 0) {
     if (current.setupGuideDue) openSetupGuide('play');
     else if (!askBeforePlay() && !offerSteam()) runWizardAction('launchGame');
@@ -3532,7 +3557,7 @@ function renderUpdateUi() {
   resumeUpdate();
   const plan = updatePlan();
   const item = U().chip(current, plan, updateFlow);
-  $('update-chip').hidden = !item;
+  $('update-chip').hidden = !item || (legacySelected && !plan.launcher && !updateFlow);
   if (item) {
     $('update-chip-label').textContent = item.label;
     $('update-chip').title = item.title;
@@ -3540,7 +3565,7 @@ function renderUpdateUi() {
   }
   if ($('update-modal').open) drawUpdateModal();
   // the card: once a launch, when an update is there, updates aren't automatic and nothing else is showing
-  const quiet = !document.querySelectorAll('.launcher-modal[open]').length && !current.active && !setupPending && wizardStep === 0;
+  const quiet = !legacySelected && !document.querySelectorAll('.launcher-modal[open]').length && !current.active && !setupPending && wizardStep === 0;
   if (!updateCardShown && !updateSnoozed && !updateFlow && U().hasUpdate(plan) && !current.config.settings.autoUpdate && current.config.completedSetup && quiet)
     showUpdateCard(plan);
   else if (updateCardOpen() && (updateFlow || !U().hasUpdate(plan))) $('update-card').hidePopover();

@@ -1,7 +1,7 @@
 {
   "beta": {
     "launcher": [
-      "Choose the new Shadow Legacy panel beside Colosseum and XD on the Play page to build and play the early access campaign with your US Colosseum and XD discs and a decrypted Ultra Sun or Ultra Moon cartridge image.",
+      "On the Play page, the selected game fills 75% of the window width. The other two logos stay centered in their panels. Select the moonlit port to build and play Shadow Legacy in early access with your US Colosseum and XD discs and a decrypted Ultra Sun or Ultra Moon cartridge image.",
       "Fixed Windows builds failing immediately with \"No such file or directory\" when your Windows account name or game folder has an apostrophe in it.",
       "Fixed following animations for the game's own Hitmontop, Seedot, Spheal, Shellder, Golem, Hitmonlee and Unown models so they stay right side up and keep their shape when walking and running.",
       "The held item search in Edit Pokémon now lists exact matches first and includes all items your settings allow, even items like Water Stone that have no effect when held.",

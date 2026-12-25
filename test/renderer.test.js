@@ -1618,16 +1618,18 @@ test('ready to play, all three titles are visible and only the chosen one moves 
   const data = { ...state(), currentGame: games.summary('colosseum'), game: { ...state().game, needsUpdate: false } };
   const ui = await renderer(data), stage = stageWindow(ui);
   await ui.refresh();
-  assert.ok(stage.width('colosseum') > 390 && stage.width('xd') > 240, `${stage.width('colosseum')} and ${stage.width('xd')} wide`);
+  assert.equal(stage.vars('page-home')['--chosen-width'], '75vw');
+  assert.equal(stage.width('colosseum'), 534.6);
+  assert.equal(stage.width('xd'), 108);
   assert.equal(stage.width('legacy'), stage.width('xd'));
-  assert.equal(stage.vars('game-legacy')['--x'], '918px');
-  assert.ok(stage.top('colosseum') > 100, 'the chosen logo is down in the middle');
+  assert.equal(stage.vars('game-legacy')['--x'], '1012.5px');
+  assert.ok(stage.top('colosseum') > 50, 'the chosen logo is down in the middle');
   assert.ok(Number.parseFloat(stage.vars('home-headline')['--top']) > stage.top('colosseum'), 'with the headline under it');
   Object.assign(data, { repoReady: false, binaryReady: false, config: { ...data.config, completedSetup: false } });
   await ui.refresh();
   assert.ok(stage.top('colosseum') < 10 && stage.width('colosseum') < 200, 'setting up, it is small at the top');
   assert.equal(stage.width('legacy'), stage.width('xd'));
-  assert.ok(stage.width('xd') > 220, 'the other game\'s stays large');
+  assert.equal(stage.width('xd'), 108);
 });
 
 test('switching games tweens the logos, their Switch and the headline with the line\'s time and easing', async () => {
@@ -2170,7 +2172,7 @@ test('Settings can send logs any time, and has the switch for the offers', async
   assert.equal(ui.calls.filter(call => call[0] === 'sendReport').length, 1);
 });
 
-test('the third panel opens Shadow Legacy from XD without changing games, only on Play and while idle', async () => {
+test('the third panel selects Shadow Legacy without switching discs, only on Play and while idle', async () => {
   const data = { ...state(), currentGame: games.summary('xd'),
     shadowLegacy: { files: { colosseum: {}, xd: {}, ultra: {} } } };
   const ui = await renderer(data);
@@ -2187,7 +2189,14 @@ test('the third panel opens Shadow Legacy from XD without changing games, only o
   data.active = null;
   await ui.refresh();
   await ui.click('game-art-legacy');
+  assert.equal(dialog.open, false);
+  assert.equal(ui.elements.get('game-art').dataset.active, 'legacy');
+  assert.equal(ui.elements.get('game-legacy')['aria-pressed'], 'true');
+  assert.equal(ui.elements.get('play-more').hidden, true);
+  await ui.click('play');
   assert.equal(dialog.open, true);
+  dialog.close();
+  await ui.click('game-xd');
   assert.equal(ui.elements.get('game-art').dataset.active, 'xd');
   assert.equal(ui.calls.some(([method]) => method === 'selectGame'), false);
 });
@@ -2199,6 +2208,9 @@ test('Shadow Legacy setup opens before either port is installed and play no long
   const ui = await renderer(data);
   const get = id => ui.elements.get(id);
   await ui.click('game-legacy');
+  assert.equal(get('setup-flow').hidden, true);
+  assert.equal(get('play').textContent, 'Set up Shadow Legacy');
+  await ui.click('play');
   assert.equal(get('legacy-setup').open, true);
   assert.equal(get('legacy-build').disabled, true);
   assert.equal(get('legacy-play').disabled, true);
@@ -2226,4 +2238,23 @@ test('Shadow Legacy setup opens before either port is installed and play no long
   await ui.click('legacy-play');
   assert.ok(launched);
   assert.equal(get('legacy-setup').open, false);
+});
+
+test('a controller can select Shadow Legacy and launch an installed game directly or manage its files', async () => {
+  const data = { ...state(), currentGame: games.summary('xd'),
+    shadowLegacy: { files: { colosseum: {}, xd: {}, ultra: {} }, installed: true, discs: true } };
+  const ui = await renderer(data), stage = stageWindow(ui);
+  await ui.refresh();
+  ui.gamepad.actions.alternate();
+  assert.equal(stage.vars('page-home')['--chosen-center'], '62.5vw');
+  assert.equal(stage.vars('page-home')['--chosen-width'], '75vw');
+  assert.equal(ui.elements.get('legacy-manage').hidden, false);
+  await ui.click('legacy-manage');
+  assert.equal(ui.elements.get('legacy-setup').open, true);
+  ui.elements.get('legacy-setup').close();
+  let launched = false;
+  ui.window.colo.playShadowLegacy = async () => { launched = true; };
+  await ui.click('play');
+  assert.ok(launched);
+  assert.equal(ui.elements.get('legacy-setup').open, false);
 });
