@@ -293,6 +293,8 @@ function normalizeSettings(input = {}, platform = process.platform, arch = gameA
     // A Shadow Pokémon's black aura stays on it all battle once you know it's one (host/shadowaura.c), in both games. Off
     // unless turned on.
     shadowAura: Boolean(input.shadowAura),
+    xdShadowMoves: input.xdShadowMoves === true,
+    xdShadowDamage: input.xdShadowDamage === true,
     // Every Pokémon's battle model is drawn at the size its personality gives it, in both games, Microscopic to Gigantic
     // (host/pokemonsize.c). Off unless turned on.
     pokemonSizes: Boolean(input.pokemonSizes),
@@ -531,6 +533,7 @@ const FEATURE_ENVIRONMENT = {
   battleLighting: ['COLO_BATTLE_LIGHT'],
   santaHats: ['COLO_SANTA_HATS'],
   shadowAura: ['COLO_SHADOW_AURA'],
+  xdShadowMoves: ['COLO_XD_SHADOW_MOVES', 'COLO_XD_SHADOW_DAMAGE'],
   pokemonSizes: ['COLO_POKEMON_SIZES'],
   follower: ['COLO_FOLLOWER', 'COLO_POKEMON_WALKS'],
   muteAlarm: ['COLO_MUTE_ALARM'],
@@ -632,6 +635,8 @@ function buildEnvironment(settings, disc, root, { customTextures = null, pbrText
   else delete env.COLO_SANTA_HATS;
   // Said either way: unset is off in the game, but was on in the games Beta built before it changed.
   env.COLO_SHADOW_AURA = settings.shadowAura ? '1' : '0';
+  env.COLO_XD_SHADOW_MOVES = settings.xdShadowMoves ? '1' : '0';
+  env.COLO_XD_SHADOW_DAMAGE = settings.xdShadowMoves && settings.xdShadowDamage ? '1' : '0';
   if (settings.pokemonSizes) env.COLO_POKEMON_SIZES = '1';
   if (settings.pokemonFollow) env.COLO_FOLLOWER = '1';
   if (settings.pokeSpotPool === false) env.COLO_POKESPOT_POOL = '0';

@@ -10,7 +10,7 @@ const path = require('node:path');
 const FEATURES = ['online', 'generations', 'randomizer', 'widescreen', 'hdText', 'hdModels', 'hdTextures', 'languagePacks',
   'discordPresence', 'storyParty', 'pcBoxes', 'gbaLink', 'quickMoves', 'battleSpeed', 'fastForward', 'skipMovies', 'starters',
   'shiny', 'shinyStarters', 'pokemonPacks', 'pbrAssets', 'pokedex', 'jukebox', 'teamBuilder', 'gciSaves', 'tmNames', 'playAs', 'customize',
-'partnerPass', 'moveRelearner', 'pokeSpots', 'infiniteTms', 'expAll', 'healAfterBattle', 'skipMovePrompt', 'cstickMove', 'coop', 'shinyOdds', 'difficulty', 'battleLighting', 'santaHats', 'shadowAura', 'pokemonSizes', 'follower', 'ecard', 'mtBattleQuestion', 'premierBalls', 'mints', 'rewards', 'muteAlarm', 'soundtrack',
+'partnerPass', 'moveRelearner', 'xdShadowMoves', 'pokeSpots', 'infiniteTms', 'expAll', 'healAfterBattle', 'skipMovePrompt', 'cstickMove', 'coop', 'shinyOdds', 'difficulty', 'battleLighting', 'santaHats', 'shadowAura', 'pokemonSizes', 'follower', 'ecard', 'mtBattleQuestion', 'premierBalls', 'mints', 'rewards', 'muteAlarm', 'soundtrack',
   'storyEditor'];
 
 const GAMES = {

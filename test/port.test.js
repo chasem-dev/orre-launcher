@@ -1107,3 +1107,21 @@ test('uiScale, muteUnfocused, abilityFree and noTradeEvolutions normalize and pa
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('XD Shadow moves are opt-in for Colosseum only', () => {
+  const env = (value, game = 'colosseum') => port.buildEnvironment(
+    port.normalizeSettings({ xdShadowMoves: value }), 'disc', '/port', { game });
+  assert.equal(env(undefined).COLO_XD_SHADOW_MOVES, '0');
+  assert.equal(env(false).COLO_XD_SHADOW_MOVES, '0');
+  assert.equal(env(true).COLO_XD_SHADOW_MOVES, '1');
+  assert.equal(env(true, 'xd').COLO_XD_SHADOW_MOVES, undefined);
+});
+
+test('XD Shadow damage follows the parent switch without losing the preference', () => {
+  for (const xdShadowMoves of [true, false]) for (const xdShadowDamage of [true, false, undefined]) {
+    const settings = port.normalizeSettings({ xdShadowMoves, xdShadowDamage });
+    assert.equal(settings.xdShadowDamage, Boolean(xdShadowDamage));
+    assert.equal(port.buildEnvironment(settings, 'disc', '/port').COLO_XD_SHADOW_DAMAGE, xdShadowMoves && xdShadowDamage ? '1' : '0');
+    assert.equal(port.buildEnvironment(settings, 'disc', '/port', { game: 'xd' }).COLO_XD_SHADOW_DAMAGE, undefined);
+  }
+});
