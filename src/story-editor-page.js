@@ -7,6 +7,7 @@
 // and while the two teams match, a change to one goes to the other too. A Shadow Pokémon is one Pokémon wherever it's
 // met, so a change to it shows in every battle it's in. The version marked to play with is what the game's story uses.
 
+import { speciesEditor } from './story-species-page.js';
 import { portraitHtml, fillPortraits } from './trainer-portraits.js';
 
 const $ = id => document.getElementById(id);
@@ -17,6 +18,7 @@ const NEW_NAME = 'My edits';
 const STAT_SHORT = ['HP', 'Atk', 'Def', 'SpA', 'SpD', 'Spe'];
 const RESULTS = 120;
 
+let speciesPanel;
 let state = null;          // { game, data, versions, active, takesEdits }
 let visible = false, loading = null, view = 'places';
 let room = null, openAreas = new Set(), shadowId = null, addedShadow = null, shopId = null;
@@ -64,6 +66,7 @@ function baseStatus() {
     const n = version.summary?.[field];
     if (n) parts.push(field === 'quotes' ? `${plural(n, 'trainer')} with quotes` : plural(n, label));
   }
+  if (version.summary?.species) parts.push(`${version.summary.species} species`);
   const playing = state.active === version.id ? 'You play with this version, except in online co-op, which plays the disc as it is.' : state.active ? 'You play with another version.' : 'You play without edits: turn on Play with this version to use it.';
   return `${parts.join(', ')} changed. ${playing}`;
 }
@@ -183,6 +186,7 @@ function prepare() {
     items: new Map(items.map(each => [each.id, each])), trainers: new Map(state.data.trainers.map(each => [each.key, each])),
     rooms: new Map(), cards: new Map(), people: new Map(), pairs: new Map(), met: new Map(), shops: new Map(), firstRoom: null
   };
+  speciesPanel = speciesEditor({ data: state.data, lookup, current, editable, changed, renderDetail, sprite, escape, setStatus });
   const places = state.data.places || [];
   places.forEach((area, number) => {
     area.number = area.other ? null : number + 1;
@@ -293,7 +297,7 @@ const pricesTaken = () => state.data.later?.prices?.ok !== false;
 // storyAbilities: Breloom's Poison Heal under generation 4's rules, its hidden Technician), else the disc's or its
 // pack's names. Slot 2 is its hidden ability, `off` while the Hidden abilities mechanic is.
 function abilitiesOf(species) {
-  const ruled = state.data.later?.abilities?.[species];
+  const ruled = speciesPanel.abilityChoices(species) || state.data.later?.abilities?.[species];
   if (ruled?.length) return ruled;
   return (lookup.species.get(species)?.abilities || []).map((name, slot) => name ? { slot, name } : null).filter(Boolean);
 }
@@ -409,10 +413,10 @@ function renderViews() {
     button.setAttribute('aria-selected', String(on));
     button.classList.toggle('on', on);
   }
-  const counts = { chests: state.data.chests.length, spots: state.data.spots.length, tms: state.data.tms.length, places: state.data.places?.reduce((n, area) => n + area.rooms.reduce((m, place) => m + place.cards.length, 0), 0) || 0,
+  const counts = { species: speciesPanel.count, chests: state.data.chests.length, spots: state.data.spots.length, tms: state.data.tms.length, places: state.data.places?.reduce((n, area) => n + area.rooms.reduce((m, place) => m + place.cards.length, 0), 0) || 0,
     shadows: Object.keys(state.data.shadows).length + (runOn() ? runExtraShadows().length : addedShadows().length), shops: state.data.shops.filter(shop => !shop.locked).length };
   for (const [name, count] of Object.entries(counts)) { const small = document.querySelector(`#story-views [data-view="${name}"] small`); if (small) small.textContent = count; }
-  $('story-search').placeholder = fieldView() ? { chests: 'Search places or items', tms: 'Search TMs or moves', spots: 'Search spots or Pokémon' }[view] : view === 'places' ? 'Search trainers or Pokémon' : view === 'shadows' ? 'Search Shadow Pokémon' : 'Search shops or items';
+  $('story-search').placeholder = view === 'species' ? 'Search name, number or type' : fieldView() ? { chests: 'Search places or items', tms: 'Search TMs or moves', spots: 'Search spots or Pokémon' }[view] : view === 'places' ? 'Search trainers or Pokémon' : view === 'shadows' ? 'Search Shadow Pokémon' : 'Search shops or items';
 }
 
 const speciesName = id => lookup.species.get(id)?.name || '?';
@@ -427,7 +431,8 @@ const teamWords = trainer => trainer.team.map((_, k) => shownMember(trainer, k))
 function renderList() {
   if (!state) return;
   const list = $('story-list'), scroll = list.scrollTop, q = query();
-  if (view === 'places') list.innerHTML = q ? searchHtml(q) : treeHtml();
+  if (view === 'species') list.innerHTML = speciesPanel.list(q);
+  else if (view === 'places') list.innerHTML = q ? searchHtml(q) : treeHtml();
   else if (view === 'shadows') list.innerHTML = shadowListHtml(q);
   else if (fieldView()) list.innerHTML = fieldListHtml(q);
   else list.innerHTML = shopListHtml(q);
@@ -570,7 +575,7 @@ function fieldHtml() {
       ${isAvailable(lookup.items, value.item) ? '' : `<p class="helper">This chest keeps its original contents until you have ${escape(itemNeeds(lookup.items.get(value.item)))}.</p>`}`;
   } else {
     const enabled = lookup.moves.has(value) && isAvailable(lookup.moves, value);
-    body = `<p class="helper">Changing TM01–50 affects every copy and keeps the same learners. TM51–184 have fixed moves. Add them under Shops or Chests.</p>
+    body = `<p class="helper">Changing TM01–50 affects every copy. TM51–184 have fixed moves. Choose which Pokémon can learn each TM under Base Pokémon.</p>
       ${control('move', 'Move taught', options.moves.replace('<option value="0">—</option>', ''), value, enabled)}
       ${enabled ? '' : '<p class="helper">Enable this move’s generation to replace the original move.</p>'}`;
   }
@@ -612,7 +617,8 @@ function changeField(target) {
 function renderDetail() {
   if (!state) return;
   const detail = $('story-detail');
-  if (view === 'places') detail.innerHTML = roomHtml(lookup.rooms.get(room));
+  if (view === 'species') detail.innerHTML = speciesPanel.detail();
+  else if (view === 'places') detail.innerHTML = roomHtml(lookup.rooms.get(room));
   else if (view === 'shadows') detail.innerHTML = addedShadow && !runOn() ? addedShadowHtml(addedShadow) : shadowHtml(shadowId);
   else if (fieldView()) detail.innerHTML = fieldHtml();
   else detail.innerHTML = shopId === null ? `<div class="se-empty"><p>Choose a shop to change what it sells and what each item costs.</p><p class="helper">${escape(PRICE_NOTE)}</p></div>`
@@ -823,7 +829,7 @@ function fillValues(html) {
 // ---- a move slot's list ----
 // The page's own list with a search, in place of the <select>'s: that one takes every key while it's open, so
 // Backspace never reached the page. Backspace on an empty search empties the slot (its "—"). The <select> keeps the value.
-const MOVE_SLOT = 'select[data-field="moves"], select[data-field="shadowMoves"]';
+const MOVE_SLOT = 'select[data-field="moves"], select[data-field="shadowMoves"], select[data-species-move]';
 let movePicker = null;   // { select, box }
 function closeMovePicker(refocus = true) {
   if (!movePicker) return;
@@ -844,6 +850,11 @@ function openMovePicker(select) {
   box.className = 'se-move-list';
   box.innerHTML = `<input class="pokedex-search" type="text" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="se-move-rows" placeholder="Search moves" spellcheck="false" autocomplete="off" aria-label="Search ${escape(select.getAttribute('aria-label'))}"><div id="se-move-rows" role="listbox"></div>`;
   const search = box.firstElementChild, rows = box.lastElementChild;
+  if (select.hasAttribute('data-species-move') && select.options.length === 1) {
+    const v = select.value;
+    select.insertAdjacentHTML('beforeend', options.moves);
+    for (const o of [...select.options].slice(1)) if (o.value === '0' || o.value === v) o.remove();
+  }
   const choices = [...select.options].filter(option => !option.disabled).map(option => ({ option, name: option.text.toLowerCase() }));
   let shown = [], active = 0;
   const highlight = i => {
@@ -871,7 +882,7 @@ function openMovePicker(select) {
       highlight(Math.max(0, Math.min(shown.length - 1, active + step)));
     } else if (event.key === 'Enter' && shown[active]) setMoveSlot(select, shown[active].value);
     // (a fresh press: one held to wipe the search repeats into the empty search)
-    else if (event.key === 'Backspace' && !event.repeat && !search.value) setMoveSlot(select, '0');
+    else if (event.key === 'Backspace' && !select.hasAttribute('data-species-move') && !event.repeat && !search.value) setMoveSlot(select, '0');
     else if (event.key === 'Escape') closeMovePicker();
     else return;
     event.preventDefault();
@@ -1034,7 +1045,7 @@ function mirror(trainer, partner, k) {
 
 // What it knows at `level` from leveling up: its last four moves learned by then
 function levelUpMoves(speciesId, level) {
-  const learned = (lookup.species.get(speciesId)?.learnset || []).filter(([at]) => at <= level).map(([, move]) => move);
+  const learned = (speciesPanel.learnset(speciesId) || lookup.species.get(speciesId)?.learnset || []).filter(([at]) => at <= level).map(([, move]) => move);
   const moves = [...new Set(learned.reverse())].slice(0, 4).reverse();
   while (moves.length < 4) moves.push(0);
   return moves;
@@ -1273,6 +1284,11 @@ function updateBulkCount(bulk) {
 
 function onDetailClick(event) {
   const target = event.target;
+  if (view === 'species') {
+    const button = target.closest('[data-sp-action]');
+    if (button) speciesPanel.click(button);
+    return;
+  }
   const bulkSelect = target.closest('[data-bulk-select]');
   if (bulkSelect) {
     const bulk = bulkSelect.closest('.se-shop-bulk'), mode = bulkSelect.dataset.bulkSelect;
@@ -1343,6 +1359,7 @@ function wire() {
     const button = event.target.closest('[data-view]');
     if (!button || !state || button.dataset.view === view) return;
     view = button.dataset.view;
+    $('story-list').scrollTop = $('story-detail').scrollTop = 0;
     $('story-search').value = '';
     open = null;
     renderViews();
@@ -1352,7 +1369,7 @@ function wire() {
   $('story-search').addEventListener('input', () => renderList());
   $('story-search').addEventListener('keydown', event => {
     if (event.key !== 'Enter') return;
-    const first = $('story-list').querySelector('button[data-room], button[data-shadow], button[data-added-shadow], button[data-shop-entry], button[data-field-entry]');
+    const first = $('story-list').querySelector('button[data-room], button[data-shadow], button[data-added-shadow], button[data-shop-entry], button[data-field-entry], button[data-species-entry]');
     if (first) { event.preventDefault(); first.click(); }
   });
   $('story-show').addEventListener('click', event => {
@@ -1367,6 +1384,11 @@ function wire() {
   });
   $('story-list').addEventListener('click', event => {
     const target = event.target;
+    const selected = target.closest('[data-species-entry]');
+    if (selected) {
+      speciesPanel.select(Number(selected.dataset.speciesEntry));
+      renderList(); renderDetail(); $('story-detail').scrollTop = 0; return;
+    }
     const area = target.closest('[data-area]'), place = target.closest('[data-room]');
     const shadow = target.closest('[data-shadow]'), addedBtn = target.closest('[data-added-shadow]'), shop = target.closest('[data-shop-entry]');
     const entry = target.closest('[data-field-entry]');
@@ -1391,6 +1413,7 @@ function wire() {
   });
   $('story-detail').addEventListener('input', event => {
     const input = event.target;
+    if (input.matches('[data-sp^="stats."]')) { speciesPanel.stat(input); return; }
     if (input.matches('.se-bulk-search')) {
       const q = input.value.trim().toLowerCase();
       for (const row of input.closest('.se-shop-bulk').querySelectorAll('.se-bulk-row'))
@@ -1416,6 +1439,7 @@ function wire() {
     changed();
   });
   $('story-detail').addEventListener('change', event => {
+    if (event.target.matches('[data-sp]')) { speciesPanel.change(event.target); return; }
     if (event.target.matches('[data-bulk-item]')) { updateBulkCount(event.target.closest('.se-shop-bulk')); return; }
     if (event.target.matches('[data-field-change]')) { changeField(event.target); return; }
     if (event.target.matches('[data-price-item]')) onPriceChange(event.target);

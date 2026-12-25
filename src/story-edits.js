@@ -20,6 +20,7 @@ const { Disc } = require('./disc');
 const fsys = require('./fsys');
 const pokedex = require('./pokedex');
 const xdDisc = require('./xd-disc');
+const speciesEdits = require('./story-species');
 
 const FORMAT = 'orre-story-edits';
 const FORMAT_VERSION = 1;
@@ -252,7 +253,7 @@ function readColosseum(disc) {
     const at = COLO.species.offset + id * COLO.species.size, name = messages.get(data.readUInt32BE(at + 0x18));
     if (!data.readUInt16BE(at + 0x12) || !name) continue;
     const abilities = [data[at + 0x32], data[at + 0x33]].map(ability => ability ? clean(messages.get(3100 + ability)) : '');
-    species.push({ id, name: clean(name), nameId: data.readUInt32BE(at + 0x18), national: data.readUInt16BE(at + 0x12), abilities, learnset: learnset(data, at + 0xba),
+    species.push({ id, name: clean(name), nameId: data.readUInt32BE(at + 0x18), national: data.readUInt16BE(at + 0x12), abilities, profile: speciesEdits.profile(data, at), learnset: learnset(data, at + 0xba),
       types: typesAt(data, at + 0x30), sprite: sprite(data.readUInt32BE(at + 0x110)) });
   }
   if (species[0]?.name !== 'Bulbasaur') throw new Error('The Pokémon data on this disc isn\'t where it should be.');
@@ -356,7 +357,7 @@ function readXd(disc) {
     if (!data.readUInt16BE(at + 0x12) || !name) continue;
     const abilities = [data[at + 0x32], data[at + 0x33]].map(ability => ability ? clean(messages.get(3100 + ability) || '') : '');
     const stem = `body${String(id).padStart(3, '0')}`;
-    species.push({ id, name: clean(name), national: data.readUInt16BE(at + 0x12), abilities, learnset: learnset(data, at + 0xc4), types: typesAt(data, at + 0x30), sprite: sprite(null, stem) || sprite(null, `${stem}a`) });
+    species.push({ id, name: clean(name), national: data.readUInt16BE(at + 0x12), abilities, profile: speciesEdits.profile(data, at, true), learnset: learnset(data, at + 0xc4), types: typesAt(data, at + 0x30), sprite: sprite(null, stem) || sprite(null, `${stem}a`) });
   }
   if (species[0]?.name !== 'Bulbasaur') throw new Error('The Pokémon data on this disc isn\'t where it should be.');
   const moves = [];
@@ -810,6 +811,7 @@ function normalizeVersion(input, data = null) {
     if (!item || price.price !== own.price || price.coupons !== own.coupons) version.prices[id] = price;
   }
   normalizeExtras(input, version, data, known);
+  version.species = speciesEdits.normalize(input?.species, data, data && idsOf(data));
   return version;
 }
 
@@ -877,7 +879,7 @@ function normalizeStore(input) {
 function exportVersion(version, game) {
   return { format: FORMAT, formatVersion: FORMAT_VERSION, game, name: version.name, exported: new Date().toISOString(),
     trainers: version.trainers, shadows: version.shadows, shops: version.shops, prices: version.prices || {},
-    quotes: version.quotes, spots: version.spots, chests: version.chests, tms: version.tms };
+    species: version.species, quotes: version.quotes, spots: version.spots, chests: version.chests, tms: version.tms };
 }
 
 // A shared file, as a new version of this game's (its values checked against the disc)
@@ -1059,6 +1061,7 @@ function compileEdits(data, version) {
       else skipped.moves++;
     }
   }
+  speciesEdits.compile(data, idsOf(data), version.species, lines, skipped);
   return { text: lines.join('\n') + '\n', changes: lines.length - 2, skipped };
 }
 
@@ -1078,6 +1081,7 @@ function summarize(data, version) {
     const count = Object.keys(version[field] || {}).length;
     if (count) summary[field] = count;
   }
+  if (Object.keys(version.species || {}).length) summary.species = Object.keys(version.species).length;
   return summary;
 }
 

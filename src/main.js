@@ -1966,10 +1966,7 @@ function preparePokemonPacks(rom, folder, settings = config.settings) {
   for (const problem of loaded.problems) log(`Pokémon pack ${packLabel(problem)}: ${problem.message}`);
   for (const name of loaded.missing) log(`Pokémon pack ${name} isn't in the packs folder: Pokémon of it in your saves stay hidden until it's back.`);
   const pokemon = [...loaded.pokemon, ...loaded.generationPokemon], { moves, rules, types, speciesChanges } = loaded.built, { ownRows } = loaded;
-  // Colosseum's Move Deleter at Mt. Battle also makes a Pokémon remember a move, as later games' Move Relearner does (on
-  // unless turned off; XD's Move Teacher there is one of its own). It reminds a Pokémon of its own level-up moves, or a
-  // later generation's when that's on, and the Fairy moves it's past the level for
-  // with the Fairy type (Gardevoir's Moonblast).
+  // Mt. Battle offers Egg Moves. Level-up moves are in the party menu.
   const relearner = supports('moveRelearner') && settings.moveRelearner !== false;
   const chosen = generations.normalize(withFairyType(settings));
   const eggMoves = relearner || config.game === 'xd'
@@ -2942,10 +2939,10 @@ let storyLaterMade = null;
 const STORY_ALL_GENERATIONS = { battleRules: 7, generationPokemon: [4, 6, 7] };
 function storyLater(discData, rom, root = config.repo) {
   const game = discData.game;
-  let takes = true, priced = true, hiddenTaken = true, extras = true, mints = true;
+  let takes = true, priced = true, hiddenTaken = true, speciesEdits = true, extras = true, mints = true;
   try {
     const features = binaryReady(root) ? onlineFeatures(root, game) : null;
-    if (features) { takes = features.storyLater; priced = features.storyPrices; hiddenTaken = features.storyHidden; extras = features.storyExtras; mints = features.mints; }
+    if (features) { takes = features.storyLater; priced = features.storyPrices; hiddenTaken = features.storyHidden; speciesEdits = features.storySpecies; extras = features.storyExtras; mints = features.mints; }
   } catch (_) { /* not set up yet: as the next game will */ }
   const shadows = { ok: takes, pool: storyEdits.ADDED_SHADOWS[game] }, prices = { ok: priced };
   const chosen = generations.normalize(withFairyType(config.settings || {}));
@@ -2955,7 +2952,7 @@ function storyLater(discData, rom, root = config.repo) {
   try { if (supports('pokemonPacks') || supports('generations')) disc = packsDisc(rom, 'The Story editor\'s later Pokémon are read'); } catch (_) { /* no Colosseum disc for XD's */ }
   try { packsStamp = fs.statSync(pokemonPacksDirectory()).mtimeMs; } catch (_) { /* no packs folder */ }
   const mintsOn = config.settings?.mints !== false;
-  const key = JSON.stringify([game, rom, disc, takes, priced, hiddenTaken, extras, mints, chosen, mintsOn, packsStamp, tradeReceiver(game)]);
+  const key = JSON.stringify([game, rom, disc, takes, priced, hiddenTaken, speciesEdits, extras, mints, chosen, mintsOn, packsStamp, tradeReceiver(game)]);
   if (storyLaterMade?.key === key && storyLaterMade.disc === discData) return storyLaterMade.data;
   let later = { species: [], moves: [], items: [], shadows, prices, hidden, abilities: {}, partial: !disc };
   if (disc) {
@@ -2963,6 +2960,10 @@ function storyLater(discData, rom, root = config.repo) {
     catch (error) { log(`Story editor: the later generations' Pokémon couldn't be read (${error.message}).`); later.partial = true; }
     try { later.abilities = storyAbilities(discData, disc, later.species, chosen); }
     catch (error) { log(`Story editor: the Pokémon's abilities under your battle rules couldn't be read (${error.message}).`); }
+  }
+  if (!later.profiles) {
+    // XD can run without a Colosseum disc. Its pack then uses Gen 3 Egg Moves.
+    later.profiles = require('./story-species').profiles(discData, { built: {}, ownRows: [] }, [], generations.eggMoves(3, []));
   }
   later.items.push(...storyEdits.cornerItems(discData, later.moves, extras));
   // the nature mints, which a game with them (`mints`) has under any battle rules (host/mints.c), as it has the Game
@@ -2972,7 +2973,7 @@ function storyLater(discData, rom, root = config.repo) {
       available: mints && mintsOn, needsUpdate: !mints });
   try { later.sets = storyEdits.competitiveSets(discData, later, chosen); }
   catch (error) { log(`Story editor: the competitive movesets couldn't be read (${error.message}).`); }
-  const data = { ...discData, later: { ...later, extras } };
+  const data = { ...discData, later: { ...later, extras, speciesEdits, fairy: chosen.fairyType } };
   storyLaterMade = { key, disc: discData, data };
   return data;
 }
@@ -3020,7 +3021,12 @@ function storyLaterLists(discData, disc, chosen, takes) {
       items.push({ id, name: item.name, price: prices[item.id] ?? 0, coupons: 0, group, available: takes && holds(item.id) });
     }
   }
-  return { species, moves, items, partial: false };
+  const currentRows = new Map([...now.generationPokemon, ...now.pokemon].map(each => [each.id, each]));
+  const profiles = require('./story-species').profiles(discData, now,
+    [...all.generationPokemon, ...now.pokemon].map(each => currentRows.get(each.id) || each),
+    generations.eggMoves(generations.learnsetGeneration(chosen), now.built.moves, now.built.species));
+  return { species, moves, items, profiles, abilityNames: Object.fromEntries(abilityNames),
+    activeAbilities: (now.built.abilities || []).map(([, id]) => id), partial: false };
 }
 // Each Pokémon's abilities as the player's battle rules play them, by the game's numbers: { id: [{ slot, name, doc,
 // hidden, off }] }, slot 2 its hidden ability, the lists Edit Pokémon and the team builder offer (battle-data.js
@@ -3119,11 +3125,12 @@ function prepareStoryEdits(rom, root, game, folder, coop = false) {
     }
     const data = storyDiscData(rom), version = storyEdits.normalizeVersion(chosen, data), { text, changes, skipped } = storyEdits.compileEdits(data, version);
     fs.writeFileSync(file, text);
-    const { trainers, shadows, shops, quotes = 0, spots = 0, tms = 0, chests = 0 } = storyEdits.summarize(data, version);
-    log(`Story editor: playing with "${version.name}" (${trainers} trainers, ${shadows} Shadow Pokémon, ${shops} shops, ${quotes} trainers with quotes, ${spots} Poké Spots, ${chests} chests and ${tms} TMs changed; ${changes} lines for the game).`);
+    const { trainers, shadows, shops, species = 0, quotes = 0, spots = 0, tms = 0, chests = 0 } = storyEdits.summarize(data, version);
+    log(`Story editor: playing with "${version.name}" (${species} species, ${trainers} trainers, ${shadows} Shadow Pokémon, ${shops} shops, ${quotes} trainers with quotes, ${spots} Poké Spots, ${chests} chests and ${tms} TMs changed; ${changes} lines for the game).`);
     // what the edits have that this play doesn't: a generation's or a pack's Pokémon the settings leave out now
     const left = [[skipped.pokemon, 'Pokémon', 'their places keep the disc\'s'], [skipped.moves, 'moves'], [skipped.items, 'held items'], [skipped.goods, 'shop or chest items'], [skipped.shadows, 'added Shadow Pokémon']]
       .filter(([count]) => count).map(([count, what, how]) => `${count} ${what}${how ? ` (${how})` : ''}`);
+    if (skipped.species) log(`Story editor: skipped ${skipped.species} species fields. ${data.later.speciesEdits ? 'Check the active generations, packs and Fairy type setting.' : 'Update the game to play with species edits.'}`);
     if (skipped.hidden) log(`Story editor: ${skipped.hidden} trainers' Pokémon have their first ability, not their hidden one: ${data.later.hidden?.ok ? 'turn on Hidden abilities under Settings → Later generations → Customize rules' : 'update the game'} to play with it.`);
     if (left.length) log(`Story editor: left out ${left.join(', ')}: ${skipped.shadows && !data.later.shadows?.ok ? 'update the game to play with them' : 'turn their generations or packs on under Settings → Later generations to play with them'}.`);
     return file;
@@ -4590,7 +4597,7 @@ function onlineFeatures(root, id = config.game) {
         storyEdits: bytes.includes('story edits: '), storyLater: bytes.includes('story edits: shadows and later species'),
         // The extra battle and field edits and the prices the editor gives items.
         storyExtras: bytes.includes('story edits: encounters:'),
-        storyPrices: bytes.includes('story edits: prices'), storyHidden: bytes.includes('story edits: hidden abilities'),
+        storySpecies: bytes.includes('story edits: species overrides:'), storyPrices: bytes.includes('story edits: prices'), storyHidden: bytes.includes('story edits: hidden abilities'),
         // the trainers' Pokémon as a run battles them, for the Story editor's Your run (host/randomizer.c write_story_teams)
         storyTeams: bytes.includes('story teams: '),
         // the nature mints (host/mints.c, both games)
@@ -4599,7 +4606,7 @@ function onlineFeatures(root, id = config.game) {
     return onlineBinary;
   } catch (_) {
     return { online: false, story: false, members: false, rules: false, timers: false, picks: false, platinum: false, crossPlatinum: false, crossGen6: false, crossplay: false, spectate: false, replays: false,
-      looks: false, storyEdits: false, storyLater: false, storyExtras: false, storyPrices: false, storyHidden: false, storyTeams: false, randomizer: false, randomizerGenerations: false, randomizerGen6: false, randomizerGen7: false, randomizerPacks: false, randomizerNoRepeats: false, randomizerBaseForms: false,
+      looks: false, storyEdits: false, storyLater: false, storyExtras: false, storySpecies: false, storyPrices: false, storyHidden: false, storyTeams: false, randomizer: false, randomizerGenerations: false, randomizerGen6: false, randomizerGen7: false, randomizerPacks: false, randomizerNoRepeats: false, randomizerBaseForms: false,
       randomizerSpread: false, randomizerFullBand: false, mints: false, fairy: false, mechanics: false, music: false, battle: null };
   }
 }
