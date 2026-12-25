@@ -12,7 +12,7 @@ const { register } = require('../scripts/register-project');
 const { gcm } = require('./disc-fixture');
 
 const project = { id: 'my-quest', name: 'My Quest', version: '0.1.0', status: 'development',
-  sdkRelease: '1.0.0-beta.1', build: ['xd'], play: ['xd'], enabled: true,
+  sdkRelease: '1.0.0-beta.2', build: ['xd'], play: ['xd'], enabled: true,
   repository: 'https://github.com/creator/my-quest.git', commit: '1'.repeat(40) };
 const first = { revision: 1, projects: [project] };
 const response = data => new Response(JSON.stringify(data));
@@ -30,8 +30,9 @@ test('the packaged catalog is valid and ships with the launcher', () => {
 });
 
 test('registration inspects only the exact public commit and preserves a disabled listing on updates', async () => {
-  const manifest = { ...project, inputs: { check: [], build: project.build, play: project.play },
-    engine: 'xd', recipe: 'campaign', sdkVersion: 1 };
+  const { id, name, version, status, sdkRelease } = project;
+  const manifest = { id, name, version, status, sdkRelease, outputs: [], inputs: { check: [], build: project.build, play: project.play },
+    engine: 'xd', recipe: 'game', sdkVersion: 1 };
   const commit = '2'.repeat(40);
   const old = { ...project, enabled: false, description: 'Adventure' };
   const visited = [];
@@ -39,10 +40,13 @@ test('registration inspects only the exact public commit and preserves a disable
     assert.equal(options.credentials, 'omit');
     assert.equal(options.redirect, 'error');
     visited.push(url);
-    return url.endsWith('VERSION') ? new Response(manifest.sdkRelease) : response(manifest);
+    return response(manifest);
   });
+  for (const patch of [{ recipe: 'campaign' }, { recipe: 'shadow' }, { command: 'anything' },
+    { play: 'anything' }, { outputs: ['assets/launch.exe'] }, { outputs: ['../setup.sh'] }])
+    await assert.rejects(register(first, project.repository, commit, () => response({ ...manifest, ...patch })), /Orre SDK/);
   const base = 'https://raw.githubusercontent.com/creator/my-quest/' + commit;
-  assert.deepEqual(visited, [base + '/orre.json', base + '/src/orre-sdk/VERSION']);
+  assert.deepEqual(visited, [base + '/orre.json']);
   assert.deepEqual(JSON.parse(JSON.stringify(next)), { revision: 5, projects: [{ ...old, commit }] });
   await assert.rejects(register(first, project.repository, 'main', () => assert.fail('network')), /commit/);
   await assert.rejects(register(first, project.repository, commit, () => new Response(null, { status: 403 })), /403/);

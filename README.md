@@ -73,7 +73,7 @@ On **Play**, choose **Orre Expanded** for the fan-made Shadow Legacy campaign, t
 2. Choose **Build & play** or **Build only**. Plan for about 15 GB of free space for the source, tools, models and scenery. The first build can take a long time. **View build log** shows the current step. If you stop, start the build again to reuse completed work.
 3. Open Orre Expanded and choose **Play** on later visits. Use **•••** beside Play to change files or rebuild. Keep both GameCube discs available. The 3DS image is only needed to build or rebuild. At the title, press **A / Space** to begin at Stillwater or **X / V** to start at HQ or resume.
 
-The launcher downloads a [pinned Shadow Legacy revision](projects.json) and uses the bundled [Orre Launcher SDK v1.0.0-beta.1](https://github.com/chasem-dev/orre-launcher-sdk/tree/v1.0.0-beta.1) to build it locally. The launcher checks the project identity, SDK release and required images before running `orre build`, then verifies the executable and declared assets before enabling Play. The campaign lives in `shadow-legacy/profile/data/campaign.sav` in the launcher's data folder. Back it up separately from the two GameCube memory cards, especially before updating early access builds. A rebuild leaves the profile in place.
+The launcher builds a [pinned Shadow Legacy revision](projects.json) with its own copy of the [Orre Launcher SDK](https://github.com/chasem-dev/orre-launcher-sdk) and verifies the executable and declared assets before enabling Play. Players coming from an earlier preview need to build once in the new location. The campaign lives in `shadow-legacy/profile/data/campaign.sav` in the launcher's data folder. Back it up separately from the two GameCube memory cards, especially before updating early access builds. A rebuild leaves the profile in place.
 
 ### Maintaining Orre Expanded
 
@@ -82,12 +82,16 @@ Maintainers choose the public campaigns and exact source revisions in [projects.
 From a launcher checkout with Node.js 22, run this command to register Shadow Legacy or refresh its entry. Substitute another public HTTPS clone URL and full commit for a different campaign.
 
 ```sh
-npm run register:project -- https://git.softwareauralabs.com/chase/shadow-legacy.git 049c8a1a1fd829c6869b38d80cc32295d7dd7784
+npm run register:project -- https://git.softwareauralabs.com/chase/shadow-legacy.git 7eca0c7c30259592551ca8c40c4d555d55a5db11
 ```
 
-The command reads the public manifest and SDK version at that commit without credentials. It updates the local catalog and increments its revision. It never runs project code or pushes changes. Supported hosts are GitHub, GitLab.com and git.softwareauralabs.com. Projects must use the Orre SDK v1 XD campaign recipe.
+The command reads the public manifest at that commit without credentials. It updates the local catalog and increments its revision. It never runs project code or pushes changes. Supported hosts are GitHub, GitLab.com and git.softwareauralabs.com. New projects must use the Orre SDK 1.0.0-beta.2 `managed` XD recipe.
 
-1. Review the source at that exact commit, including the SDK copy, scripts and dependencies. Builds execute native code with the player's permissions. Keep a project's ID tied to its original owner and repository because it also identifies its save profile.
+The launcher fetches the Git objects for the approved commit without checking out its files. The [bundled runner](scripts/managed/run.sh) stages only the [game registration](https://github.com/chasem-dev/orre-launcher-sdk/blob/ed7c0f77f3e0a1f5e46f9c73b4e0a73d7440b7af/docs/REGISTERING_GAMES.md) in `src/game.c`, headers and includes in `src/game/`, and supported assets in `src/assets/`. It ignores repository entry points, environment files and prebuilt games. The launcher supplies the SDK, build steps and play command. There is no manifest field for commands or startup hooks.
+
+Shadow Legacy needs first-party asset generators and native checks. Its adapter accepts only the fixed repository, commit and source tree reviewed with this launcher. It uses those frozen Python, Node and native tools, skips all project shell scripts and the vendored SDK, and uses launcher-owned scripts for orchestration. Changing that source requires a launcher review and release. A catalog edit alone cannot authorize another project to run those tools.
+
+1. Review every source change at the exact commit. The resulting game runs native code with the player's permissions. This is not a sandbox. Keep a project's ID tied to its original owner and repository because it also identifies its save profile.
 2. Review the catalog diff. List entries in shelf order. Optionally add a short `description` and `logo` and `background` PNG paths relative to the approved project root, such as `src/art/title.png`. Use simple filenames with letters, digits, underscores or hyphens. Each image can be up to 8 MiB and 4096 pixels per side. Shadow Legacy includes its original launcher artwork. Other projects can use a text title and default background.
 3. Test from source with `npm start` and run `npm test`. Publish the reviewed catalog through the launcher's normal PR process. Only a newer catalog revision on the launcher's `main` branch reaches installed launchers. Increment `revision` for hand edits too, including rollbacks.
 

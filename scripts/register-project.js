@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const catalog = require('../src/project-catalog');
+const sdk = require('../src/orre-project');
 
 async function register(current, repository, commit, fetch = globalThis.fetch) {
   const raw = catalog.rawBase(repository, commit);
@@ -16,15 +17,15 @@ async function register(current, repository, commit, fetch = globalThis.fetch) {
     return response.text();
   }
   const manifest = JSON.parse(await read('orre.json'));
-  const { id, name, version, status, sdkVersion, sdkRelease, engine, recipe, inputs } = manifest;
-  if (sdkVersion !== 1 || engine !== 'xd' || recipe !== 'campaign' ||
-      !sdkRelease || (await read('src/orre-sdk/VERSION')).trim() !== sdkRelease)
+  const { id, name, version, status, sdkVersion, sdkRelease, engine, inputs } = manifest;
+  if (sdkVersion !== 1 || engine !== 'xd' || !sdkRelease)
     throw new Error('Expected an XD campaign with a matching Orre SDK v1 release.');
   const old = current.projects.find(entry => entry.id === id);
   if (old && old.repository !== repository) throw new Error('That ID is already assigned to another repository.');
   const project = { id, repository, commit, enabled: old?.enabled ?? true, name, version, status, sdkRelease,
     build: inputs?.build, play: inputs?.play, description: old?.description,
     logo: old?.logo, background: old?.background };
+  sdk.validate(manifest, project);
   const projects = old ? current.projects.map(item => item === old ? project : item) : [...current.projects, project];
   return catalog.validate({ revision: current.revision + 1, projects });
 }

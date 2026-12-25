@@ -7,9 +7,9 @@ const os = require('node:os');
 const path = require('node:path');
 const expanded = require('../src/expanded');
 // Use a fixed fixture so disabling or removing a listing doesn't break the suite.
-const shadow = { id: 'shadow-legacy', name: 'Shadow Legacy', enabled: true, commit: 'a'.repeat(40),
-  repository: 'https://gitlab.com/test/shadow-legacy.git', version: '0.1.0', status: 'early-access',
-  sdkRelease: '1.0.0-beta.1', build: ['colosseum', 'xd', 'ultra'], play: ['colosseum', 'xd'] };
+const shadow = { id: 'shadow-legacy', name: 'Shadow Legacy', enabled: true, commit: '7eca0c7c30259592551ca8c40c4d555d55a5db11',
+  repository: 'https://git.softwareauralabs.com/chase/shadow-legacy.git', version: '0.1.0', status: 'early-access',
+  sdkRelease: '1.0.0-beta.2', build: ['colosseum', 'xd', 'ultra'], play: ['colosseum', 'xd'] };
 const legacy = expanded.create(shadow);
 const portable = require('../src/portable');
 const port = require('../src/port');
@@ -32,14 +32,11 @@ function fixture(t) {
       'pokemon.bin', 'walks.bin', 'places.bin', 'depot.bin', 'item-icons/item-icons-version.txt'])
       write(path.join(paths.root, 'preview', item), 'ok');
   }
-  const manifest = { sdkVersion: 1, sdkRelease: '1.0.0-beta.1', id: 'shadow-legacy', name: 'Shadow Legacy', version: '0.1.0',
-    status: 'early-access', engine: 'xd', recipe: 'campaign',
+  const manifest = { sdkVersion: 1, sdkRelease: '1.0.0-beta.2', id: 'shadow-legacy', name: 'Shadow Legacy', version: '0.1.0',
+    status: 'early-access', engine: 'xd', recipe: 'game',
     inputs: { check: ['colosseum', 'xd'], build: ['colosseum', 'xd', 'ultra'], play: ['colosseum', 'xd'] },
     outputs: ['pokemon.bin', 'walks.bin', 'places.bin', 'depot.bin', 'item-icons/item-icons-version.txt'] };
   write(path.join(paths.root, 'orre.json'), JSON.stringify(manifest));
-  write(path.join(paths.root, 'src/orre-sdk/VERSION'), manifest.sdkRelease + '\n');
-  for (const file of ['orre', 'src/build.sh', 'src/play.sh', 'src/orre-sdk/sdk.py', 'src/orre-sdk/campaign.sh',
-    'src/orre-sdk/xd.sh', 'src/orre-sdk/sync_tree.py']) write(path.join(paths.root, file), 'ok');
   write(path.join(paths.root, '.git', 'HEAD'), legacy.source.commit);
   // The managed toolchain only supplies MSYS2_ROOT when the installation exists.
   write(path.join(paths.tools, 'msys64', 'usr', 'bin', 'bash.exe'), 'fixture');
@@ -72,8 +69,8 @@ test('builds validate all inputs and publish only a complete build at the reques
   await assert.rejects(legacy.build(paths, config, { run: async () => {} }), /finish installing/);
   assert.equal(legacy.status(paths, config).installed, false);
   await legacy.build(paths, config, { run: async (_command, args, options, label, isGame) => {
-    assert.deepEqual(args, ['orre', 'build']);
-    assert.equal(options.cwd, paths.root);
+    assert.deepEqual(args, ['--noprofile', '--norc', './run.sh', 'build', paths.root.replaceAll('\\', '/'), shadow.commit, 'shadow']);
+    assert.equal(options.cwd, path.resolve(__dirname, '../scripts/managed'));
     assert.equal(options.env.ORRE_ULTRA, config.usumRom.replaceAll('\\', '/'));
     assert.equal(options.env.ORRE_MANAGED_PNG, '1');
     assert.equal(options.env.ORRE_DEPS, paths.deps.replaceAll('\\', '/'));
@@ -96,8 +93,8 @@ test('play uses the campaign profile and both discs without building or requirin
   let launches = 0;
   await legacy.play(paths, config, { settingsFile: 'sound.json', bindings: { COLO_BINDINGS: 'pad.txt' },
     run: async (_command, args, { cwd, env }, label, isGame) => {
-      assert.equal(cwd, paths.root);
-      assert.deepEqual(args, ['orre', 'play']);
+      assert.equal(cwd, path.resolve(__dirname, '../scripts/managed'));
+      assert.deepEqual(args, ['--noprofile', '--norc', './run.sh', 'play', paths.root.replaceAll('\\', '/'), shadow.commit, 'shadow']);
       assert.equal(env.ORRE_XD, config.rom.replaceAll('\\', '/'));
       assert.equal(env.ORRE_COLOSSEUM, config.games.colosseum.rom.replaceAll('\\', '/'));
       assert.equal(env.ORRE_PROFILE, paths.profile.replaceAll('\\', '/'));
@@ -125,8 +122,8 @@ test('Windows resolves managed UCRT64 tools and passes relative script arguments
   legacy.script(paths.root, env, 'build', (command, args, options) => {
     assert.equal(command, path.win32.join(msys, 'usr', 'bin', 'bash.exe'));
     assert.equal(options.argv0, 'bash');
-    assert.equal(options.cwd, paths.root);
-    assert.deepEqual(args, ['orre', 'build']);
+    assert.equal(options.cwd, path.resolve(__dirname, '../scripts/managed'));
+    assert.deepEqual(args, ['--noprofile', '--norc', './run.sh', 'build', paths.root.replaceAll('\\', '/'), shadow.commit, 'shadow']);
   }, 'win32');
 });
 
@@ -142,7 +139,7 @@ test('rejects unsupported SDK projects and mismatched requirements before runnin
   }
 });
 
-test('Play requires the SDK entry point and every declared output, including nested files', t => {
+test('Play requires every output but no project entry point', t => {
   const { config, paths, outputs, write, manifest } = fixture(t);
   outputs();
   write(paths.marker, legacy.source.commit);
@@ -153,21 +150,13 @@ test('Play requires the SDK entry point and every declared output, including nes
   assert.equal(legacy.status(paths, config).installed, false);
   write(file, 'ok');
   assert.equal(legacy.status(paths, config).installed, true);
-  fs.unlinkSync(path.join(paths.root, 'orre'));
-  assert.equal(legacy.status(paths, config).installed, false);
+  for (const item of ['orre', 'src/build.sh', 'src/play.sh', 'local.env', 'src/orre-sdk/sdk.py'])
+    write(path.join(paths.root, item), 'exit 73');
+  assert.equal(legacy.status(paths, config).installed, true);
 });
 
-test('a missing or mismatched SDK release disables Play and blocks the build before any scripts run', async t => {
-  const { config, paths, write, outputs } = fixture(t);
-  t.mock.method(require('../src/usum-rom'), 'validate', file => ({ file, ultra: true }));
-  config.usumRom = 'ultra.3ds';
-  outputs();
-  write(paths.marker, legacy.source.commit);
-  const version = path.join(paths.root, 'src/orre-sdk/VERSION');
-  for (const value of ['1.0.0-beta.2', null]) {
-    if (value) write(version, value);
-    else fs.unlinkSync(version);
-    assert.equal(legacy.status(paths, config).installed, false);
-    await assert.rejects(legacy.build(paths, config, { run: () => assert.fail('ran project code') }), /Expected Orre SDK/);
-  }
+test('the first-party adapter cannot be assigned to a different revision or repository', () => {
+  for (const patch of [{ commit: 'f'.repeat(40) }, { repository: 'https://github.com/test/campaign.git' },
+    { sdkRelease: '1.0.0-beta.1' }, { id: 'rogue' }])
+    assert.throws(() => expanded.create({ ...shadow, ...patch }), /Invalid Orre Expanded/);
 });

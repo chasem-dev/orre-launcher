@@ -585,7 +585,7 @@ test('a disc that isn\'t the original is told once and logged, and still plays',
 });
 
 test('only enabled manual registrations are selectable and the last project survives restarting', t => {
-  const example = { name: 'Example', version: '0.1.0', status: 'development', sdkRelease: '1.0.0-beta.1',
+  const example = { name: 'Example', version: '0.1.0', status: 'development', sdkRelease: '1.0.0-beta.2',
     repository: 'https://github.com/example/campaign.git', commit: 'a'.repeat(40), build: ['xd'], play: ['xd'] };
   const projects = { revision: 1, projects: [{ ...example, id: 'first', enabled: true },
     { ...example, id: 'second', enabled: true }, { ...example, id: 'retired', enabled: false }] };

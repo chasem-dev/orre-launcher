@@ -150,7 +150,7 @@ async function download(git, args, options, label, { run, stopped = () => false,
 
 // One repository at one commit, shallow: `git init` and a fetch of exactly that commit (GitHub and GitLab both
 // serve one by its hash), so a download is the size of that commit, however long the repository's history.
-async function shallowCheckout(directory, repository, commit, label, { git, fetch, run, capture, env }) {
+async function shallowCheckout(directory, repository, commit, label, { git, fetch, run, capture, env, objectsOnly }) {
   fs.mkdirSync(directory, { recursive: true });
   // Run inside `directory` rather than passing it as an argument: MSYS2 git treats an unquoted apostrophe in a
   // Windows path without spaces as a single-quote delimiter.
@@ -158,16 +158,19 @@ async function shallowCheckout(directory, repository, commit, label, { git, fetc
   await run(git, ['config', 'core.longpaths', 'true'], { cwd: directory, env }, `Prepare ${label}`);
   await run(git, ['remote', 'add', 'origin', repository], { cwd: directory, env }, `Prepare ${label}`);
   await fetch(['fetch', '--depth', '1', '--progress', 'origin', commit], { cwd: directory, env }, `Download ${label}`);
-  await run(git, ['checkout', '-q', '--detach', 'FETCH_HEAD'], { cwd: directory, env }, `Select ${label}`);
+  // Campaigns consume reviewed Git blobs only. Never populate a working tree
+  // that could bring its own preview executable, SDK, shell hooks or symlinks.
+  await run(git, objectsOnly ? ['update-ref', '--no-deref', 'HEAD', 'FETCH_HEAD']
+    : ['checkout', '-q', '--detach', 'FETCH_HEAD'], { cwd: directory, env }, `Select ${label}`);
   if (await capture(git, ['rev-parse', 'HEAD'], directory, env) !== commit)
     throw new Error('The downloaded game files did not match this release. Please retry.');
 }
 
 // A pinned checkout becomes visible only after its commit and any additional sources are verified.
-async function checkoutSource(root, source, label, { git = 'git', run, capture, env,
+async function checkoutSource(root, source, label, { git = 'git', run, capture, env, objectsOnly = false,
   stopped, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }, prepare) {
   const fetch = (args, options, label) => download(git, args, options, label, { run, stopped, wait });
-  const tools = { git, fetch, run, capture, env };
+  const tools = { git, fetch, run, capture, env, objectsOnly };
   const parent = path.dirname(root);
   if (!fs.existsSync(parent)) fs.mkdirSync(parent, { recursive: true });
   const temporary = `${root}.download-${crypto.randomUUID()}`;

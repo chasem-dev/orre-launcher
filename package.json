@@ -35,6 +35,7 @@
         "from": "scripts",
         "to": "scripts",
         "filter": [
+          "managed/**/*",
           "build-colosseum.sh",
           "install-textures.py",
           "port-launcher.patch",

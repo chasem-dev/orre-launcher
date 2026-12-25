@@ -11,7 +11,7 @@ const tools = require('./build-tools');
 const sdk = require('./orre-project');
 const { prepareFromUpstream } = require('../scripts/bootstrap-build-tools');
 
-const { inputs, artwork } = require('./project-catalog');
+const { inputs, artwork, recipe } = require('./project-catalog');
 
 function validate(kind, file) {
   if (!inputs.includes(kind)) throw new Error('Unknown campaign game file.');
@@ -26,14 +26,14 @@ function create(campaign) {
   if (!campaign.enabled) throw new Error('This campaign is disabled.');
   const source = { repository: campaign.repository, commit: campaign.commit };
   const { name, id } = campaign;
-  const isShadow = id === 'shadow-legacy';
+  const isShadow = recipe(campaign) === 'shadow';
   const title = isShadow ? `Pokémon ${name}` : name;
   const playLabel = 'Play ' + title;
 
   function folders(userData) {
     // Preserve existing Shadow Legacy saves, tools and model caches.
     const home = isShadow ? path.join(userData, id) : path.join(userData, 'expanded', id);
-    const root = path.join(home, source.commit.slice(0, 10));
+    const root = path.join(home, 'managed', source.commit);
     return { root, marker: path.join(root, 'preview', '.launcher-build'), profile: path.join(home, 'profile'),
       deps: path.join(home, 'deps'), tools: path.join(home, 'tools-' + tools.platformId()) };
   }
@@ -70,7 +70,9 @@ function create(campaign) {
     const env = tools.environmentAtRoot(paths.tools, base, platform, 'ucrt64');
     const native = file => platform === 'win32' ? file.replaceAll('\\', '/') : file;
     // Do not inherit unrelated project paths from the process environment.
-    for (const key of ['ORRE_COLOSSEUM', 'ORRE_ULTRA', 'LEGACY_COLO', 'LEGACY_3DS']) delete env[key];
+    for (const key of ['ORRE_COLOSSEUM', 'ORRE_ULTRA', 'LEGACY_COLO', 'LEGACY_3DS', 'BASH_ENV', 'ENV', 'CDPATH',
+      'PYTHONPATH', 'PYTHONHOME', 'NODE_OPTIONS', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_OBJECT_DIRECTORY',
+      'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_REPLACE_REF_BASE', 'ORRE_ENGINE_REPO', 'ORRE_TREE', 'ORRE_VENV', 'XD_DECOMP']) delete env[key];
     if (selected.colosseum) env.ORRE_COLOSSEUM = native(selected.colosseum.file);
     env.ORRE_XD = native(selected.xd.file);
     env.ORRE_PROFILE = native(paths.profile);
@@ -95,7 +97,7 @@ function create(campaign) {
   }
 
   function script(root, env, action, run, platform = process.platform) {
-    return sdk.script(root, env, action, run, action === 'play' ? playLabel : 'Build ' + name, platform);
+    return sdk.script(root, env, action, run, action === 'play' ? playLabel : 'Build ' + name, campaign, platform);
   }
 
   async function build(paths, config, { run, capture, stopped, progress }) {
@@ -115,7 +117,12 @@ function create(campaign) {
     }
     if (!fs.existsSync(paths.root)) {
       try {
-        await game.checkoutSource(paths.root, source, name, { run, capture, env, stopped });
+        await game.checkoutSource(paths.root, source, name, { run, capture, env, stopped, objectsOnly: true },
+          async (root, { git }) => {
+            const manifest = await capture(git, ['--no-replace-objects', 'cat-file', 'blob', source.commit + ':orre.json'], root, env);
+            sdk.validate(JSON.parse(manifest), campaign);
+            fs.writeFileSync(path.join(root, 'orre.json'), manifest, { flag: 'wx' });
+          });
       } catch (error) {
         if (/authentication failed|could not read Username|repository .*not found|access denied|403/i.test(error.message))
           throw new Error(`Git could not download ${name}. Check your connection and access to the public repository.`);

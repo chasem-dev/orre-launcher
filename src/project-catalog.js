@@ -7,6 +7,19 @@ const path = require('node:path');
 const url = 'https://raw.githubusercontent.com/chasem-dev/orre-launcher/main/projects.json';
 const inputs = ['colosseum', 'xd', 'ultra'];
 const limit = 256 * 1024;
+const release = '1.0.0-beta.2';
+// This first-party adapter has executable generators. Extending it requires a
+// launcher change, even when someone approves a different revision in the catalog.
+function recipe(item) {
+  if (item.id === 'shadow-legacy' || item.repository === 'https://git.softwareauralabs.com/chase/shadow-legacy.git') {
+    check(item.id === 'shadow-legacy' && item.repository === 'https://git.softwareauralabs.com/chase/shadow-legacy.git' &&
+      item.commit === '7eca0c7c30259592551ca8c40c4d555d55a5db11' && item.sdkRelease === release,
+      'Shadow Legacy needs a launcher-reviewed source revision');
+    return 'shadow';
+  }
+  check(item.sdkRelease === release, 'unsupported SDK release');
+  return 'campaign';
+}
 
 function check(ok, reason) {
   if (!ok) throw new Error('Invalid Orre Expanded catalog: ' + reason);
@@ -50,8 +63,7 @@ function validate(catalog) {
       'invalid name');
     check(typeof item.version === 'string' && /^\d+\.\d+\.\d+$/.test(item.version), 'invalid campaign version');
     check(['development', 'early-access', 'stable'].includes(item.status), 'invalid status');
-    check(typeof item.sdkRelease === 'string' && /^1\.(?:0|[1-9]\d*)\.(?:0(?:-beta\.[1-9]\d*)?|[1-9]\d*)$/.test(item.sdkRelease),
-      'unsupported SDK release');
+    recipe(item);
     check(validInputs(item.build) && validInputs(item.play) && !item.play.includes('ultra') &&
       item.play.every(key => item.build.includes(key)), 'invalid image requirements');
     check(item.description === undefined || (typeof item.description === 'string' && item.description.length <= 160),
@@ -121,4 +133,4 @@ async function refresh(file, current, fetch) {
   return next;
 }
 
-module.exports = { inputs, validId, rawBase, validate, cached, refresh, artwork };
+module.exports = { recipe, inputs, validId, rawBase, validate, cached, refresh, artwork };

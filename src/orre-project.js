@@ -4,9 +4,10 @@
 // and preview files, but the launcher owns the command, paths and environment.
 const fs = require('node:fs');
 const path = require('node:path');
+const { recipe } = require('./project-catalog');
 
 function present(file) {
-  const stat = fs.statSync(file, { throwIfNoEntry: false });
+  const stat = fs.lstatSync(file, { throwIfNoEntry: false });
   return Boolean(stat?.isFile() && stat.size);
 }
 
@@ -18,17 +19,24 @@ function read(root, expected) {
   let data;
   try { data = JSON.parse(fs.readFileSync(path.join(root, 'orre.json'), 'utf8')); }
   catch { throw new Error('Missing or unreadable Orre SDK manifest. Download the project again.'); }
-  const version = path.join(root, 'src', 'orre-sdk', 'VERSION');
-  if (data?.sdkVersion !== 1 || data.sdkRelease !== expected.sdkRelease ||
-      !present(version) || fs.readFileSync(version, 'utf8').trim() !== expected.sdkRelease)
+  return validate(data, expected);
+}
+
+function validate(data, expected) {
+  const shadow = recipe(expected) === 'shadow';
+  if (data?.sdkVersion !== 1 || data.sdkRelease !== expected.sdkRelease)
     throw new Error(`Expected Orre SDK ${expected.sdkRelease}. Download the project again.`);
-  if (data.id !== expected.id || data.name !== expected.name || data.version !== expected.version ||
-      data.status !== expected.status || data.engine !== 'xd' || data.recipe !== 'campaign' ||
+  const fields = ['sdkVersion', 'sdkRelease', 'name', 'id', 'version', 'status', 'engine', 'recipe', 'inputs', 'outputs'];
+  if (Object.keys(data).some(key => !fields.includes(key)) ||
+      !Array.isArray(data.inputs?.check) || !data.inputs.check.every(key => expected.build.includes(key)) ||
+      Object.keys(data.inputs).some(key => !['check', 'build', 'play'].includes(key)) ||
+      data.id !== expected.id || data.name !== expected.name || data.version !== expected.version ||
+      data.status !== expected.status || data.engine !== 'xd' || data.recipe !== 'game' ||
       !sameInputs(data.inputs?.build, expected.build) || !sameInputs(data.inputs?.play, expected.play) ||
-      !Array.isArray(data.outputs) || !data.outputs.every(file => typeof file === 'string' &&
-        file.split('/').every(part => /^[a-z0-9_][a-z0-9_.-]*$/i.test(part))) ||
-      !['orre', 'src/build.sh', 'src/play.sh', 'src/orre-sdk/sdk.py', 'src/orre-sdk/campaign.sh',
-        'src/orre-sdk/xd.sh', 'src/orre-sdk/sync_tree.py'].every(file => present(path.join(root, file))))
+      !Array.isArray(data.outputs) || new Set(data.outputs).size !== data.outputs.length ||
+      !data.outputs.every(file => typeof file === 'string' && (shadow
+        ? file.split('/').every(part => /^[a-z0-9_][a-z0-9_.-]*$/i.test(part))
+        : /^assets\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.(?:png|dat|rgba|bin)$/.test(file))))
     throw new Error('This project does not match the expected Orre SDK campaign. Check for a launcher update.');
   return data;
 }
@@ -38,10 +46,14 @@ function complete(root, project) {
   return [exe, ...project.outputs].every(file => present(path.join(root, 'preview', file)));
 }
 
-function script(root, env, action, run, label, platform = process.platform) {
+function script(root, env, action, run, label, expected, platform = process.platform) {
   if (!['build', 'play'].includes(action)) throw new Error('Unknown Orre SDK action.');
   const command = platform === 'win32' ? path.win32.join(env.MSYS2_ROOT, 'usr', 'bin', 'bash.exe') : 'bash';
-  return run(command, ['orre', action], { cwd: root, env, argv0: 'bash' }, label, action === 'play');
+  const scripts = __dirname.includes('app.asar') ? path.join(process.resourcesPath, 'scripts') : path.resolve(__dirname, '../scripts');
+  const cwd = path.join(scripts, 'managed');
+  const folder = platform === 'win32' ? root.replaceAll('\\', '/') : root;
+  const args = ['--noprofile', '--norc', './run.sh', action, folder, expected.commit, recipe(expected)];
+  return run(command, args, { cwd, env, argv0: 'bash' }, label, action === 'play');
 }
 
-module.exports = { read, complete, script };
+module.exports = { validate, read, complete, script };

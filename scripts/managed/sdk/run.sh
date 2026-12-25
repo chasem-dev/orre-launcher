@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Called from the trusted SDK directory. Never source a project's local.env or scripts.
+set -euo pipefail
+sdk=$(dirname "$(realpath "$0")")
+cd "$sdk"
+project=$(realpath "${2:?Expected a project directory}")
+case ${1:-} in check|build|play) ;; *) exit 2 ;; esac
+. "$sdk/campaign.sh"
+orre_init "$1"
+if [[ $1 == play ]]; then
+    orre_profile
+    disc=$(realpath "$ORRE_XD")
+    if [[ -n $ORRE_WINDOWS ]]; then disc=$(cygpath -m "$disc"); fi
+    cd "$game"
+    exec "./$exe" "$disc"
+fi
+. "$sdk/xd.sh"
+step() { echo "▶ $1"; shift; "$@"; }
+work=$(mktemp -d "${TMPDIR:-/tmp}/orre-build.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+orre_engine "$work"
+python3 -I -B "$sdk/sdk.py" overlay "$project" "$work"
+orre_sources
+if [[ $1 == check ]]; then exit 0; fi
+mkdir -p "$game"
+orre_python
+orre_compile
