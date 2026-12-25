@@ -56,6 +56,7 @@
       "Fixed a crash report on Linux and the Steam Deck when you closed the game with Stop in Steam, which 0.3.0 still showed. The launcher now runs from its own copy of about 300 MB in your cache folder, made the first time it opens after each update."
     ],
     "game": [
+      "Fixed imported Pokémon such as Lunatone, Solrock and Pidgeot repeating attack animations on XD’s summary screen.",
       "XD: fixed Cipher Key Lair’s Shadow Monitor download filling the list and Miror B.’s pool with duplicate Shadow Torchics when More Shadow Pokémon is on; unsnagged duplicate Torchics already on a save are cleared on load while snagged ones stay in your Party or PC.",
       "Fixed Colosseum Spheal’s spots repeating across its body on Intel OpenGL graphics drivers.",
       "Fixed a multi-second freeze on Windows when opening the PC Box in XD for the first time with later generations' Pokémon turned on.",
