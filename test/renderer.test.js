@@ -1495,26 +1495,19 @@ test('a controller\'s X switches between the games on the Play page', async () =
   assert.deepEqual(chosen(), ['xd', 'colosseum']);
 });
 
-test('XD\'s later generations explain where they come from, and need Colosseum\'s disc', async () => {
-  const data = { ...state(), currentGame: games.summary('colosseum'), teamDiscReady: true, game: { ...state().game, needsUpdate: false } };
+test('XD offers later generations with its own disc', async () => {
+  const data = { ...state(), currentGame: games.summary('colosseum'), game: { ...state().game, needsUpdate: false } };
   const ui = await renderer(data);
   const text = id => ui.elements.get(id).textContent, off = id => ui.elements.get(id).classList.contains('feature-off');
   assert.equal(text('battle-rules-gen3'), 'Colosseum (Gen 3)');
   assert.equal(text('battle-rules-note'), 'Colosseum\'s own battle rules. Online battles use the room\'s rules.');
   assert.match(text('generation4-note'), /Their models come from your choice under Pokémon models; until one is made, each is a Substitute doll\./);
-  assert.equal(ui.elements.get('generations-disc-note').hidden, true);
   assert.equal(off('pbr-row'), false);
-  data.teamDiscReady = false;
   await ui.click('game-xd');
   assert.equal(off('pbr-row'), false, 'Battle Revolution assets for XD\'s Gen 4 Pokémon too');
   assert.equal(text('battle-rules-gen3'), 'XD (Gen 3)');
   assert.equal(text('battle-rules-note'), 'XD\'s own battle rules. XD\'s online battles use Gen 3 rules for now.');
   assert.match(text('generation4-note'), /The randomizer can choose them\. Their models come from your choice under Pokémon models/);
-  assert.equal(ui.elements.get('generations-disc-note').hidden, false);
-  assert.match(text('generations-disc-note'), /made from your Pokémon Colosseum disc/);
-  data.teamDiscReady = true;
-  await ui.refresh();
-  assert.equal(ui.elements.get('generations-disc-note').hidden, true);
 });
 
 // Each game's logo from its disc (main.js gameLogos) at the top of its side, in place of its name.

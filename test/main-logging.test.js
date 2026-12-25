@@ -36,9 +36,9 @@ function main(t, { platform = process.platform, childProcess } = {}) {
       if (key === 'platform') return platform;
       return key === 'on' ? (name, handler) => { processEvents[name] = handler; } : target[key];
     } }),
-    setTimeout, setInterval, module: { exports: {} } };
+    Buffer, setTimeout, setInterval, module: { exports: {} } };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8') +
-    '\nmodule.exports = { launch, capture, repairBuildTools, runToolScript, offerOpengl, loadConfig, state, getConfig: () => config, getOffer: () => openglOffer, getReportOffer: () => reportOffer, heldGameForPlay, heldGameError, getCloseGameOffer: () => closeGameOffer, checkDisc, getDiscNotice: () => discNotice, exclusive, createWindow, registerHandlers, log, logOutput, activityLog, makeSaveBackup, preparePlayPacks, teamDiscReady, setConfig: value => { config = value; }, saveLog: file => sessionLog.save(file, [...partialOutput.values()]) };', context, { filename });
+    '\nmodule.exports = { launch, capture, repairBuildTools, runToolScript, offerOpengl, loadConfig, state, getConfig: () => config, getOffer: () => openglOffer, getReportOffer: () => reportOffer, heldGameForPlay, heldGameError, getCloseGameOffer: () => closeGameOffer, checkDisc, getDiscNotice: () => discNotice, exclusive, createWindow, registerHandlers, log, logOutput, activityLog, makeSaveBackup, preparePlayPacks, pokedexList, teamDiscReady, setConfig: value => { config = value; }, saveLog: file => sessionLog.save(file, [...partialOutput.values()]) };', context, { filename });
   return { ...context.module.exports, root, appEvents, processEvents, consoleEvents, handlers, copied };
 }
 
@@ -264,8 +264,7 @@ test('the game\'s Discord presence lines stay out of the activity log, and other
   assert.deepEqual(stdout, ['floor loaded', presenceLine]);
 });
 
-// XD reads Colosseum's file of later generations (host/xd/packs.c): made from Colosseum's disc, whichever disc XD's is.
-test('XD gets the later generations the settings ask for, and its packs, made from Colosseum\'s disc', t => {
+test('XD builds packs and later generations from its own disc even with Colosseum installed', t => {
   const runtime = main(t);
   const { gcm } = require('./disc-fixture');
   const pokemonPacks = require('../src/pokemon-packs'), generations = require('../src/generations');
@@ -294,7 +293,7 @@ test('XD gets the later generations the settings ask for, and its packs, made fr
   const played = runtime.preparePlayPacks(xd, folder);
   assert.equal(played.own, 0);
   assert.equal(played.file, path.join(folder, 'pokemon-packs.bin'), 'the same file as Colosseum\'s');
-  assert.deepEqual(read, [colosseum], 'Colosseum\'s disc, not XD\'s');
+  assert.deepEqual(read, [xd]);
   assert.deepEqual(built, [{ battleRules: 4, generationPokemon: [4] }]);
   const bytes = fs.readFileSync(played.file);
   assert.equal(bytes.subarray(0, 4).toString('latin1'), 'CPKM');
@@ -308,12 +307,21 @@ test('XD gets the later generations the settings ask for, and its packs, made fr
   // An online battle in XD has no settings' generations: its room's Gen 3 rules make nothing
   runtime.setConfig({ game: 'xd', rom: xd, settings, games: { colosseum: { rom: colosseum } } });
   assert.deepEqual({ ...runtime.preparePlayPacks(xd, folder, { rules: { battleRules: 3 } }) }, { file: null, own: 0 });
-  // Without Colosseum's disc XD plays by Gen 3, and the activity log says why
   runtime.setConfig({ game: 'xd', rom: xd, settings, games: {} });
-  assert.equal(fs.readFileSync(runtime.preparePlayPacks(xd, folder).file).toString('ascii', 16, 20), 'EGGS');
-  assert.match(runtime.activityLog.snapshot().map(entry => entry.text).join('\n'),
-    /Pokémon packs weren't loaded: XD's Pokémon packs and later generations are made from Pokémon Colosseum's disc\. Choose Colosseum on the Play page/);
-  assert.equal(runtime.teamDiscReady(), false);
+  assert.deepEqual(fs.readFileSync(runtime.preparePlayPacks(xd, folder).file), bytes);
+  assert.equal(runtime.teamDiscReady(), true);
+});
+
+test('XD alone supplies the randomizer pack and the Pokédex with later generations', { skip: !process.env.XD_TEST_DISC }, t => {
+  const runtime = main(t), rom = process.env.XD_TEST_DISC;
+  runtime.setConfig({ game: 'xd', rom, games: {}, settings: { battleRules: 7, generationPokemon: [4, 6, 7] } });
+  const played = runtime.preparePlayPacks(rom, runtime.root);
+  const bytes = fs.readFileSync(played.file);
+  assert.equal(bytes.toString('ascii', 16, 20), 'SPEC');
+  assert.ok(bytes.readUInt32BE(24) >= 807 - 386);
+  const list = runtime.pokedexList(rom);
+  assert.deepEqual([...list.problems], []);
+  for (const name of ['Turtwig', 'Snivy', 'Chespin', 'Rowlet']) assert.ok(list.packs.some(entry => entry.name === name), name);
 });
 
 // A file of Pokémon that can't be written (issue: "no space left on device") stops the game: it had played without the

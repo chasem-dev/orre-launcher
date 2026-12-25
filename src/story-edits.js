@@ -89,9 +89,9 @@ const COLO_LOCKED_SHOPS = new Set([9]);
 
 // ---- XD (GXXE01) ----
 const XD = {
-  moves: { offset: 0xa0a60, size: 0x38, last: 374 },
+  moves: xdDisc.TABLES.moves,
   // item_data_index (a u16 slot for each item id) and item_data_prime, its 0x28-byte rows
-  items: { index: 0x1dd90, count: 594, rows: 0x1e234, rowCount: 444, size: 0x28 },
+  items: xdDisc.TABLES.items,
   shops: { rows: 0x000, count: 21, lists: 0x138 },
   decks: [
     { kind: 1, file: 'DeckData_Story.bin', label: 'Story' },

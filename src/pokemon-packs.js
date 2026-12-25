@@ -16,6 +16,7 @@ const zlib = require('node:zlib');
 const { Disc } = require('./disc');
 const fsys = require('./fsys');
 const pokedex = require('./pokedex');
+const xdDisc = require('./xd-disc');
 const formRows = require('./form-rows');
 
 const FIRST_ID = 252, LAST_ID = 276;
@@ -113,18 +114,21 @@ function readGameTables(rom) {
   try {
     const rel = fsys.entries(disc.file('common.fsys')).find(entry => entry.name === 'common_rel');
     if (!rel) throw new Error('The game disc has no Pokémon data.');
-    const data = pokedex.relData(rel.data()), messages = pokedex.readMessages(data);
+    const xd = xdDisc.isXd(disc);
+    const data = pokedex.relData(rel.data()), messages = pokedex.readMessages(data, undefined, xd ? xdDisc.TABLES.messages : undefined);
     const species = [];
     for (let id = 0; id < pokedex.SPECIES.count; id++) {
-      const at = pokedex.SPECIES.offset + id * pokedex.SPECIES.size, national = data.readUInt16BE(at + ROW.national);
-      const name = national && messages.get(data.readUInt32BE(at + 0x18));
-      if (name) species.push({ id, national, name: pokedex.displayName(name), row: Buffer.from(data.subarray(at, at + pokedex.SPECIES.size)) });
+      const at = pokedex.SPECIES.offset + id * pokedex.SPECIES.size;
+      const row = xd ? xdDisc.packSpecies(data, id) : Buffer.from(data.subarray(at, at + pokedex.SPECIES.size));
+      const national = row.readUInt16BE(ROW.national);
+      const name = national && messages.get(row.readUInt32BE(0x18));
+      if (name) species.push({ id, national, name: pokedex.displayName(name), row });
     }
     // and each move's and ability's name by its number, as a pack names them (exportSpec)
     const moves = new Map(), moveRows = [], moveNames = new Map();
-    for (let id = 0; id < MOVES.count; id++) moveRows.push(Buffer.from(data.subarray(MOVES.offset + id * MOVES.size, MOVES.offset + (id + 1) * MOVES.size)));
+    for (let id = 0; id < MOVES.count; id++) moveRows.push(xd ? xdDisc.packMove(data, id) : Buffer.from(data.subarray(MOVES.offset + id * MOVES.size, MOVES.offset + (id + 1) * MOVES.size)));
     for (let id = 1; id < MOVES.count; id++) {
-      const name = messages.get(data.readUInt32BE(MOVES.offset + id * MOVES.size + MOVES.name));
+      const name = messages.get(moveRows[id].readUInt32BE(MOVES.name));
       if (name) moveNames.set(id, pokedex.displayName(name));
       if (name && !moves.has(key(name))) moves.set(key(name), id);
     }
@@ -143,11 +147,21 @@ function readGameTables(rom) {
       }
     } catch { /* no later generation's data */ }
     // The move each TM and HM teaches (main.dol's table: 8 bytes a row, the move at +4).
-    const dol = pokedex.readDol(disc), tmTable = pokedex.dolOffset(dol, TM_TABLE);
+    const dol = pokedex.readDol(disc), tmTable = pokedex.dolOffset(dol, xd ? xdDisc.TM_TABLE : TM_TABLE);
     const tmMoves = new Map();
     for (let i = TM_COUNT + HM_COUNT - 1; i >= 0; i--) tmMoves.set(dol.readUInt32BE(tmTable + i * 8 + 4), i);
     // A sprite's 0x80-byte header, from one of the disc's own in the format a pack's is made in (RGBA8).
     const header = (file, width, height) => {
+      // XD stores indexed sprites. The pack encoder writes standalone RGBA8 textures for both games.
+      if (xd) {
+        const head = Buffer.alloc(SPRITE_HEAD);
+        head.writeUInt16BE(width, 0);
+        head.writeUInt16BE(height, 2);
+        head.writeUInt16BE(0x2001, 4);
+        head[0x0b] = 0x45;
+        head.writeUInt32BE(SPRITE_HEAD, 0x28);
+        return head;
+      }
       const entry = fsys.entries(disc.file(file)).find(each => {
         const head = each.data();
         return head.readUInt16BE(0) === width && head.readUInt16BE(2) === height && head[0x0b] === 0x45;

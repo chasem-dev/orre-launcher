@@ -343,21 +343,26 @@ function readPokedex(rom, discSprites = null, discShiny = null) {
   } finally { disc.close(); }
 }
 
-// A Colosseum Pokémon's own looks, as a pack's files have them (pokemon-packs.js FILES), for the Pokédex's Make a pack:
-// { model, modelShiny, body, bodyShiny, face, faceShiny }, the model's pkx files as the disc has them (modelShiny where
-// it has one of its own: rare_<stem>) and the sprites as PNGs, its face cut into the normal one above and the shiny one below. What
-// it hasn't is left out; XD's disc gives none, as a pack's files are Colosseum's.
+// Make a pack exports the selected disc's model in the shared PKX format and its sprites as PNGs.
 function discLooks(rom, national) {
   const disc = new Disc(rom);
   try {
-    if (xdDisc.isXd(disc)) return {};
+    const xd = xdDisc.isXd(disc);
     const rel = fsys.entries(disc.file('common.fsys')).find(entry => entry.name === 'common_rel');
     if (!rel) throw new Error('The game disc has no Pokémon data.');
-    const data = relData(rel.data()), entry = readSpecies(data, readMessages(data)).find(each => each.national === national);
+    const data = relData(rel.data());
+    const species = xd ? xdDisc.readSpecies(data, readMessages(data, undefined, xdDisc.TABLES.messages), { displayName, TYPES, ABILITY_MESSAGES })
+      : readSpecies(data, readMessages(data));
+    const entry = species.find(each => each.national === national);
     if (!entry) return {};
-    const out = {}, dol = readDol(disc), table = dolOffset(dol, MODEL_TABLE.address);
-    const file = modelFiles(disc).get(dol.readUInt32BE(table + entry.model * MODEL_TABLE.size + MODEL_TABLE.id));
-    const pkx = name => Buffer.from(fsys.entries(disc.file(name))[0].data());
+    const layout = xd ? xdDisc.MODEL_TABLE : MODEL_TABLE;
+    const out = {}, dol = readDol(disc), table = dolOffset(dol, layout.address);
+    const file = xd && national === NATIONAL_UNOWN ? 'pkx_unknown_a.fsys'
+      : modelFiles(disc).get(dol.readUInt32BE(table + entry.model * layout.size + layout.id));
+    const pkx = name => {
+      const model = fsys.entries(disc.file(name))[0].data();
+      return xd ? xdDisc.colosseumPkx(model) : Buffer.from(model);
+    };
     if (file) {
       out.model = pkx(file);
       const shiny = `pkx_rare_${file.slice('pkx_'.length)}`;
@@ -369,11 +374,19 @@ function discLooks(rom, national) {
     };
     const part = (picture, top, height) => png(picture.width, height, picture.rgba.subarray(top * picture.width * 4, (top + height) * picture.width * 4));
     // the row's body sprites, normal and shiny; its face is the face table's, which names it by its row (face001, face277 for Treecko)
-    const body = image('poke_body.fsys', entry.sprites[0], national === NATIONAL_UNOWN ? UNOWN_SPRITE : null);
+    const stem = String(entry.id).padStart(3, '0') + (national === NATIONAL_UNOWN ? 'a' : '');
+    const body = image('poke_body.fsys', entry.sprites?.[0], xd ? `body${stem}` : national === NATIONAL_UNOWN ? UNOWN_SPRITE : null);
     if (body) out.body = png(body.width, body.height, body.rgba);
-    const bodyShiny = entry.sprites[1] !== entry.sprites[0] && image('poke_body.fsys', entry.sprites[1]);
+    const bodyShiny = xd ? image('poke_body.fsys', null, `body${stem}_c`)
+      : entry.sprites[1] !== entry.sprites[0] && image('poke_body.fsys', entry.sprites[1]);
     if (body && bodyShiny) out.bodyShiny = png(bodyShiny.width, bodyShiny.height, bodyShiny.rgba);
-    const face = image('poke_face.fsys', null, `face${String(entry.id).padStart(3, '0')}${national === NATIONAL_UNOWN ? 'a' : ''}`);
+    let face = image('poke_face.fsys', null, `face${stem}`);
+    // XD can store a second expression beside each face. Keep the first column of both rows.
+    if (xd && face?.width === 84 && face.height === 84) {
+      const rgba = Buffer.alloc(42 * 84 * 4);
+      for (let y = 0; y < 84; y++) rgba.set(face.rgba.subarray(y * 84 * 4, (y * 84 + 42) * 4), y * 42 * 4);
+      face = { width: 42, height: 84, rgba };
+    }
     if (face && face.height === face.width * 2) { out.face = part(face, 0, face.width); out.faceShiny = part(face, face.width, face.width); }
     else if (face) out.face = png(face.width, face.height, face.rgba);
     return out;
