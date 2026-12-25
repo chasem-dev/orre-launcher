@@ -14,10 +14,10 @@ const { prepareFromUpstream } = require('../scripts/bootstrap-build-tools');
 
 const source = {
   repository: 'https://git.softwareauralabs.com/chase/shadow-legacy.git',
-  commit: '92ba3631aef8f383ba18323f53e8a49b7e00d436'
+  commit: '049c8a1a1fd829c6869b38d80cc32295d7dd7784'
 };
 const inputs = ['colosseum', 'xd', 'ultra'];
-const campaign = { id: 'shadow-legacy', build: inputs, play: ['colosseum', 'xd'] };
+const campaign = { id: 'shadow-legacy', sdkRelease: '1.0.0-beta.1', build: inputs, play: ['colosseum', 'xd'] };
 const playLabel = 'Play Pokémon Shadow Legacy';
 
 function folders(userData) {

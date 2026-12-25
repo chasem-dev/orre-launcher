@@ -27,11 +27,12 @@ function fixture(t) {
       'pokemon.bin', 'walks.bin', 'places.bin', 'depot.bin', 'item-icons/item-icons-version.txt'])
       write(path.join(paths.root, 'preview', item), 'ok');
   }
-  const manifest = { sdkVersion: 1, id: 'shadow-legacy', name: 'Shadow Legacy', version: '0.1.0',
+  const manifest = { sdkVersion: 1, sdkRelease: '1.0.0-beta.1', id: 'shadow-legacy', name: 'Shadow Legacy', version: '0.1.0',
     status: 'early-access', engine: 'xd', recipe: 'campaign',
     inputs: { check: ['colosseum', 'xd'], build: ['colosseum', 'xd', 'ultra'], play: ['colosseum', 'xd'] },
     outputs: ['pokemon.bin', 'walks.bin', 'places.bin', 'depot.bin', 'item-icons/item-icons-version.txt'] };
   write(path.join(paths.root, 'orre.json'), JSON.stringify(manifest));
+  write(path.join(paths.root, 'src/orre-sdk/VERSION'), manifest.sdkRelease + '\n');
   for (const file of ['orre', 'src/build.sh', 'src/play.sh', 'src/orre-sdk/sdk.py', 'src/orre-sdk/campaign.sh',
     'src/orre-sdk/xd.sh', 'src/orre-sdk/sync_tree.py']) write(path.join(paths.root, file), 'ok');
   write(path.join(paths.root, '.git', 'HEAD'), legacy.source.commit);
@@ -128,7 +129,7 @@ test('rejects unsupported SDK projects and mismatched requirements before runnin
   const { config, paths, write, manifest } = fixture(t);
   t.mock.method(require('../src/usum-rom'), 'validate', file => ({ file, ultra: true }));
   config.usumRom = 'ultra.3ds';
-  for (const patch of [{ sdkVersion: 2 }, { id: 'another' }, { recipe: 'script' }, { engine: 'other' },
+  for (const patch of [{ sdkVersion: 2 }, { sdkRelease: '1.0.0' }, { id: 'another' }, { recipe: 'script' }, { engine: 'other' },
     { inputs: { ...manifest.inputs, play: ['xd'] } }, { inputs: { ...manifest.inputs, build: ['xd', 'xd', 'ultra'] } },
     { outputs: ['../escape'] }, { outputs: ['/absolute'] }, { outputs: ['C:\\unsafe'] }]) {
     write(path.join(paths.root, 'orre.json'), JSON.stringify({ ...manifest, ...patch }));
@@ -149,4 +150,19 @@ test('Play requires the SDK entry point and every declared output, including nes
   assert.equal(legacy.status(paths, config).installed, true);
   fs.unlinkSync(path.join(paths.root, 'orre'));
   assert.equal(legacy.status(paths, config).installed, false);
+});
+
+test('a missing or mismatched SDK release disables Play and blocks the build before any scripts run', async t => {
+  const { config, paths, write, outputs } = fixture(t);
+  t.mock.method(require('../src/usum-rom'), 'validate', file => ({ file, ultra: true }));
+  config.usumRom = 'ultra.3ds';
+  outputs();
+  write(paths.marker, legacy.source.commit);
+  const version = path.join(paths.root, 'src/orre-sdk/VERSION');
+  for (const value of ['1.0.0-beta.2', null]) {
+    if (value) write(version, value);
+    else fs.unlinkSync(version);
+    assert.equal(legacy.status(paths, config).installed, false);
+    await assert.rejects(legacy.build(paths, config, { run: () => assert.fail('ran project code') }), /Expected Orre SDK/);
+  }
 });
