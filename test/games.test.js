@@ -443,6 +443,8 @@ test('each game has its own HD texture pack: Colosseum its pinned one, XD its ow
   const pbrFolder = port.pbrTextureFolder(pbrWork);
   fs.mkdirSync(pbrFolder, { recursive: true });
   fs.writeFileSync(path.join(pbrFolder, '.release'), JSON.stringify({ sha256: pbr.sha256 }));
+  // Hoothoot's normal and shiny body textures share the same mirrored seam.
+  for (const name of ['tex1_64x128_43a5cc34e6edfc06_4.png', 'tex1_64x128_793c677956d74077_4.png']) assert.ok(pbr.leaveOut.includes(name), name);
   for (const name of pbr.leaveOut) fs.writeFileSync(path.join(pbrFolder, name), 'png');
   const pbrKept = path.join(pbrFolder, 'tex1_32x32_1e8293fc8118d29a_14.png');
   fs.writeFileSync(pbrKept, 'png');

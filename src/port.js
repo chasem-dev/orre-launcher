@@ -479,6 +479,7 @@ function pbrTextureFolder(work, pack = PBR_TEXTURE_PACK) { return path.join(pbrT
 // feathers, its body and heads, normal and shiny, which it flattened into smooth orange cut by lines, and Bidoof's and
 // Bibarel's PC box pictures, whose eyes and red nose it smoothed away: the box shows their own 64x64 ones). Removed before
 // launch and before the Pokédex reads the pack, so players needn't download the pack again.
+// Hoothoot's mirrored body texture also shows a seam down its belly when upscaled (normal and shiny).
 function dropLeftOutPbrTextures(work, pack = PBR_TEXTURE_PACK) {
   if (!pack?.leaveOut?.length || !pbrTexturesInstalled(work, pack)) return [];
   const folder = pbrTextureFolder(work, pack), removed = [];
