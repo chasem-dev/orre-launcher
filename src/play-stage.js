@@ -13,13 +13,12 @@
     return { colosseum: [0, split], xd: [split, 100 - other], legacy: [100 - other, 100] };
   }
 
-  // Heights are relative to the top of the Play page. The portrait has its own
-  // column clear of Play, with the upper half reserved for Wes's face.
+  // All heights are relative to the top of the Play page. Keep the titles above
+  // Play when ready. During setup the two other panels have the full height.
   function room(g, id) {
     const [left, right] = g.columns[id].map(x => g.W * x / 100);
     const banner = g.banner;
     const top = banner && banner.right > left && banner.left < right ? banner.bottom + PLAY_GAP : 0;
-    if (id === 'legacy') return [Math.max(top, g.visibleBottom / 2), g.visibleBottom];
     const bottom = g.panel ? g.visibleBottom : Math.min(g.visibleBottom, g.playTop - PLAY_GAP);
     return [top, Math.max(top, bottom)];
   }

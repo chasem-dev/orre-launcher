@@ -1278,7 +1278,7 @@ function stageGeometry() {
     } : null,
     band: parseFloat(window.getComputedStyle(home).paddingTop) || 0,
     headlineHeight: $('home-headline').offsetHeight || 0,
-    origin: { x: $('game-picker').getBoundingClientRect().left - shell.left, page: page.left - shell.left, top: page.top + scroll }
+    origin: { x: $('game-picker').getBoundingClientRect().left - shell.left, page: page.left - shell.left }
   };
 }
 function layoutPlayStage() {
@@ -1302,9 +1302,7 @@ function layoutPlayStage() {
   for (const id of TITLE_IDS) {
     const place = places[id], tab = $(`game-${id}`);
     tab.style.setProperty('--x', px(place.cx - geometry.origin.x));
-    // The portrait title stays with its artwork when a long setup form scrolls.
-    const offset = id === 'legacy' ? geometry.origin.top : 0;
-    tab.style.setProperty('--y', px(offset + place.cy - place.h / 2));
+    tab.style.setProperty('--y', px(place.cy - place.h / 2));
     tab.style.setProperty('--w', px(place.w));
   }
   $('page-home').classList.add('stage-placed');

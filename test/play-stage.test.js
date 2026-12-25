@@ -43,10 +43,7 @@ test('all three logos and their controls stay inside the panels and clear of Pla
       assert.ok(w > 0 && cy - h / 2 >= -0.01, label);
       assert.ok(cx - half >= left + stage.EDGE - 0.01 && cx + half <= right - stage.EDGE + 0.01, label);
       assert.ok(Math.abs(cx - (left + right) / 2) < 0.01, label);
-      let lowerEdge = g.visibleBottom;
-      if (panel && id === active) lowerEdge = g.band;
-      if (!panel && id !== 'legacy') lowerEdge = g.playTop - stage.PLAY_GAP;
-      if (id === 'legacy') assert.ok(cy - h / 2 >= g.visibleBottom / 2 - 0.01, label);
+      const lowerEdge = panel ? id === active ? g.band : g.visibleBottom : g.playTop - stage.PLAY_GAP;
       assert.ok(cy + h / 2 + stage.STATE <= lowerEdge + 0.01, label);
     }
     if (panel) assert.equal(places.headline, undefined);
@@ -60,7 +57,7 @@ test('all three logos and their controls stay inside the panels and clear of Pla
   }
 });
 
-test('ready titles are centred in their available space, and the chosen logo grows from the setup band', () => {
+test('ready titles are centred above Play, and the chosen logo grows from the setup band', () => {
   for (const [W, H] of SIZES) for (const active of PORTS) {
     const g = geometry(W, H, active, false), places = stage.layout(g);
     for (const id of TITLES) {
@@ -74,13 +71,12 @@ test('ready titles are centred in their available space, and the chosen logo gro
   }
 });
 
-test('setup keeps the other disc title centred and the campaign title below the portrait even if the form scrolls', () => {
+test('setup leaves the other two titles centred in their strips even if the form scrolls', () => {
   for (const active of PORTS) {
     const g = geometry(900, 600, active, true, { playTop: 800 });
     const places = stage.layout(g);
-    const other = PORTS.find(id => id !== active);
-    assert.equal(places[other].cy, (g.visibleBottom - stage.STATE) / 2);
-    assert.equal(places.legacy.cy, (1.5 * g.visibleBottom - stage.STATE) / 2);
+    for (const id of TITLES.filter(id => id !== active))
+      assert.equal(places[id].cy, (g.visibleBottom - stage.STATE) / 2);
   }
 });
 
