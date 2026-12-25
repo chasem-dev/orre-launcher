@@ -9,13 +9,15 @@ const port = require('./port');
 const usum = require('./usum-rom');
 const game = require('./game-version');
 const tools = require('./build-tools');
+const sdk = require('./orre-project');
 const { prepareFromUpstream } = require('../scripts/bootstrap-build-tools');
 
 const source = {
   repository: 'https://git.softwareauralabs.com/chase/shadow-legacy.git',
-  commit: 'ef56cd532edf1c9942cd7355d0a97f19a7dab813'
+  commit: '92ba3631aef8f383ba18323f53e8a49b7e00d436'
 };
 const inputs = ['colosseum', 'xd', 'ultra'];
+const campaign = { id: 'shadow-legacy', build: inputs, play: ['colosseum', 'xd'] };
 const playLabel = 'Play Pokémon Shadow Legacy';
 
 function folders(userData) {
@@ -44,16 +46,10 @@ function files(config) {
   }));
 }
 
-function complete(root) {
-  const exe = process.platform === 'win32' ? 'shadow-legacy-xd.exe' : 'shadow-legacy-xd';
-  return [exe, 'depot.bin', 'places.bin', 'pokemon.bin', 'walks.bin', 'item-icons/item-icons-version.txt']
-    .every(name => fs.statSync(path.join(root, 'preview', name), { throwIfNoEntry: false })?.size > 0);
-}
-
 function installed(paths) {
   try {
     return fs.readFileSync(paths.marker, 'utf8') === source.commit && game.gitRevision(paths.root) === source.commit &&
-      fs.existsSync(path.join(paths.root, 'src', 'play.sh')) && complete(paths.root);
+      sdk.complete(paths.root, sdk.read(paths.root, campaign));
   } catch { return false; }
 }
 
@@ -63,27 +59,16 @@ function status(paths, config) {
   return { files: chosen, installed: installed(paths), canBuild: discs && Boolean(chosen.ultra.file), discs };
 }
 
-// The launcher's copy of this revision needs the glibc declaration of strcasestr
-// before the first include in checks.c. GCC 14+ rejects the implicit declaration.
-function prepareSource(root) {
-  // scenery.sh splits pkg-config's output on spaces. The private compiler
-  // already searches its own include and library paths, including on macOS.
-  const scenery = path.join(root, 'src', 'scenery.sh');
-  fs.writeFileSync(scenery, fs.readFileSync(scenery, 'utf8').replace(/^read -r -a png .*$/m, 'png=(-lpng)'));
-  if (process.platform !== 'linux') return;
-  const checks = path.join(root, 'src', 'checks.c');
-  fs.writeFileSync(checks, '#define _GNU_SOURCE\n' + fs.readFileSync(checks, 'utf8'));
-}
-
 function environment(paths, selected, building, platform = process.platform, base = process.env) {
   const env = tools.environmentAtRoot(paths.tools, base, platform, 'ucrt64');
   const native = file => platform === 'win32' ? file.replaceAll('\\', '/') : file;
-  env.LEGACY_COLO = native(selected.colosseum.file);
-  env.LEGACY_XD = native(selected.xd.file);
-  env.LEGACY_PROFILE = native(paths.profile);
+  env.ORRE_COLOSSEUM = native(selected.colosseum.file);
+  env.ORRE_XD = native(selected.xd.file);
+  env.ORRE_PROFILE = native(paths.profile);
   if (building) {
-    env.LEGACY_3DS = native(selected.ultra.file);
-    env.LEGACY_DEPS = native(paths.deps);
+    env.ORRE_ULTRA = native(selected.ultra.file);
+    env.ORRE_DEPS = native(paths.deps);
+    env.ORRE_MANAGED_PNG = '1';
     env.GIT_TERMINAL_PROMPT = '0';
     // The game's venv supplies its own Zig compiler. The art generators
     // load Cairo by name and compile PNG helpers outside CMake.
@@ -101,12 +86,7 @@ function environment(paths, selected, building, platform = process.platform, bas
 }
 
 function script(root, env, name, run, platform = process.platform) {
-  // Invoke src directly. Git on Windows may check out the top-level symlinks as text files.
-  const windows = platform === 'win32';
-  const command = windows ? path.win32.join(env.MSYS2_ROOT, 'usr', 'bin', 'bash.exe') : 'bash';
-  const playing = name === 'play';
-  return run(command, [`src/${name}.sh`], { cwd: root, env, argv0: 'bash' },
-    playing ? playLabel : 'Build Shadow Legacy', playing);
+  return sdk.script(root, env, name, run, name === 'play' ? playLabel : 'Build Shadow Legacy', platform);
 }
 
 async function build(paths, config, { run, capture, stopped, progress }) {
@@ -124,7 +104,7 @@ async function build(paths, config, { run, capture, stopped, progress }) {
   }
   if (!fs.existsSync(paths.root)) {
     try {
-      await game.checkoutSource(paths.root, source, 'Shadow Legacy', { run, capture, env, stopped }, prepareSource);
+      await game.checkoutSource(paths.root, source, 'Shadow Legacy', { run, capture, env, stopped });
     } catch (error) {
       if (/authentication failed|could not read Username|repository .*not found|access denied|403/i.test(error.message))
         throw new Error('Git could not download Shadow Legacy. Check your connection and access to the Shadow Legacy repository on GitLab.');
@@ -132,11 +112,12 @@ async function build(paths, config, { run, capture, stopped, progress }) {
     }
   }
   if (game.gitRevision(paths.root) !== source.commit) throw new Error('The Shadow Legacy checkout does not match this release.');
+  const project = sdk.read(paths.root, campaign);
   // Incremental builds replace assets in place. A stopped or failed build
   // must be resumed before any of those files can be played together.
   fs.rmSync(paths.marker, { force: true });
   await script(paths.root, env, 'build', run);
-  if (!complete(paths.root)) throw new Error('Shadow Legacy did not finish installing. Build again to resume.');
+  if (!sdk.complete(paths.root, project)) throw new Error('Shadow Legacy did not finish installing. Build again to resume.');
   fs.writeFileSync(paths.marker, source.commit);
 }
 
@@ -145,7 +126,7 @@ async function play(paths, config, { run, bindings, settingsFile }) {
   // Play needs only the two discs. Avoid reading or depending on the cartridge again.
   const all = games.allFields(config);
   const selected = {};
-  for (const id of ['colosseum', 'xd'])
+  for (const id of campaign.play)
     selected[id] = { file: validate(id, config.legacyFiles?.[id] || all[id]?.rom) };
   const s = config.settings;
   const env = { ...environment(paths, selected, false), ...bindings,

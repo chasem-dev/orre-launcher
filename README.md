@@ -73,7 +73,7 @@ On **Play**, choose **Orre Expanded** for the fan-made Shadow Legacy campaign, t
 2. Choose **Build & play** or **Build only**. Plan for about 15 GB of free space for the source, tools, models and scenery. The first build can take a long time. **View build log** shows the current step. If you stop, start the build again to reuse completed work.
 3. Open Orre Expanded and choose **Play** on later visits. Use **•••** beside Play to change files or rebuild. Keep both GameCube discs available. The 3DS image is only needed to build or rebuild. At the title, press **A / Space** to begin at Stillwater or **X / V** to start at HQ or resume.
 
-The launcher downloads a [pinned Shadow Legacy revision](src/shadow-legacy.js) and builds it locally with its own tools. The campaign lives in `shadow-legacy/profile/data/campaign.sav` in the launcher's data folder. Back it up separately from the two GameCube memory cards, especially before updating early access builds. A rebuild leaves the profile in place.
+The launcher downloads a [pinned Shadow Legacy revision](src/shadow-legacy.js) and uses the bundled [Orre SDK](https://git.softwareauralabs.com/chase/shadow-legacy/-/tree/feature/orre-sdk-v1/src/orre-sdk) to build it locally. The launcher checks the project identity and required images before running `orre build`, then verifies the executable and declared assets before enabling Play. The campaign lives in `shadow-legacy/profile/data/campaign.sav` in the launcher's data folder. Back it up separately from the two GameCube memory cards, especially before updating early access builds. A rebuild leaves the profile in place.
 
 ## Play and change settings
 
