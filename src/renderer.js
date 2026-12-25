@@ -843,22 +843,21 @@ function showWizardStep(data) {
   const ready = legacySelected || wizardStep === 0;
   const downloadTextures = ready && data.binaryReady && needsTextureDownload(data);
   const home = $('page-home');
-  const show = () => {
-    home.classList.toggle('ready-mode', ready);
-    // a panel over the art (the setup steps): the chosen game's logo goes small to the top for it (layoutPlayStage)
-    home.classList.toggle('has-panel', !ready);
-    $('setup-flow').hidden = ready;
-    $('home-title').textContent = legacySelected ? 'Pokémon Shadow Legacy' : ready ? chosenGame(data).name : 'Set up your game';
-    // ready, the game's logo or name above says which game it is; the heading stays for screen readers
-    $('home-title').classList.toggle('visually-hidden', ready);
-    $('home-description').textContent = legacySelected ? 'Return to Orre with Wes and Rui, three years after XD.'
-      : ready
-      ? downloadTextures ? 'Set up HD visuals to finish setup.'
-        : !data.binaryReady ? `This version of the game is not set up yet. Prepare & play gets it ready and starts it, or ▾ Prepare only gets it ready for later.`
-        : data.game.needsUpdate ? `Game update${data.game.availableVersion ? ` ${data.game.availableVersion}` : ''} is ready. Your saves carry over.` : 'Ready when you are.'
-      : "Three steps, then you're ready to play.";
-  };
-  if (home.classList.contains('has-panel') === ready) tweenPlayStage(show, { carry: true }); else show();
+  home.classList.toggle('ready-mode', ready);
+  home.classList.toggle('has-panel', !ready);
+  $('setup-flow').hidden = ready;
+  $('home-title').textContent = legacySelected ? 'Pokémon Shadow Legacy' : ready ? chosenGame(data).name : 'Set up your game';
+  // ready, the game's logo or name above says which game it is; the heading stays for screen readers
+  $('home-title').classList.toggle('visually-hidden', ready);
+  const story = chosenGame(data).id === 'xd'
+    ? 'Return to Orre and uncover the mystery of Shadow Lugia.' : 'Take on Cipher and rescue the Shadow Pokémon.';
+  $('home-description').textContent = legacySelected ? 'Return to Orre with Wes and Rui, three years after XD.'
+    : ready
+    ? downloadTextures ? 'Set up HD visuals to finish setup.'
+      : !data.binaryReady ? `This version of the game is not set up yet. Prepare & play gets it ready and starts it, or ▾ Prepare only gets it ready for later.`
+      : data.game.needsUpdate ? `Game update${data.game.availableVersion ? ` ${data.game.availableVersion}` : ''} is ready. Your saves carry over.` : story
+    : "Three steps, then you're ready to play.";
+  $('legacy-badge').hidden = !legacySelected;
   $('setup-install-description').textContent = data.config.settings.textures && !data.texturesInstalled
     ? "We'll download HD textures, then build a playable copy of the game on your computer. This can take a while."
     : "We'll build a playable copy of the game on your computer. This can take a while.";
@@ -884,7 +883,7 @@ function showWizardStep(data) {
   $('choose-repo-settings').hidden = data.portable;
   for (let step = 1; step <= 3; step++)
     $(`setup-step-${step}`).hidden = ready || step !== wizardStep;
-  if (legacySelected) $('play').textContent = legacyPlayable(data) ? '▶  Play Shadow Legacy' : 'Set up Shadow Legacy';
+  if (legacySelected) $('play').textContent = legacyPlayable(data) ? '▶  Play' : 'Set up Shadow Legacy';
   else if (ready) $('play').textContent = downloadTextures
     ? setupPending || data.active?.label === 'Install HD textures' ? 'Setting up…' : 'Finish HD setup'
     : !data.binaryReady ? '▶  Prepare & play'
@@ -909,6 +908,8 @@ function legacyPlayable(data) {
 function renderLegacy(data) {
   const legacy = data.shadowLegacy;
   $('game-legacy').disabled = !legacy || Boolean(data.active) || setupPending;
+  if (legacySelected && legacyPlayable(data)) $('play').setAttribute('aria-label', 'Play Shadow Legacy');
+  else $('play').removeAttribute('aria-label');
   $('legacy-manage').hidden = !legacySelected || !legacyPlayable(data);
   $('legacy-manage').disabled = $('game-legacy').disabled;
   if (!legacy) return;
@@ -1048,13 +1049,9 @@ function renderConsoleState(active) {
 // titles participate in the Play page layout and keyboard navigation.
 const GAME_IDS = ['colosseum', 'xd'];
 const TITLE_IDS = [...GAME_IDS, 'legacy'];
+const selectDisc = window.ColoPlayStage.carousel($, TITLE_IDS);
 function showChosenGame(id) {
-  const show = () => {
-    $('game-art').dataset.active = id;
-    for (const each of TITLE_IDS) $(`game-${each}`).setAttribute('aria-pressed', String(each === id));
-  };
-  // Move the logos with the panel boundaries.
-  if ($('game-art').dataset.active !== id) tweenPlayStage(show); else show();
+  selectDisc(id, page === 'play' && !consoleExpanded && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 }
 
 // The game picker, and what the chosen game has: its disc, and the tabs and settings of features it doesn't have hidden.
@@ -1092,8 +1089,7 @@ function renderGame(data) {
   renderedPokedexKey = dexKey;
   showChosenGame(choosingGame || (legacySelected ? 'legacy' : chosen.id));
   for (const id of GAME_IDS) $(`game-${id}`).disabled = locked;
-  // the art can't be clicked to choose either while a task runs
-  $('game-art').classList.toggle('locked', locked);
+  $('game-prev').disabled = $('game-next').disabled = locked;
   $('setup-disc-description').textContent = `Select a file from your own North American ${chosen.name} disc (${chosen.discId}). Use an .iso or .gcm file.`;
   // Dolphin's name for the game's save (gci-save.js exportName)
   const gciName = chosen.id === 'xd' ? '01-GXXE-PokemonXD.gci' : '01-GC6E-pokemon_colosseum.gci';
@@ -1197,7 +1193,6 @@ function renderPokemonText(chosen) {
     : POKEMON_TEXT['partner-pass-note'];
 }
 
-// The line moves across as the game is chosen, before the launcher has switched to it; a failure puts it back.
 // Shadow Legacy has its own files and launch path. Keep the disc selection for the other tabs.
 let legacySelected = false;
 let choosingGame = null;
@@ -1225,15 +1220,40 @@ async function chooseGame(id) {
     if (current) renderGame(current);
   }
 }
-// X (or Square) cycles through the panels from left to right.
-function switchGame() {
+// Click a disc, step through the carousel or press X (Square) on a controller.
+function switchGame(direction = 1) {
+  if (!current || page !== 'play' || consoleExpanded || openDialog() || playMenuOpen) return;
   const ids = current.shadowLegacy ? TITLE_IDS : GAME_IDS;
-  chooseGame(ids[(ids.indexOf($('game-art').dataset.active) + 1) % ids.length]);
+  const index = ids.indexOf($('game-art').dataset.active);
+  return chooseGame(ids[(index + direction + ids.length) % ids.length]);
 }
+$('game-prev').addEventListener('click', () => switchGame(-1));
+$('game-next').addEventListener('click', () => switchGame());
 for (const id of TITLE_IDS) {
-  $(`game-${id}`).addEventListener('click', () => chooseGame(id));
-  $(`game-art-${id}`).addEventListener('click', () => { if (page === 'play' && !consoleExpanded) chooseGame(id); });
+  $(`game-${id}`).addEventListener('click', () => {
+    if (page === 'play' && !consoleExpanded) return chooseGame(id);
+  });
 }
+window.addEventListener('keydown', event => {
+  if (page !== 'play' || !['ArrowLeft', 'ArrowRight'].includes(event.key) || event.defaultPrevented || event.repeat ||
+      event.altKey || event.ctrlKey || event.metaKey || capture || openDialog() || consoleOpen || playMenuOpen ||
+      event.target?.closest?.('input, textarea, select, [contenteditable]')) return;
+  event.preventDefault();
+  switchGame(event.key === 'ArrowRight' ? 1 : -1);
+});
+
+// A horizontal swipe on the painting should not intercept vertical setup scrolling.
+let swipeStart = null;
+$('page-home').addEventListener('touchstart', event => {
+  swipeStart = event.touches.length === 1 ? event.touches[0] : null;
+}, { passive: true });
+$('page-home').addEventListener('touchend', event => {
+  if (!swipeStart) return;
+  const end = event.changedTouches[0];
+  const dx = swipeStart.clientX - end.clientX, dy = swipeStart.clientY - end.clientY;
+  swipeStart = null;
+  if (Math.abs(dx) > Math.max(45, Math.abs(dy) * 2)) switchGame(dx > 0 ? 1 : -1);
+}, { passive: true });
 
 // Each game's logo, read from its own disc by the launcher (main.js gameLogos), in place of its name:
 // asked for again when a disc, the language or the HD textures change. A game without a disc, or whose logo couldn't
@@ -1247,9 +1267,10 @@ function logoState(config = {}) {
 function showLogos(logos) {
   for (const id of GAME_IDS) {
     const url = typeof logos?.[id] === 'string' && logos[id].startsWith('data:image/') ? logos[id] : null, logo = $(`game-logo-${id}`);
-    if (url) logo.src = url; else logo.removeAttribute('src');
-    logo.hidden = !url;
-    $(`game-${id}`).classList.toggle('has-logo', Boolean(url));
+    for (const image of [logo, $(`disc-logo-${id}`)]) {
+      if (url) image.src = url; else image.removeAttribute('src');
+      image.hidden = !url;
+    }
   }
 }
 async function syncLogos(config) {
@@ -1260,113 +1281,6 @@ async function syncLogos(config) {
   try { logos = await window.colo.gameLogos(); } catch (_) { /* the names stay */ }
   if (key === logoKey) showLogos(logos);
 }
-
-// Where the logos and the headline go on the Play page (play-stage.js has the rules): measured from the window, the
-// page, Play and any banner, and set as --x, --y and --w on each game's button, and --x, --top and --max on the
-// headline. Asked again when the window or Play changes size, a logo loads, or the page is refreshed.
-function stageGeometry() {
-  const home = $('page-home'), viewport = home.parentElement;
-  if (home.hidden || !viewport || typeof window.getComputedStyle !== 'function') return null;
-  const active = $('game-art').dataset.active, panel = home.classList.contains('has-panel');
-  const columns = window.ColoPlayStage.columns(active);
-  const [left, right] = columns[active];
-  // The backdrop slides. Measure the controls at their destination for tweenPlayStage.
-  $('shell').style.setProperty('--split', columns.xd[0] + '%');
-  $('shell').style.setProperty('--legacy-start', columns.legacy[0] + '%');
-  home.style.setProperty('--chosen-center', (left + right) / 2 + 'vw');
-  home.style.setProperty('--chosen-width', (right - left) + 'vw');
-  const shell = $('shell').getBoundingClientRect(), page = home.getBoundingClientRect();
-  if (!shell.width || !shell.height || !page.width) return null;
-  // the page's own heights are from its top, and the window's across from its left; the page as it is when it isn't
-  // scrolled (setting up, it can be)
-  const scroll = viewport.scrollTop || 0, view = viewport.getBoundingClientRect();
-  const play = $('launch-panel').getBoundingClientRect(), banner = $('add-to-steam'), bannerBox = banner.getBoundingClientRect();
-  const aspect = {};
-  for (const id of TITLE_IDS) {
-    const logo = $(`game-logo-${id}`);
-    aspect[id] = !logo.hidden && logo.naturalWidth > 0 && logo.naturalHeight > 0 ? logo.naturalWidth / logo.naturalHeight : 0;
-  }
-  return {
-    W: shell.width, active, panel, columns, aspect,
-    playTop: play.top - page.top,
-    // the window's foot
-    visibleBottom: view.bottom - page.top - scroll - 8,
-    viewport: { top: view.top, bottom: view.bottom, right: viewport.clientWidth || view.width },
-    banner: !banner.hidden && bannerBox.height ? {
-      left: bannerBox.left - shell.left, right: bannerBox.right - shell.left, bottom: bannerBox.bottom - page.top
-    } : null,
-    band: parseFloat(window.getComputedStyle(home).paddingTop) || 0,
-    headlineHeight: $('home-headline').offsetHeight || 0,
-    origin: { x: $('game-picker').getBoundingClientRect().left - shell.left, page: page.left - shell.left }
-  };
-}
-function layoutPlayStage() {
-  if (!window.ColoPlayStage) return false;
-  const geometry = stageGeometry();
-  if (!geometry) return false;
-  let places = window.ColoPlayStage.layout(geometry);
-  const headline = $('home-headline'), px = value => `${Math.round(value * 10) / 10}px`;
-  const placeHeadline = () => {
-    const at = places.headline || { cx: places[geometry.active].cx };
-    headline.style.setProperty('--x', px(at.cx - geometry.origin.page));
-    if (places.headline) { headline.style.setProperty('--top', px(at.top)); headline.style.setProperty('--max', px(at.maxWidth)); }
-    else headline.style.setProperty('--max', '');
-  };
-  placeHeadline();
-  // the headline wraps to the width it is given, which moves the logo above it: once more with its new height
-  if (places.headline && Math.abs((headline.offsetHeight || 0) - geometry.headlineHeight) > 1) {
-    places = window.ColoPlayStage.layout({ ...geometry, headlineHeight: headline.offsetHeight || 0 });
-    placeHeadline();
-  }
-  for (const id of TITLE_IDS) {
-    const place = places[id], tab = $(`game-${id}`);
-    tab.style.setProperty('--x', px(place.cx - (id === geometry.active ? geometry.origin.x : 0)));
-    tab.style.setProperty('--y', px(place.cy - place.h / 2));
-    tab.style.setProperty('--w', px(place.w));
-  }
-  $('page-home').classList.add('stage-placed');
-  return true;
-}
-
-// Moving between places (another game chosen, or a panel coming or going) is a tween of the same .75 s and easing as the
-// line (style.css --tween): each part is put in its new place at once, then drawn from where it was by a transform that
-// eases away. Logos grow or shrink as they go; the rest slides. Reduced motion: no tween.
-const STAGE_TWEEN = { duration: 750, easing: 'cubic-bezier(.7, 0, .25, 1)' };
-let stageAnimations = [];
-const stageParts = () => [...TITLE_IDS.flatMap(id => [$(`game-mark-${id}`), $(`game-state-${id}`)]), $('home-headline'), $('setup-flow'), $('launch-panel')];
-function reducedMotion() { return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches); }
-// carry: a change during a tween (a panel coming as the other game is chosen) keeps to that tween's time, as the line does
-function tweenPlayStage(change, { carry = false } = {}) {
-  const parts = stageParts();
-  const tween = page === 'play' && $('page-home').classList.contains('stage-placed') && !reducedMotion() && typeof parts[0].animate === 'function';
-  const from = tween ? parts.map(part => part.getBoundingClientRect()) : [];
-  const running = carry ? stageAnimations.find(animation => animation.playState === 'running') : null;
-  const elapsed = running ? Number(running.currentTime) || 0 : 0, done = running ? running.effect.getComputedTiming().progress || 0 : 0;
-  for (const animation of stageAnimations) animation.cancel();
-  stageAnimations = [];
-  change();
-  if (!layoutPlayStage() || !tween) return;
-  // keeping to a running tween, each part starts far enough back that it is where it was at the time already gone
-  const keep = elapsed > 0 && done < 0.9 ? 1 / (1 - done) : 0;
-  parts.forEach((part, index) => {
-    const was = from[index], now = part.getBoundingClientRect();
-    if (!was.width || !now.width) return;
-    let dx = was.left + was.width / 2 - now.left - now.width / 2, dy = was.top + was.height / 2 - now.top - now.height / 2;
-    let scale = part.classList.contains('game-tab-art') ? was.width / now.width : 1;
-    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(scale - 1) < 0.002) return;
-    if (keep) { dx *= keep; dy *= keep; scale = 1 + (scale - 1) * keep; }
-    const round = (value, places = 100) => Math.round(value * places) / places;
-    const animation = part.animate([{ transform: `translate(${round(dx)}px, ${round(dy)}px) scale(${round(scale, 1e4)})` }, { transform: 'none' }], STAGE_TWEEN);
-    if (keep) animation.currentTime = elapsed;
-    stageAnimations.push(animation);
-  });
-}
-if (typeof ResizeObserver === 'function') {
-  const observer = new ResizeObserver(() => layoutPlayStage());
-  for (const id of ['page-home', 'launch-panel', 'add-to-steam']) observer.observe($(id));
-  observer.observe($('page-home').parentElement);
-}
-for (const id of TITLE_IDS) $(`game-logo-${id}`).addEventListener('load', () => layoutPlayStage());
 
 function refresh(data) {
   if (Number.isFinite(data.logResetSequence)) resetLog(data.logResetSequence);
@@ -1393,8 +1307,6 @@ function refresh(data) {
   renderMacTools(data.tools);
   $('play').disabled = Boolean(data.active) || setupPending;
   renderPlayMenu(data);
-  // the headline's words may have changed, and with them its height under the logo
-  layoutPlayStage();
   for (const button of document.querySelectorAll('[data-setup-back]')) button.disabled = Boolean(data.active) || setupPending;
   $('build').hidden = !data.binaryReady || !data.romReady;
   $('rebuild-note').hidden = $('build').hidden;

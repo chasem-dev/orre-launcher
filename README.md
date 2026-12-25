@@ -59,7 +59,7 @@ The launcher walks you through three steps:
 2. **Choose disc image.** Select a copy of your own original North American Pokémon Colosseum disc: **GC6E01, revision 0**. Supported files are `.iso` and `.gcm`. Compressed formats (CISO, RVZ, GCZ) need converting to ISO first, which Dolphin does with **Convert File**. The bonus disc is not the game.
 3. **Begin setup.** The launcher downloads HD textures and builds the game on your computer. This first setup can take a while.
 
-For **Pokémon XD**, click XD's side of the Play page first. Each game has its own setup folder, disc and memory card: XD saves to `colo-port/xd/card-a` beside Colosseum's `colo-port/card-a`, and an XD save already on Colosseum's card moves there by itself (backed up first). XD is early: it plays with the renderer, display, controller, widescreen, HD text, fast-forward and Skip movies settings, and Online; Colosseum's other extras stay hidden while XD is chosen.
+For **Pokémon XD**, select the XD disc on the Play page first. Each game has its own setup folder, disc and memory card: XD saves to `colo-port/xd/card-a` beside Colosseum's `colo-port/card-a`, and an XD save already on Colosseum's card moves there by itself (backed up first). XD is early: it plays with the renderer, display, controller, widescreen, HD text, fast-forward and Skip movies settings, and Online; Colosseum's other extras stay hidden while XD is chosen.
 
 On Mac, setup may ask you to install Apple's Command Line Tools. Follow **Mac setup help** in the launcher. The game is built for your Mac: on Apple Silicon, Beta's game is a native program that draws with Metal, with no Rosetta needed. Stable's game still runs through Rosetta, and setup asks for it.
 
@@ -67,11 +67,11 @@ The progress bar shows what's happening. **View build log** opens more detail; c
 
 ## Shadow Legacy early access
 
-On **Play**, select the **Shadow Legacy** panel on the right, then choose **Set up Shadow Legacy**. The selected game fills 75% of the window width. You can start here even if you haven't installed either GameCube game. The launcher reuses compatible images you've already selected. Changing a file in this panel only changes Shadow Legacy.
+On **Play**, select the **Shadow Legacy** disc, then choose **Set up Shadow Legacy**. You can also use the left and right arrows or press X (Square) on a controller to cycle through the games. You can start here even if you haven't installed either GameCube game. The launcher reuses compatible images you've already selected. Changing a file in this dialog only changes Shadow Legacy.
 
 1. Choose your US Colosseum (GC6E01) and XD (GXXE01) discs as raw ISO or GCM files, plus a decrypted Ultra Sun or Ultra Moon cartridge image (.3ds). Sun and Moon lack five of the 807 Pokémon.
 2. Choose **Build & play** or **Build only**. Plan for about 15 GB of free space for the source, tools, models and scenery. The first build can take a long time. **View build log** shows the current step. If you stop, start the build again to reuse completed work.
-3. Choose **Play Shadow Legacy** on later visits or **Game files & rebuild** to change files. Keep both GameCube discs available. The 3DS image is only needed to build or rebuild. At the title, press **A / Space** to begin at Stillwater or **X / V** to start at HQ or resume.
+3. Select the Shadow Legacy disc and choose **Play** on later visits. Use **•••** beside Play to change files or rebuild. Keep both GameCube discs available. The 3DS image is only needed to build or rebuild. At the title, press **A / Space** to begin at Stillwater or **X / V** to start at HQ or resume.
 
 The launcher downloads a [pinned Shadow Legacy revision](src/shadow-legacy.js) and builds it locally with its own tools. The campaign lives in `shadow-legacy/profile/data/campaign.sav` in the launcher's data folder. Back it up separately from the two GameCube memory cards, especially before updating early access builds. A rebuild leaves the profile in place.
 

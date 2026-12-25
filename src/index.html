@@ -11,9 +11,9 @@
 <body>
   <div id="shell" class="shell">
     <div id="game-art" class="game-art" data-active="colosseum" aria-hidden="true">
-      <div id="game-art-colosseum" class="game-art-side" data-game="colosseum"><div class="game-art-scene"></div></div>
-      <div id="game-art-xd" class="game-art-side" data-game="xd"><div class="game-art-scene"></div></div>
-      <div id="game-art-legacy" class="game-art-side" data-game="legacy"><div class="game-art-scene"></div></div>
+      <div id="game-art-colosseum" class="game-art-side" data-game="colosseum"><div id="scene-colosseum" class="game-art-scene"></div></div>
+      <div id="game-art-xd" class="game-art-side" data-game="xd"><div id="scene-xd" class="game-art-scene"></div></div>
+      <div id="game-art-legacy" class="game-art-side" data-game="legacy"><div id="scene-legacy" class="game-art-scene"></div></div>
     </div>
     <header class="topbar">
       <div class="brand"><img class="brand-mark" src="assets/brand-mark.png" alt=""><div class="brand-copy"><span class="brand-name">Orre <strong>Launcher</strong><small class="brand-games">Colosseum + XD + Shadow Legacy</small></span><span class="version-line"><span id="version-summary" class="version-summary" aria-label="Versions">Checking versions…</span><button id="copy-versions" class="copy-versions" type="button" aria-label="Copy launcher and game versions" title="Copy versions" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg></button><span id="copy-versions-result" class="visually-hidden" role="status"></span></span></div></div>
@@ -44,15 +44,12 @@
     </nav>
     <main class="viewport">
       <section id="page-home" class="page home-page" aria-label="Launch game">
-        <div id="game-picker" class="game-picker" role="group" aria-label="Game">
-          <button id="game-colosseum" class="game-tab" data-game="colosseum" aria-pressed="true" aria-label="Pokémon Colosseum" title="Play Pokémon Colosseum"><span id="game-mark-colosseum" class="game-tab-art"><img id="game-logo-colosseum" class="game-tab-logo" alt="" hidden><small>Pokémon</small><strong>Colosseum</strong></span><span id="game-state-colosseum" class="game-tab-state"></span></button>
-          <button id="game-xd" class="game-tab" data-game="xd" aria-pressed="false" aria-label="Pokémon XD: Gale of Darkness" title="Play Pokémon XD: Gale of Darkness"><span id="game-mark-xd" class="game-tab-art"><img id="game-logo-xd" class="game-tab-logo" alt="" hidden><small>Pokémon</small><strong>XD</strong><span class="game-tab-subtitle">Gale of Darkness</span></span><span id="game-state-xd" class="game-tab-state"></span></button>
-          <button id="game-legacy" class="game-tab has-logo" data-game="legacy" aria-label="Pokémon Shadow Legacy early access" aria-pressed="false" title="Play Pokémon Shadow Legacy">
-            <span id="game-mark-legacy" class="game-tab-art"><img id="game-logo-legacy" class="game-tab-logo" src="assets/legacy-title.png" alt=""></span>
-            <span id="game-state-legacy" class="game-tab-state">Early access</span>
-          </button>
+        <div id="game-titles" aria-hidden="true">
+          <div id="game-mark-colosseum" class="game-mark"><img id="game-logo-colosseum" class="game-tab-logo" alt="" hidden><strong>Pokémon Colosseum</strong></div>
+          <div id="game-mark-xd" class="game-mark"><img id="game-logo-xd" class="game-tab-logo" alt="" hidden><strong>Pokémon XD: Gale of Darkness</strong></div>
+          <div id="game-mark-legacy" class="game-mark"><img id="game-logo-legacy" class="game-tab-logo" alt="" src="assets/legacy-title.png"><strong>Shadow Legacy early access</strong></div>
         </div>
-        <div class="intro"><div id="home-headline"><h1 id="home-title">Set up your game</h1><p id="home-description">A few quick steps, then you're ready to play.</p></div><div class="intro-banners"><button id="add-to-steam" class="discord-banner steam-banner" hidden aria-label="Add the launcher to your Steam library"><span class="discord-logo steam-logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z"/></svg></span><span class="discord-copy"><strong id="steam-banner-title">Add to Steam</strong><small id="steam-banner-detail">Play from your Steam library or Steam Deck, with artwork</small></span><span id="steam-banner-mark" class="discord-arrow" aria-hidden="true">+</span></button></div></div>
+        <div class="intro"><div id="home-headline"><span id="legacy-badge" hidden>Early access</span><h1 id="home-title">Set up your game</h1><p id="home-description">A few quick steps, then you're ready to play.</p></div><div class="intro-banners"><button id="add-to-steam" class="discord-banner steam-banner" hidden aria-label="Add the launcher to your Steam library"><span class="discord-logo steam-logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z"/></svg></span><span class="discord-copy"><strong id="steam-banner-title">Add to Steam</strong><small id="steam-banner-detail">Play from your Steam library or Steam Deck, with artwork</small></span><span id="steam-banner-mark" class="discord-arrow" aria-hidden="true">+</span></button></div></div>
 
         <div id="setup-flow" class="setup-flow">
           <div class="setup-progress" role="group" aria-label="Setup progress"><span id="step-count">Step 1 of 3</span><div class="setup-progress-track" aria-hidden="true"><i></i><i></i><i></i></div></div>
@@ -76,15 +73,31 @@
           </section>
         </div>
 
-        <div class="hero-spacer" aria-hidden="true"></div>
-
         <section id="launch-panel" class="launch-panel" aria-label="Play game">
           <div id="pbr-banner" class="pbr-banner" role="alert" data-feature="pbrAssets" hidden><div><strong id="pbr-banner-title">Your Battle Revolution assets need making again</strong><small id="pbr-banner-detail"></small></div><button id="pbr-banner-make" class="pbr-banner-make">Make now</button></div>
           <div id="usum-banner" class="pbr-banner" role="alert" data-feature="pbrAssets" hidden><div><strong id="usum-banner-title">Some 3DS Pokémon assets aren't made yet</strong><small id="usum-banner-detail"></small></div><button id="usum-banner-make" class="pbr-banner-make">Make now</button></div>
-          <div class="launch-primary"><button id="play" class="play">Continue</button><button id="play-more" class="play-more" popovertarget="play-menu" aria-haspopup="menu" aria-expanded="false" aria-label="More ways to play" title="More ways to play" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 8l4.5 4.5L14.5 8"/></svg></button></div>
-          <button id="legacy-manage" aria-haspopup="dialog" aria-controls="legacy-setup" hidden>Game files &amp; rebuild</button>
+          <div class="launch-primary"><button id="play" class="play">Continue</button><button id="play-more" class="play-more" popovertarget="play-menu" aria-haspopup="menu" aria-expanded="false" aria-label="More ways to play" title="More ways to play" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 8l4.5 4.5L14.5 8"/></svg></button>
+            <button id="legacy-manage" aria-label="Game files and rebuild" title="Game files &amp; rebuild" aria-haspopup="dialog" aria-controls="legacy-setup" hidden>•••</button>
+          </div>
           <button id="play-source" class="play-source" title="Change it under Settings → Manage game → Game source" hidden><span class="play-source-dot" aria-hidden="true"></span><strong>Custom Game Source</strong><span id="play-source-detail"></span></button><p id="play-more-hint" class="play-more-hint" hidden></p><div id="play-menu" class="play-menu" popover role="menu" aria-label="Ways to play"><button id="menu-default" class="play-menu-item" role="menuitem" data-kind="update"><svg viewBox="0 0 20 20" aria-hidden="true" class="for-update"><path d="M15.5 8.5A6 6 0 0 0 4.6 6.2M4.5 3v3.4h3.4M4.5 11.5a6 6 0 0 0 10.9 2.3M15.5 17v-3.4h-3.4"/></svg><svg viewBox="0 0 20 20" aria-hidden="true" class="for-play"><path d="M6.5 4.5v11l9-5.5z"/></svg><svg viewBox="0 0 20 20" aria-hidden="true" class="for-hd"><rect x="2.8" y="4.5" width="14.4" height="11" rx="2"/><path d="M6 8v4M9 8v4M6 10h3M11.5 8v4h1.3a2 2 0 0 0 0-4z"/></svg><span><strong id="menu-default-label">Update &amp; play</strong><small id="menu-default-detail"></small></span><em>Default</em></button><button id="menu-update-play" class="play-menu-item" role="menuitem"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 8.5A6 6 0 0 0 4.6 6.2M4.5 3v3.4h3.4M4.5 11.5a6 6 0 0 0 10.9 2.3M15.5 17v-3.4h-3.4"/></svg><span><strong>Update &amp; play</strong><small id="menu-update-play-detail"></small></span></button><button id="menu-update-only" class="play-menu-item" role="menuitem"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9.5M6 8.8l4 4 4-4M4 16.5h12"/></svg><span><strong id="menu-update-only-label">Update only</strong><small id="menu-update-only-detail"></small></span></button><button id="menu-play-now" class="play-menu-item" role="menuitem"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.5v11l9-5.5z"/></svg><span><strong>Play now</strong><small id="menu-play-now-detail"></small></span></button><p id="play-menu-note">The default follows <b>Update automatically</b> in Settings.</p></div><div class="task-progress" id="task-progress" role="status" hidden><div class="progress-summary"><span class="spinner" aria-hidden="true"></span><strong id="progress-title">Working…</strong><span id="progress-time"></span><span id="progress-percent"></span></div><p id="progress-detail">Starting…</p><div class="progress-track" id="progress-track" role="progressbar" aria-label="Task progress"><span id="progress-fill"></span></div><button id="view-build-log" class="progress-log-button">View build log</button></div>
         </section>
+        <div id="game-picker" class="game-picker" role="group" aria-label="Choose a game">
+          <button id="game-prev" class="game-arrow" aria-label="Previous game"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+          <button id="game-colosseum" class="game-tab" data-game="colosseum" aria-pressed="true" aria-label="Pokémon Colosseum">
+            <span id="disc-colosseum" class="game-disc" aria-hidden="true"><span class="disc-face"><span class="disc-print"><img id="disc-logo-colosseum" alt="" hidden></span></span></span>
+            <span class="disc-name">Colosseum</span>
+          </button>
+          <button id="game-xd" class="game-tab" data-game="xd" aria-pressed="false" aria-label="Pokémon XD: Gale of Darkness">
+            <span id="disc-xd" class="game-disc" aria-hidden="true"><span class="disc-face"><span class="disc-print"><img id="disc-logo-xd" alt="" hidden></span></span></span>
+            <span class="disc-name">XD</span>
+          </button>
+          <button id="game-legacy" class="game-tab" data-game="legacy" aria-pressed="false" aria-label="Shadow Legacy early access">
+            <span id="disc-legacy" class="game-disc" aria-hidden="true"><span class="disc-face"><span class="disc-print"><img id="disc-logo-legacy" alt="" src="assets/legacy-title.png"></span></span></span>
+            <span class="disc-name">Shadow Legacy</span>
+          </button>
+          <button id="game-next" class="game-arrow" aria-label="Next game"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+        </div>
+
 
       </section>
       <section id="page-online" class="page sheet online-page" aria-labelledby="online-title" hidden>

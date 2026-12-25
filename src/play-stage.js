@@ -3,52 +3,81 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.ColoPlayStage = factory();
 })(typeof self !== 'undefined' ? self : this, () => {
-  const EDGE = 18, STATE = 30, LINE_GAP = 10, TOP = 6, PLAY_GAP = 14;
-  // Percentages shared with the backdrop and the setup and Play controls.
-  function columns(active) {
-    const selected = 75, other = (100 - selected) / 2;
-    const split = active === 'colosseum' ? selected : other;
-    const legacyStart = 100 - (active === 'legacy' ? selected : other);
-    return { colosseum: [0, split], xd: [split, legacyStart], legacy: [legacyStart, 100] };
+  const timing = { duration: 750, easing: 'cubic-bezier(.7, 0, .25, 1)' };
+
+  // Keep the other titles in story order around the selected disc.
+  function slot(index, active) {
+    return (index - active + 4) % 3 - 1;
   }
 
-  // Only the active panel needs to reserve room for Play.
-  function room(g, id) {
-    const [left, right] = g.columns[id].map(x => g.W * x / 100);
-    const banner = g.banner;
-    const top = banner && banner.right > left && banner.left < right ? banner.bottom + PLAY_GAP : 0;
-    const bottom = Math.min(g.visibleBottom, g.playTop - PLAY_GAP);
-    return [top, Math.max(top, bottom)];
+  function discPath(from, to) {
+    const at = (x, y = 0, opacity = 1) => ({ transform: `translate(${x * 100}%, ${y}%)`, opacity });
+    // The far disc goes around the back instead of crossing the selected one.
+    if (Math.abs(to - from) === 2)
+      return [at(from), at(from * 1.18, 6, 0), at(to * 1.18, 6, 0), at(to)];
+    return [at(from), at((from + to) / 2, -6), at(to)];
   }
 
-  function layout(g) {
-    const out = {};
-    for (const [id, bounds] of Object.entries(g.columns)) {
-      const [left, right] = bounds.map(x => g.W * x / 100);
-      const aspect = g.aspect[id] || 2.4;
-      if (id !== g.active) {
-        // Fixed to the visible strip, independent of page padding and setup scrolling.
-        // Centre the artwork itself, leaving the badge below it and a tenth clear on each side.
-        const { top, bottom, right: edge } = g.viewport;
-        const visible = Math.min(right, edge) - left;
-        const w = Math.max(0, Math.min(visible * 0.8, 440, aspect * (bottom - top - 2 * STATE)));
-        out[id] = { cx: left + visible / 2, cy: (top + bottom) / 2, w, h: w / aspect };
-        continue;
-      }
-      const cx = (left + right) / 2, width = right - left - 2 * EDGE;
-      if (g.panel) {
-        const h = Math.min(Math.max(0, g.band - TOP - STATE - 4), width * 0.45 / aspect);
-        out[id] = { cx, cy: TOP + h / 2, w: h * aspect, h };
-        continue;
-      }
-      const [top, bottom] = room(g, id);
-      const below = STATE + LINE_GAP + g.headlineHeight;
-      const w = Math.max(0, Math.min(width, aspect * (bottom - top - below), 660, (right - left) * 0.66));
-      const h = w / aspect, cy = (top + bottom - below) / 2;
-      out[id] = { cx, cy, w, h };
-      out.headline = { cx, top: cy + h / 2 + STATE + LINE_GAP, maxWidth: width };
+  function logoPath(title, disc, side) {
+    // The title grows out of the printed logo on the small disc. Bend the
+    // incoming and outgoing paths away from each other as they pass.
+    const x = disc.left + disc.width / 2 - title.left - title.width / 2;
+    const y = disc.top + disc.height * .72 - title.top - title.height / 2;
+    const scale = disc.width * .68 / title.width;
+    const at = (dx, dy, size, opacity) => ({ transform: `translate(${dx}px, ${dy}px) scale(${size})`, opacity });
+    return [at(x, y, scale, 0), at(x, y, scale, 0),
+      at(x * .64 + side * disc.width, y * .64, .42, .75), at(x * .33, y * .33, .7, 1), at(0, 0, 1, 1)];
+  }
+
+  function carousel($, ids) {
+    let animations = [], selected = -1;
+    function animate(node, frames) {
+      animations.push(node.animate(frames, timing));
     }
-    return out;
+    return function select(id, motion) {
+      const before = selected;
+      selected = ids.indexOf(id);
+      if (before === selected) return;
+      for (const animation of animations) animation.cancel();
+      animations = [];
+      const tween = motion && before >= 0 && typeof $('game-picker').animate === 'function';
+      const previous = ids[before], side = slot(selected, before);
+      const newDisc = tween && $('disc-' + id).getBoundingClientRect();
+      $('game-art').dataset.active = id;
+      ids.forEach((name, index) => {
+        const tab = $('game-' + name), active = index === selected;
+        tab.dataset.slot = String(slot(index, selected));
+        tab.setAttribute('aria-pressed', String(active));
+        $('game-art-' + name).classList.toggle('selected', active);
+        $('game-mark-' + name).classList.toggle('selected', active);
+      });
+      if (!tween) return;
+      const oldDisc = $('disc-' + previous).getBoundingClientRect();
+      const title = $('game-titles').getBoundingClientRect();
+      ids.forEach((name, index) => {
+        const active = index === selected;
+        animate($('game-' + name), discPath(slot(index, before), slot(index, selected)));
+        if (active || index === before) {
+          const sizes = [{ transform: 'translateY(15%) scale(.69)', opacity: .88 }, { transform: 'translateY(0) scale(1)', opacity: 1 }];
+          animate($('disc-' + name), active ? sizes : sizes.reverse());
+        }
+      });
+
+      // Keep both paintings edge to edge during the wipe. The outgoing
+      // painting stays underneath until the new one covers the window.
+      const from = side === 1 ? 'inset(0 0 0 100%)' : 'inset(0 100% 0 0)';
+      animate($('game-art-' + previous), [{ opacity: 1 }, { opacity: 1 }]);
+      animate($('game-art-' + id), [{ clipPath: from }, { clipPath: 'inset(0 0 0 0)' }]);
+      animate($('scene-' + previous), [{ transform: 'none' }, { transform: `translateX(${-side * 10}%)` }]);
+      animate($('scene-' + id), [{ transform: `translateX(${side * 10}%)` }, { transform: 'none' }]);
+
+      if (title.width && title.height) {
+        animate($('game-mark-' + previous), logoPath(title, oldDisc, -side).reverse());
+        animate($('game-mark-' + id), logoPath(title, newDisc, side));
+      }
+      for (const name of ['home-headline', 'launch-panel'])
+        animate($(name), [{ opacity: 1 }, { opacity: 0 }, { opacity: 0 }, { opacity: 1 }]);
+    };
   }
-  return { layout, columns, room, EDGE, STATE, PLAY_GAP };
+  return { carousel, slot, discPath, logoPath };
 });

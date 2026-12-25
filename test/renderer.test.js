@@ -1420,14 +1420,14 @@ test('choosing XD on the Play page names it, asks for its disc, and hides what o
   assert.equal(ui.elements.get('randomizer-packs-row').hidden, false);
 });
 
-// The two GameCube panels switch the current game. The third opens Shadow Legacy.
-test('the split follows the chosen game: the line moves at once, and a failure puts it back', async () => {
+// The GameCube discs switch the current game. Shadow Legacy keeps its own files.
+test('the carousel selects immediately and restores the previous game on failure', async () => {
   const data = { ...state(), currentGame: games.summary('colosseum'), game: { ...state().game, needsUpdate: false } };
   const ui = await renderer(data);
   const art = ui.elements.get('game-art'), pressed = id => ui.elements.get(`game-${id}`)['aria-pressed'];
   assert.equal(art.dataset.active, 'colosseum');
   assert.deepEqual([pressed('colosseum'), pressed('xd')], ['true', 'false']);
-  // the line moves before the launcher has switched
+  // the carousel moves before the launcher has switched
   let finish;
   ui.window.colo.selectGame = id => new Promise(resolve => { finish = () => { data.currentGame = games.summary(id); resolve(data); }; });
   ui.elements.get('game-xd').click();
@@ -1440,7 +1440,7 @@ test('the split follows the chosen game: the line moves at once, and a failure p
   await new Promise(setImmediate); await new Promise(setImmediate);
   assert.equal(art.dataset.active, 'xd');
   assert.equal(ui.elements.get('home-title').textContent, 'Pokémon XD: Gale of Darkness');
-  // a game that couldn't be chosen: the line goes back to the one that is
+  // a game that couldn't be chosen: the carousel goes back to the previous disc
   ui.window.colo.selectGame = async () => { throw new Error('Wait for the current task to finish.'); };
   await ui.click('game-colosseum');
   await new Promise(setImmediate);
@@ -1449,32 +1449,26 @@ test('the split follows the chosen game: the line moves at once, and a failure p
   assert.match(ui.elements.get('message-text').textContent, /Wait for the current task/);
 });
 
-test('clicking the other game\'s side of the art chooses it, on the Play page only, and not while a task runs', async () => {
-  const data = { ...state(), currentGame: games.summary('colosseum'), game: { ...state().game, needsUpdate: false } };
+test('the carousel only switches on Play while idle and disables both arrows during a task', async () => {
+  const data = { ...state(), currentGame: games.summary('colosseum') };
   const ui = await renderer(data);
   const chosen = () => ui.calls.filter(call => call[0] === 'selectGame').map(call => call[1]);
-  // the chosen side does nothing
-  await ui.click('game-art-colosseum');
-  assert.deepEqual(chosen(), []);
-  // nor the other while another page shows
+  await ui.click('game-colosseum');
   await ui.click('nav-saves');
-  await ui.click('game-art-xd');
+  await ui.click('game-next');
+  await ui.click('game-xd');
   assert.deepEqual(chosen(), []);
   await ui.click('nav-play');
-  await ui.click('game-art-xd');
+  await ui.click('game-next');
   assert.deepEqual(chosen(), ['xd']);
-  assert.equal(ui.elements.get('game-art').dataset.active, 'xd');
-  // a task running: the buttons and the art are locked
   data.active = { label: 'Update game', startedAt: Date.now() };
   await ui.refresh();
-  assert.equal(ui.elements.get('game-colosseum').disabled, true);
-  assert.equal(ui.elements.get('game-art').classList.contains('locked'), true);
-  await ui.click('game-art-colosseum');
+  for (const id of ['game-colosseum', 'game-prev', 'game-next']) assert.equal(ui.elements.get(id).disabled, true);
+  await ui.click('game-prev');
   assert.deepEqual(chosen(), ['xd']);
   data.active = null;
   await ui.refresh();
-  assert.equal(ui.elements.get('game-art').classList.contains('locked'), false);
-  await ui.click('game-art-colosseum');
+  await ui.click('game-prev');
   assert.deepEqual(chosen(), ['xd', 'colosseum']);
 });
 
@@ -1517,14 +1511,14 @@ test('XD\'s later generations explain where they come from, and need Colosseum\'
   assert.equal(ui.elements.get('generations-disc-note').hidden, true);
 });
 
-// Each game's logo from its disc (main.js gameLogos) at the top of its side, in place of its name.
+// Each game's logo from its disc (main.js gameLogos) on the printed disc and above Play.
 test('a game\'s logo shows in place of its name once read, and a game without one keeps its name', async () => {
   const data = { ...state(), currentGame: games.summary('colosseum'), game: { ...state().game, needsUpdate: false } };
   data.config = { ...data.config, game: 'colosseum', rom: '/discs/colosseum.iso', games: { xd: { rom: '' } } };
   const ui = await renderer(data);
   const asked = [];
   ui.window.colo.gameLogos = async () => { asked.push(true); return { colosseum: 'data:image/png;base64,AAAA', xd: null }; };
-  const shows = id => ({ logo: ui.elements.get(`game-${id}`).classList.contains('has-logo'), hidden: ui.elements.get(`game-logo-${id}`).hidden,
+  const shows = id => ({ logo: !ui.elements.get(`disc-logo-${id}`).hidden, hidden: ui.elements.get(`game-logo-${id}`).hidden,
     src: ui.elements.get(`game-logo-${id}`).src || null });
   // no logo until the launcher has read one
   assert.deepEqual(shows('colosseum'), { logo: false, hidden: true, src: null});
@@ -1545,6 +1539,7 @@ test('a game\'s logo shows in place of its name once read, and a game without on
   assert.equal(asked.length, 2);
   assert.equal(shows('xd').logo, true);
   assert.equal(shows('xd').src, 'data:image/png;base64,BBBB');
+  assert.equal(ui.elements.get('disc-logo-xd').src, shows('xd').src);
   // a disc gone or unreadable: its name again
   ui.window.colo.gameLogos = async () => ({ colosseum: null, xd: 'javascript:alert(1)' });
   data.config = { ...data.config, rom: '' };
@@ -1569,124 +1564,40 @@ test('ready to play, the headline\'s game name is left to the logo above, for sc
   assert.equal(setup.elements.get('home-title').textContent, 'Set up your game');
 });
 
-// The Play page's logos (play-stage.js) as laid out in a window of 1080x760: each element's box follows the places the
-// renderer gives it, and its tweens are recorded.
-function stageWindow(ui) {
-  const animations = [], el = id => ui.elements.get(id), vars = new Map();
-  const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
-  const at = (id, name) => parseFloat(vars.get(id)?.[name]) || 0;
-  for (const [id, node] of ui.elements) {
-    node.style = { setProperty(name, value) { vars.set(id, { ...vars.get(id), [name]: value }); } };
-    node.animate = (frames, timing) => { const animation = { id, frames, timing, playState: 'running', currentTime: 0,
-      effect: { getComputedTiming: () => ({ progress: 0 }) }, cancel() { this.playState = 'idle'; } }; animations.push(animation); return animation; };
-  }
-  const chosen = () => el('game-art').dataset.active, panel = () => el('page-home').classList.contains('has-panel');
-  const rects = {
-    shell: () => box(0, 0, 1080, 760), 'page-home': () => box(28, 129, 1024, 600), 'game-picker': () => box(0, 129, 1080, 0),
-    'launch-panel': () => panel() ? box(chosen() === 'xd' ? 418 : 42, 623, 620, 89) : box(250, 616, 580, 96),
-    'setup-flow': () => panel() ? box(chosen() === 'xd' ? 418 : 28, 349, 634, 250) : box(0, 0, 0, 0),
-    'home-headline': () => box(28 + at('home-headline', '--x') - 70, 129 + (panel() ? 230 : at('home-headline', '--top')), 140, 24),
-    'add-to-steam': () => box(0, 0, 0, 0)
+test('the disc picker stays available through first setup and switches the active painting with the keyboard', async () => {
+  const data = newPlayer();
+  data.shadowLegacy = { files: { colosseum: {}, xd: {}, ultra: {} } };
+  const ui = await renderer(data);
+  const el = id => ui.elements.get(id);
+  const key = (key, extra) => {
+    for (const fn of ui.listeners.window.keydown) fn({ key, preventDefault() {}, ...extra });
   };
-  for (const id of ['colosseum', 'xd', 'legacy']) {
-    const w = () => at(`game-${id}`, '--w'), x = () => at(`game-${id}`, '--x'), y = () => 129 + at(`game-${id}`, '--y');
-    rects[`game-mark-${id}`] = () => box(x() - w() / 2, y(), w(), w() / 2.4);
-    rects[`game-state-${id}`] = () => box(x() - 45, y() + w() / 2.4 + 6, 90, 24);
-  }
-  for (const [id, rect] of Object.entries(rects)) el(id).getBoundingClientRect = rect;
-  el('page-home').parentElement = { getBoundingClientRect: () => box(0, 105, 1080, 619), scrollTop: 0 };
-  el('home-headline').offsetHeight = 24;
-  ui.window.getComputedStyle = () => ({ paddingTop: panel() ? '108px' : '0px' });
-  return { animations, vars: id => vars.get(id) || {}, width: id => at(`game-${id}`, '--w'), top: id => at(`game-${id}`, '--y') };
-}
-
-test('the Play page knows when a panel is over the art: setting up has one, ready to play has none', async () => {
-  const ready = await renderer({ ...state(), currentGame: games.summary('colosseum'), game: { ...state().game, needsUpdate: false } });
-  assert.equal(ready.elements.get('page-home').classList.contains('has-panel'), false);
-  assert.equal(ready.elements.get('page-home').classList.contains('ready-mode'), true);
-  const setup = await renderer({ ...state(), repoReady: false, binaryReady: false, config: { ...state().config, completedSetup: false } });
-  assert.equal(setup.elements.get('page-home').classList.contains('has-panel'), true);
-  assert.equal(setup.elements.get('setup-flow').hidden, false);
-  // the logos are placed once the page can be measured, and shown only then
-  assert.equal(setup.elements.get('page-home').classList.contains('stage-placed'), false);
-  stageWindow(setup);
-  await setup.refresh();
-  assert.equal(setup.elements.get('page-home').classList.contains('stage-placed'), true);
+  assert.equal(el('page-home').classList.contains('has-panel'), true);
+  assert.equal(el('game-colosseum').dataset.slot, '0');
+  assert.equal(el('game-legacy').dataset.slot, '-1');
+  key('ArrowLeft', { ctrlKey: true });
+  assert.equal(el('game-colosseum').dataset.slot, '0');
+  key('ArrowLeft');
+  assert.equal(el('game-legacy').dataset.slot, '0');
+  assert.equal(el('game-xd').dataset.slot, '-1');
+  assert.equal(el('game-colosseum').dataset.slot, '1');
+  assert.equal(el('game-art-legacy').classList.contains('selected'), true);
+  assert.equal(el('game-mark-legacy').classList.contains('selected'), true);
+  assert.equal(el('page-home').classList.contains('ready-mode'), true);
+  assert.equal(el('legacy-badge').hidden, false);
+  key('ArrowRight');
+  assert.equal(el('game-colosseum').dataset.slot, '0');
+  assert.equal(el('setup-flow').hidden, false);
+  assert.equal(el('legacy-badge').hidden, true);
 });
 
-test('ready to play, all three titles are visible and only the chosen one moves to the setup band', async () => {
-  const data = { ...state(), currentGame: games.summary('colosseum'), game: { ...state().game, needsUpdate: false } };
-  const ui = await renderer(data), stage = stageWindow(ui);
-  await ui.refresh();
-  assert.equal(stage.vars('page-home')['--chosen-width'], '75vw');
-  assert.equal(stage.width('colosseum'), 534.6);
-  assert.equal(stage.width('xd'), 108);
-  assert.equal(stage.width('legacy'), stage.width('xd'));
-  assert.equal(stage.vars('game-legacy')['--x'], '1012.5px');
-  assert.ok(stage.top('colosseum') > 50, 'the chosen logo is down in the middle');
-  assert.ok(Number.parseFloat(stage.vars('home-headline')['--top']) > stage.top('colosseum'), 'with the headline under it');
-  Object.assign(data, { repoReady: false, binaryReady: false, config: { ...data.config, completedSetup: false } });
-  await ui.refresh();
-  assert.ok(stage.top('colosseum') < 10 && stage.width('colosseum') < 200, 'setting up, it is small at the top');
-  assert.equal(stage.width('legacy'), stage.width('xd'));
-  assert.equal(stage.width('xd'), 108);
-});
-
-test('switching games tweens the logos, their Switch and the headline with the line\'s time and easing', async () => {
-  const data = { ...state(), currentGame: games.summary('colosseum'), game: { ...state().game, needsUpdate: false } };
-  const ui = await renderer(data), stage = stageWindow(ui);
-  await ui.refresh();
-  const before = { colosseum: stage.width('colosseum'), xd: stage.width('xd') };
+test('reduced motion switches the selected title without animating the carousel', async () => {
+  const ui = await renderer();
+  ui.window.matchMedia = () => ({ matches: true });
+  ui.elements.get('game-picker').animate = () => assert.fail('unexpected animation');
   await ui.click('game-xd');
-  const moved = new Set(stage.animations.map(animation => animation.id));
-  for (const id of ['game-mark-colosseum', 'game-mark-xd', 'game-state-colosseum', 'game-state-xd', 'home-headline']) assert.ok(moved.has(id), `${id} tweens`);
-  // XD's logo grows into the middle and Colosseum's shrinks into its strip: each starts at its old size
-  assert.ok(stage.width('xd') > before.xd && stage.width('colosseum') < before.colosseum);
-  const grow = stage.animations.find(animation => animation.id === 'game-mark-xd');
-  const scale = Number(/scale\(([\d.]+)\)/.exec(grow.frames[0].transform)[1]);
-  assert.ok(Math.abs(scale - before.xd / stage.width('xd')) < 0.01, `XD's logo starts at ${scale} of its new size`);
-  assert.equal(grow.frames[1].transform, 'none');
-  // the Switch and the headline slide without scaling
-  assert.match(stage.animations.find(animation => animation.id === 'game-state-xd').frames[0].transform, /scale\(1\)$/);
-  // the same time and easing as the line's transition in style.css
-  const css = fs.readFileSync(path.resolve(__dirname, '../src/style.css'), 'utf8');
-  const tween = /--tween: (\.\d+)s (cubic-bezier\([^)]+\))/.exec(css);
-  for (const animation of stage.animations) assert.deepEqual({ ...animation.timing }, { duration: Number(tween[1]) * 1000, easing: tween[2] });
-  assert.match(css, /\.shell \{[^}]*transition: --split var\(--tween\)/);
-});
-
-test('setup finishing tweens the chosen logo down to the middle; reduced motion puts everything in place at once', async () => {
-  const data = { ...state(), repoReady: false, binaryReady: false, config: { ...state().config, completedSetup: false } };
-  const ui = await renderer(data), stage = stageWindow(ui);
-  await ui.refresh();
-  const top = stage.top('colosseum');
-  Object.assign(data, { repoReady: true, binaryReady: true, config: { ...data.config, completedSetup: true }, game: { ...data.game, needsUpdate: false } });
-  await ui.refresh();
-  assert.equal(ui.elements.get('page-home').classList.contains('has-panel'), false);
-  assert.ok(stage.top('colosseum') > top);
-  assert.ok(stage.animations.some(animation => animation.id === 'game-mark-colosseum' && /translate\(-?[\d.]+px, -\d/.test(animation.frames[0].transform)),
-    'Colosseum\'s logo starts from up at the top');
-  // reduced motion: switching moves nothing by tween
-  ui.window.matchMedia = query => ({ matches: /prefers-reduced-motion: reduce/.test(query) });
-  const count = stage.animations.length;
-  await ui.click('game-xd');
-  assert.equal(stage.animations.length, count);
-  assert.ok(stage.width('xd') > stage.width('colosseum'), 'XD\'s logo is large at once');
-});
-
-test('a panel coming in the middle of a switch keeps to the switch\'s time, as the line does', async () => {
-  const data = { ...state(), currentGame: games.summary('colosseum'), game: { ...state().game, needsUpdate: false } };
-  const ui = await renderer(data), stage = stageWindow(ui);
-  await ui.refresh();
-  // XD isn't set up: the launcher answers the switch with its setup steps, 300 ms into the tween
-  ui.window.colo.selectGame = async id => { data.currentGame = games.summary(id); Object.assign(data, { repoReady: false, binaryReady: false });
-    for (const animation of stage.animations) { animation.currentTime = 300; animation.effect.getComputedTiming = () => ({ progress: 0.4 }); } return data; };
-  await ui.click('game-xd');
-  await new Promise(setImmediate);
-  assert.equal(ui.elements.get('page-home').classList.contains('has-panel'), true);
-  const carried = stage.animations.filter(animation => animation.playState === 'running');
-  assert.ok(carried.some(animation => animation.id === 'game-mark-xd'));
-  for (const animation of carried) assert.equal(animation.currentTime, 300, `${animation.id} carries on from 300 ms`);
+  assert.equal(ui.elements.get('game-xd').dataset.slot, '0');
+  assert.equal(ui.elements.get('game-mark-xd').classList.contains('selected'), true);
 });
 
 test('a change on the game\'s Settings screen shows in Settings while the game runs', async () => {
@@ -2172,23 +2083,23 @@ test('Settings can send logs any time, and has the switch for the offers', async
   assert.equal(ui.calls.filter(call => call[0] === 'sendReport').length, 1);
 });
 
-test('the third panel selects Shadow Legacy without switching discs, only on Play and while idle', async () => {
+test('the Shadow Legacy disc preserves the selected GameCube game, only on Play and while idle', async () => {
   const data = { ...state(), currentGame: games.summary('xd'),
     shadowLegacy: { files: { colosseum: {}, xd: {}, ultra: {} } } };
   const ui = await renderer(data);
   const dialog = ui.elements.get('legacy-setup');
   await ui.click('nav-saves');
-  await ui.click('game-art-legacy');
+  await ui.click('game-legacy');
   assert.equal(dialog.open, false);
   await ui.click('nav-play');
   data.active = { label: 'Build game', startedAt: Date.now() };
   await ui.refresh();
   assert.equal(ui.elements.get('game-legacy').disabled, true);
-  await ui.click('game-art-legacy');
+  await ui.click('game-legacy');
   assert.equal(dialog.open, false);
   data.active = null;
   await ui.refresh();
-  await ui.click('game-art-legacy');
+  await ui.click('game-legacy');
   assert.equal(dialog.open, false);
   assert.equal(ui.elements.get('game-art').dataset.active, 'legacy');
   assert.equal(ui.elements.get('game-legacy')['aria-pressed'], 'true');
@@ -2243,11 +2154,11 @@ test('Shadow Legacy setup opens before either port is installed and play no long
 test('a controller can select Shadow Legacy and launch an installed game directly or manage its files', async () => {
   const data = { ...state(), currentGame: games.summary('xd'),
     shadowLegacy: { files: { colosseum: {}, xd: {}, ultra: {} }, installed: true, discs: true } };
-  const ui = await renderer(data), stage = stageWindow(ui);
+  const ui = await renderer(data);
   await ui.refresh();
   ui.gamepad.actions.alternate();
-  assert.equal(stage.vars('page-home')['--chosen-center'], '62.5vw');
-  assert.equal(stage.vars('page-home')['--chosen-width'], '75vw');
+  assert.equal(ui.elements.get('game-legacy').dataset.slot, '0');
+  assert.equal(ui.elements.get('play')['aria-label'], 'Play Shadow Legacy');
   assert.equal(ui.elements.get('legacy-manage').hidden, false);
   await ui.click('legacy-manage');
   assert.equal(ui.elements.get('legacy-setup').open, true);
@@ -2257,4 +2168,17 @@ test('a controller can select Shadow Legacy and launch an installed game directl
   await ui.click('play');
   assert.ok(launched);
   assert.equal(ui.elements.get('legacy-setup').open, false);
+});
+
+test('a horizontal swipe advances the carousel but scrolling the setup page does not', async () => {
+  const ui = await renderer(newPlayer());
+  const page = ui.elements.get('page-home'), art = ui.elements.get('game-art');
+  const swipe = (x, y) => {
+    page.dispatch('touchstart', { touches: [{ clientX: 300, clientY: 100 }] });
+    page.dispatch('touchend', { changedTouches: [{ clientX: x, clientY: y }] });
+  };
+  swipe(235, 250);
+  assert.equal(art.dataset.active, 'colosseum');
+  swipe(160, 104);
+  assert.equal(art.dataset.active, 'xd');
 });
