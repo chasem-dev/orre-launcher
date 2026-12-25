@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const expanded = require('../src/expanded');
 // Use a fixed fixture so disabling or removing a listing doesn't break the suite.
-const shadow = { id: 'shadow-legacy', name: 'Shadow Legacy', enabled: true, commit: '15fe1fcca9cabb5771ba28d8a70cfd6bf16867a8',
+const shadow = { id: 'shadow-legacy', name: 'Shadow Legacy', enabled: true, commit: '0e0b76b312c8f805a52ff1cd90deeca795eca3ea',
   repository: 'https://git.softwareauralabs.com/chase/shadow-legacy.git', version: '0.1.0', status: 'early-access',
   sdkRelease: '1.0.0-beta.2', build: ['colosseum', 'xd', 'ultra'], play: ['colosseum', 'xd'] };
 const legacy = expanded.create(shadow);

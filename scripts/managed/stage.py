@@ -10,7 +10,7 @@ import tempfile
 
 # The early access port uses first-party Python, Node and native asset generators.
 # No catalog or project may opt a new revision into this exception.
-SHADOW_TREE = "0856ecda76965e870e3cca2da9c0dc7bdecf0fdc"
+SHADOW_TREE = "51a0d269772773a1d59d19fd73866a7ba3a2c9b8"
 
 
 def stage(root, commit, shadow):

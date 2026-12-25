@@ -1,7 +1,8 @@
 {
   "beta": {
     "launcher": [
-      "Shadow Legacy now registers its title and destinations with XD. Rebuild once in Orre Expanded to keep playing with your existing saves.",
+      "Rebuild Shadow Legacy to prevent a crash during Lux’s battle in the Overhang concert.",
+      "Shadow Legacy now registers its own title and destinations with XD and keeps your existing saves across rebuilds.",
       "Orre Expanded now shows campaigns and updates approved by the launcher team and remembers the last available list offline.",
       "The Play page remembers your last game across Orre Classics and Orre Expanded, and the selected disc spins when you launch it.",
       "Build the fan-made Shadow Legacy campaign in Orre Expanded with your US Colosseum and XD discs and a decrypted Ultra Sun or Ultra Moon image, then play with just the two discs once the launcher verifies the build tools and game files.",
