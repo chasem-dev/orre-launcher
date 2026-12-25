@@ -1045,8 +1045,6 @@ function renderGame(data) {
   if (pages[page] && !gameHas(data, { pokedex: 'pokedex', jukebox: 'jukebox', online: 'online', customize: 'customize', story: 'storyEditor' }[page] || '')) showPage('play');
 }
 
-// Later generations, as each game has them: Colosseum's own, with packs and Battle Revolution assets; another game's are
-// made from Colosseum's disc (main.js prepareGenerations), and its Pokémon look as the ones standing in for them.
 // The battle rules' note, in a sentence for the rules chosen (renderMechanics), and whose online battles play by them
 const RULES_NOTES = {
   3: game => `${game}'s own battle rules.`,
@@ -1060,7 +1058,6 @@ function renderRulesNote(rules) {
     ? 'Online battles use the room\'s rules.' : `${rulesGame.name}'s online battles use Gen 3 rules for now.`}`;
 }
 function renderGenerationsText(data, chosen) {
-  // Colosseum's own (with the Pokédex and the randomizer), or another game's, made from Colosseum's disc
   const own = chosen.id === 'colosseum';
   rulesGame = { own, name: chosen.shortName };
   renderRulesNote(Number(data.config?.settings?.battleRules) || 3);
@@ -1084,9 +1081,6 @@ function renderGenerationsText(data, chosen) {
   $('generation7-note').textContent = own
     ? `Adds the 86 Pokémon from Rowlet to Zeraora and their moves, for the Pokédex. ${sm} ${usumLooks}`
     : `Adds the 86 Pokémon from Rowlet to Zeraora and their moves. ${story} ${sm} ${usumLooks}`;
-  // made from Colosseum's disc, which has to be set up first
-  $('generations-disc-note').hidden = own || data.teamDiscReady !== false;
-  $('generations-disc-note').textContent = `Later generations in ${chosen.shortName} are made from your Pokémon Colosseum disc. Choose Colosseum on the Play page and set up its disc first; until then ${chosen.shortName} plays by Gen 3 rules.`;
 }
 
 // The GBA link, as each game has it: Colosseum registers a team and gives Poké Coupons; XD only trades, at the Trade
@@ -2865,8 +2859,6 @@ function openSetupGuide(then = null) {
   $('guide-randomizerStarters-name').textContent = $('randomizer-starters-title').textContent;
   $('guide-starters-note').textContent = $('randomizer-starters-note').textContent;
   $('guide-chooseStarters-name').textContent = $('choose-starters-title').textContent;
-  $('guide-generations-note').hidden = $('generations-disc-note').hidden;
-  $('guide-generations-note').textContent = $('generations-disc-note').textContent;
   // Pokémon models as Settings has them, Generation 4's auto as what it is now
   const settings = current.config.settings || {};
   const gen4 = settings.gen4Models === 'auto' ? (current.pbr?.disc ? 'pbr' : current.usum?.rom ? '3ds' : 'pbr') : settings.gen4Models || 'pbr';

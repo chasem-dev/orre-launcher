@@ -16,6 +16,8 @@ const evolutionWays = require('./evolution-ways');
 const TABLES = {
   species: { offset: 0x280f8, countAt: 0xa63ac, size: 0x124 },
   messages: [0x4c5c4],
+  moves: { offset: 0xa0a60, size: 0x38, last: 374 },
+  items: { index: 0x1dd90, count: 594, rows: 0x1e234, rowCount: 444, size: 0x28 },
   sounds: { offset: 0x45ff0, countAt: 0xa63cc, size: 12 },
   soundFiles: { offset: 0x4a694, countAt: 0xa63d0, size: 12 },
   music: { offset: 0x4bffc, countAt: 0xa63d8 },   // snd_test_bgm: the game's own sound test's songs, by sound id
@@ -116,6 +118,44 @@ function readSpots(data) {
     }
   }
   return spots;
+}
+
+// The shared pack file uses Colosseum's row layout. Undo the field shifts in host/xd/packs.c
+// before applying generation changes. The original XD rows still supply tutor moves and artwork in game.
+const TM_TABLE = 0x804053a0;
+function packSpecies(data, id) {
+  const { offset, size } = TABLES.species, at = offset + id * size;
+  const x = data.subarray(at, at + size), row = Buffer.alloc(0x11c);
+  x.copy(row, 0, 0, 3);
+  x.copy(row, 6, 4, 8); // experience and friendship
+  const inches = Math.round(x.readUInt16BE(SP.height) * 3.937);
+  row.writeUInt16BE(Math.floor(inches / 12) * 100 + inches % 12, 0x0a);
+  row.writeUInt16BE(Math.round(x.readUInt16BE(SP.weight) * 2.20462), 0x0c);
+  x.copy(row, 0x0e, SP.voice, SP.voice + 2);
+  x.copy(row, 0x12, 0x12, 0x6e);
+  x.copy(row, 0x70, 0x7a, 0x114); // skip XD's tutor flags
+  // XD's Eevee uses friendship with a Sun or Moon Shard. In pack rows 16 means
+  // knowing a move. Use the shared day/night codes here. XD keeps its native shard routes.
+  for (let at = 0x9c; at < 0xba; at += 6) {
+    if (row[at] !== 16) continue;
+    const item = row.readUInt16BE(at + 2);
+    if (item === 0x204 || item === 0x205) {
+      row[at] = item === 0x204 ? 2 : 3;
+      row.writeUInt16BE(0, at + 2);
+    }
+  }
+  return row;
+}
+
+function packMove(data, id) {
+  // Only Shadow Rush is shared. Keep the unused slots on either side of it.
+  const { offset, size, last } = TABLES.moves;
+  const at = offset + (id === 356 ? 357 : id === 357 ? last : id) * size;
+  const row = Buffer.from(data.subarray(at, at + size));
+  row[0x13] = row[0x14];
+  row.copyWithin(0x14, 0x16, 0x20);
+  row.fill(0, 0x1e, 0x20);
+  return row;
 }
 
 // Tenths of a metre and of a kilogram, shown as Colosseum's Pokédex shows its own: feet and inches, pounds
@@ -471,5 +511,5 @@ function songRenderer(disc) {
   return { render };
 }
 
-module.exports = { TABLES, MODEL_TABLE, GIFTS, isXd, relOf, readDecks, readSpots, readSpecies, classify, readPokedex, colosseumPkx, archiveNames,
+module.exports = { TABLES, TM_TABLE, packSpecies, packMove, MODEL_TABLE, GIFTS, isXd, relOf, readDecks, readSpots, readSpecies, classify, readPokedex, colosseumPkx, archiveNames,
   streamOf, decodeChannel, decodeStream, readCryTables, locateCry, decodeCry, songTitle, songFile, readSongs, songRenderer, soundRows, sampleAt };

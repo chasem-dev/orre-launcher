@@ -575,7 +575,7 @@ function applyEdit(ctx, place, identity, changes, options = {}) {
   };
 }
 
-// Fallback battle data built from bundled Gen 3–6 JSON when Colosseum's disc isn't set up (e.g. an XD-only setup).
+// Fallback battle data built from bundled Gen 3–6 JSON when the selected disc cannot be read.
 function fallbackBattleData() {
   const abilityByName = new Map();
   for (const [id, entry] of Object.entries(gen6.abilities)) abilityByName.set(entry.name, { id: Number(id), name: entry.name, doc: entry.description || '' });

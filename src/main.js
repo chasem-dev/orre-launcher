@@ -1448,7 +1448,7 @@ const ORIGINALS = 'originals', OWN_LAST_NATIONAL = 386;
 function makePokemonPack(national) {
   requireFeature('pokemonPacks', 'Pokémon packs');
   if (!Number.isInteger(national)) throw new Error('Choose one of the game\'s Pokémon to make a pack of.');
-  const rom = packsDisc(port.validateRom(config.rom, config.game), 'A pack is made');
+  const rom = port.validateRom(config.rom, config.game);
   if (packTables?.rom !== rom) packTables = { rom, tables: pokemonPacks.readGameTables(rom) };
   // a later generation's Pokémon (past the disc's 386): as the Pokédex lists it, with the model, sprites and cry made for it
   const later = national > OWN_LAST_NATIONAL;
@@ -1477,7 +1477,7 @@ function makePokemonPack(national) {
     fs.mkdirSync(originals, { recursive: true });
     for (const [asset, data] of files) fs.writeFileSync(path.join(originals, pokemonPacks.FILES[asset]), data);
     fs.writeFileSync(path.join(originals, 'README.txt'), [
-      later ? `${spec.name}'s own model, sprites and cry, as the launcher made them for it.` : `${spec.name}'s own model and sprites, from your Pokémon Colosseum disc.`,
+      later ? `${spec.name}'s own model, sprites and cry, as the launcher made them for it.` : `${spec.name}'s own model and sprites, from your ${activeGame().name} disc.`,
       '',
       'The game doesn\'t read this folder. To start your own from one of these files, change it and move it up a folder,',
       'beside pokemon.json. Without its own model, sprites or cry, the Pokémon looks and sounds as its base does.',
@@ -1880,7 +1880,7 @@ function walkModels() {
   }
   if (supports('pokemonPacks')) {
     try {
-      const loaded = readPokemonPacks(packsDisc(rom, 'Pokémon packs are read'), config.settings, { respectBinary: false, listing: true });
+      const loaded = readPokemonPacks(rom, config.settings, { respectBinary: false, listing: true });
       for (const each of loaded.pokemon) if (each.assets?.model) {
         const file = path.join(pokemonPacksDirectory(), each.pack, each.folder, pokemonPacks.FILES.model);
         add({ file, national: each.base?.national || 0 });
@@ -2058,7 +2058,7 @@ function logOwnModels(looks) {
 }
 
 // A game without packs of its own but with later generations (XD, games.js): the player's battle rules, and the later
-// generations' Pokémon and moves, as Colosseum's file has them, made from Colosseum's disc (teamDisc), or null when the
+// generations' Pokémon and moves, as Colosseum's file has them, made from the selected disc, or null when the
 // settings ask for none. The game turns its rows into its own (host/xd/packs.c), its Pokémon looking and sounding as
 // the ones standing in for them, so no models or cries go in.
 function prepareGenerations(rom, folder, settings = config.settings) {
@@ -2070,33 +2070,29 @@ function prepareGenerations(rom, folder, settings = config.settings) {
   for (const problem of problems) log(`Later generation's Pokémon ${packLabel(problem)}: ${problem.message}`);
   const file = path.join(folder, 'generations.bin');
   writePacksFile(file, { pokemon, moves: built.moves, rules: built.rules, types: built.types, speciesChanges: built.speciesChanges });
-  if (chosen.generationPokemon.length) log(`Later generations, from Pokémon Colosseum's disc: ${generationCounts(chosen.generationPokemon, pokemon)}, and ${built.moves.length} new moves.`);
+  if (chosen.generationPokemon.length) log(`Later generations: ${generationCounts(chosen.generationPokemon, pokemon)}, and ${built.moves.length} new moves.`);
   if (built.rules) log(`Battle rules: generation ${built.rules.generation}${mechanicsLogText(chosen.battleRules, built.mechanics)}.`);
   return file;
 }
 
 // What a play gives the game of Pokémon packs and later generations: { file, own } (own: how many of its Pokémon are
 // packs' own). An online battle has no packs: both players' games must have the same Pokémon. Its room's battle rules
-// are both games' (the room's own, not either player's settings). A game without packs of its own reads its later
-// generations from Colosseum's disc.
-// The disc a game's packs and later generations are made from: Colosseum's own, or for another game Colosseum's disc,
-// whose rows its game turns into its own (XD: host/xd/packs.c).
-function packsDisc(rom, what) { return config.game === games.DEFAULT ? rom : teamDisc(what); }
+// are both games' (the room's own, not either player's settings).
 function preparePlayPacks(rom, folder, battle = null, settings = config.settings) {
   if (battle) {
     if ((battle.rules?.battleRules > generations.COLOSSEUM_RULES || battle.rules?.fairy || battle.rules?.mechanics) && supports('generations'))
-      return { file: prepareBattleRules(packsDisc(rom, 'The room\'s battle rules are made'), folder, battle.rules.battleRules, Boolean(battle.rules.fairy),
+      return { file: prepareBattleRules(rom, folder, battle.rules.battleRules, Boolean(battle.rules.fairy),
         { ...(battle.rules.mechanics || {}), gen6Types: Boolean(battle.rules.fairy) }), own: 0 };
     if (!ownModelsOn() || !supports('pbrAssets')) return { file: null, own: 0 };
-    try { return { file: prepareOwnModels(packsDisc(rom, 'Your models of the game\'s own Pokémon are given to the game'), folder), own: 0 }; }
+    try { return { file: prepareOwnModels(rom, folder), own: 0 }; }
     catch (error) { if (error.stopsPlay) throw error; log(`Your models of the game's own Pokémon weren't loaded: ${error.message}`); return { file: null, own: 0 }; }
   }
   if (supports('pokemonPacks')) {
-    try { return preparePokemonPacks(packsDisc(rom, `${activeGame().shortName}'s Pokémon packs and later generations are made`), folder, settings); }
+    try { return preparePokemonPacks(rom, folder, settings); }
     catch (error) {
       if (error.stopsPlay) throw error;
       log(`Pokémon packs weren't loaded: ${error.message}`);
-      // XD can teach Gen 3 Egg Moves even without a Colosseum disc.
+      // XD can teach Gen 3 Egg Moves even if loading packs fails.
       if (config.game === 'xd') {
         const file = path.join(folder, 'pokemon-packs.bin');
         writePacksFile(file, { eggMoves: generations.eggMoves(3, []) });
@@ -2106,7 +2102,7 @@ function preparePlayPacks(rom, folder, battle = null, settings = config.settings
     }
   }
   if (!supports('generations')) return { file: null, own: 0 };
-  try { return { file: prepareGenerations(teamDisc(`${activeGame().shortName}'s later generations are made`), folder, settings), own: 0 }; }
+  try { return { file: prepareGenerations(rom, folder, settings), own: 0 }; }
   catch (error) { if (error.stopsPlay) throw error; log(`Later generations weren't loaded: ${error.message}`); return { file: null, own: 0 }; }
 }
 
@@ -2357,73 +2353,69 @@ function usumFormLook(national, form) {
 function pokedexList(rom) {
   let species = withPbrForms(withHdSprites(rom, pokedexData.list(rom)));
   let packs = [], problems = [];
-  // Another game's packs and later generations are made from Colosseum's disc (packsDisc), so they're listed once it's
-  // set up; the Pokémon stand in for theirs are the chosen game's own, and so are their cries.
   const own = config.game === games.DEFAULT;
   try {
-    if (own || teamDiscReady()) {
-      const loaded = readPokemonPacks(packsDisc(rom, 'The Pokédex\'s packs and later generations are read'), config.settings, { respectBinary: false, listing: true });
-      problems = loaded.problems.map(problem => `${packLabel(problem)}: ${problem.message}`);
-      const all = [...loaded.pokemon, ...loaded.generationPokemon];
-      const entries = pokemonPacks.pokedexEntries(all, loaded.tables);
-      pokedexPacks = new Map();
-      packs = entries.map((entry, i) => {
-        const each = all[i], base = species.find(item => item.national === each.base.national);
-        const female = (each.forms || []).find(form => form.form === pokemonPacks.FORM_FEMALE) || null;
-        pokedexPacks.set(entry.pack.key, { base: each.base.national, national: each.generation ? each.national : null,
-          files: { model: each.assets.model, modelShiny: each.assets.modelShiny, modelFemale: female?.model, modelFemaleShiny: female?.modelShiny },
-          cry: own ? each.row.readUInt16BE(pokemonCries.VOICE) : pokedexCries.soundOf(rom, each.base.national), ownCry: ownCry(each) });
-        const listed = { ...entry, key: `pack:${entry.pack.key}`,
-          sprite: each.images.body ? listImageUrl(each.images.body) : base?.sprite || null,
-          spriteShiny: each.images.bodyShiny ? listImageUrl(each.images.bodyShiny) : each.images.body ? null : base?.spriteShiny || null,
-          forms: each.assets.model ? [{ id: 'model', label: 'Normal' }, ...(each.assets.modelShiny ? [{ id: 'modelShiny', label: 'Shiny' }] : []),
-            ...femaleForms(female, 'modelFemale', 'modelFemaleShiny')] : each.doll ? [{ id: 'doll', label: 'Substitute doll' }] : base?.forms || [] };
-        // a later generation's Pokémon's 3DS forms (a pack of the player's own is only its own looks)
-        return each.generation ? withUsumForms(listed, each.national) : listed;
-      });
-      // The game's own Pokémon's evolutions into a later generation's (Yanma into Yanmega) or a pack's ("evolvesFrom"), and
-      // how those can be had
-      species = species.map(entry => ({ ...entry }));
-      // Overlay the active generation settings (Fairy types, updated Gen 4/6 regular abilities, Gen 6 base stats and
-      // hidden abilities) so the Pokédex matches the player's current battle rules and Customize rules choices.
-      pokemonPacks.applyBuiltToPokedex(species, packs, loaded);
-      for (const row of loaded.ownRows) {
-        const from = species.find(entry => entry.national === loaded.tables.species.find(each => each.id === row.id)?.national);
-        if (!from) continue;
-        // (the row's five, then those past them: the MORE chunk's, Eevee's Leafeon, Glaceon and Sylveon)
-        const evolutionBytes = Buffer.concat([row.evolutions, ...(row.more?.evolutions || [])]);
-        for (let i = 0; i < evolutionBytes.length / 6; i++) {
-          const into = all.find(each => each.id === evolutionBytes.readUInt16BE(i * 6 + 4));
-          const target = into && packs.find(entry => entry.key === `pack:${into.key}`);
-          if (!evolutionBytes[i * 6] || !target) continue;
-          const way = evolutionWays.describeBytes(evolutionBytes, i * 6), platinum = into.generation ? evolutionWays.platinumWay(from.national, into.national) : null;
-          // a second way into the same Pokémon, in the first's note (Rhydon at level 45, and with Gen 4 battle rules traded
-          // holding a Protector too; Feebas by Beauty, and traded holding a Prism Scale)
-          const had = from.evolutions.indexOf(target.key);
-          if (had >= 0) {
-            const first = from.evolutionWays[had];
-            if (first && first.text !== way.text) from.evolutionWays[had] = { ...first, note: [first.note, `Also: ${way.text}.`].filter(Boolean).join(' ') };
-            continue;
-          }
-          from.evolutions = [...from.evolutions, target.key];
-          from.evolutionWays = [...from.evolutionWays, platinum ? { ...way, note: [way.note, platinum].filter(Boolean).join(' ') } : way];
-          if (['shadow', 'gift', 'evolve'].includes(from.status?.kind)) target.status = { ...target.status, note: `${target.status.note} Evolve ${from.name} to get it.` };
+    const loaded = readPokemonPacks(rom, config.settings, { respectBinary: false, listing: true });
+    problems = loaded.problems.map(problem => `${packLabel(problem)}: ${problem.message}`);
+    const all = [...loaded.pokemon, ...loaded.generationPokemon];
+    const entries = pokemonPacks.pokedexEntries(all, loaded.tables);
+    pokedexPacks = new Map();
+    packs = entries.map((entry, i) => {
+      const each = all[i], base = species.find(item => item.national === each.base.national);
+      const female = (each.forms || []).find(form => form.form === pokemonPacks.FORM_FEMALE) || null;
+      pokedexPacks.set(entry.pack.key, { base: each.base.national, national: each.generation ? each.national : null,
+        files: { model: each.assets.model, modelShiny: each.assets.modelShiny, modelFemale: female?.model, modelFemaleShiny: female?.modelShiny },
+        cry: own ? each.row.readUInt16BE(pokemonCries.VOICE) : pokedexCries.soundOf(rom, each.base.national), ownCry: ownCry(each) });
+      const listed = { ...entry, key: `pack:${entry.pack.key}`,
+        sprite: each.images.body ? listImageUrl(each.images.body) : base?.sprite || null,
+        spriteShiny: each.images.bodyShiny ? listImageUrl(each.images.bodyShiny) : each.images.body ? null : base?.spriteShiny || null,
+        forms: each.assets.model ? [{ id: 'model', label: 'Normal' }, ...(each.assets.modelShiny ? [{ id: 'modelShiny', label: 'Shiny' }] : []),
+          ...femaleForms(female, 'modelFemale', 'modelFemaleShiny')] : each.doll ? [{ id: 'doll', label: 'Substitute doll' }] : base?.forms || [] };
+      // a later generation's Pokémon's 3DS forms (a pack of the player's own is only its own looks)
+      return each.generation ? withUsumForms(listed, each.national) : listed;
+    });
+    // The game's own Pokémon's evolutions into a later generation's (Yanma into Yanmega) or a pack's ("evolvesFrom"), and
+    // how those can be had
+    species = species.map(entry => ({ ...entry }));
+    // Overlay the active generation settings (Fairy types, updated Gen 4/6 regular abilities, Gen 6 base stats and
+    // hidden abilities) so the Pokédex matches the player's current battle rules and Customize rules choices.
+    pokemonPacks.applyBuiltToPokedex(species, packs, loaded);
+    for (const row of loaded.ownRows) {
+      const from = species.find(entry => entry.national === loaded.tables.species.find(each => each.id === row.id)?.national);
+      if (!from) continue;
+      // (the row's five, then those past them: the MORE chunk's, Eevee's Leafeon, Glaceon and Sylveon)
+      const evolutionBytes = Buffer.concat([row.evolutions, ...(row.more?.evolutions || [])]);
+      for (let i = 0; i < evolutionBytes.length / 6; i++) {
+        const into = all.find(each => each.id === evolutionBytes.readUInt16BE(i * 6 + 4));
+        const target = into && packs.find(entry => entry.key === `pack:${into.key}`);
+        if (!evolutionBytes[i * 6] || !target) continue;
+        const way = evolutionWays.describeBytes(evolutionBytes, i * 6), platinum = into.generation ? evolutionWays.platinumWay(from.national, into.national) : null;
+        // a second way into the same Pokémon, in the first's note (Rhydon at level 45, and with Gen 4 battle rules traded
+        // holding a Protector too; Feebas by Beauty, and traded holding a Prism Scale)
+        const had = from.evolutions.indexOf(target.key);
+        if (had >= 0) {
+          const first = from.evolutionWays[had];
+          if (first && first.text !== way.text) from.evolutionWays[had] = { ...first, note: [first.note, `Also: ${way.text}.`].filter(Boolean).join(' ') };
+          continue;
         }
+        from.evolutions = [...from.evolutions, target.key];
+        from.evolutionWays = [...from.evolutionWays, platinum ? { ...way, note: [way.note, platinum].filter(Boolean).join(' ') } : way];
+        if (['shadow', 'gift', 'evolve'].includes(from.status?.kind)) target.status = { ...target.status, note: `${target.status.note} Evolve ${from.name} to get it.` };
       }
-      // Evolutions by level that overlap (Kirlia's into Gardevoir at 30, and Gallade at 35 for a male one)
-      const nameOf = key => (typeof key === 'number' ? species.find(entry => entry.national === key) : packs.find(entry => entry.key === key))?.name;
-      for (const entry of species)
-        if (entry.evolutionWays?.some(way => way.gender)) entry.evolutionWays = evolutionWays.overlappingLevels(entry.evolutionWays, entry.evolutions.map(nameOf));
-      // Platinum's evolutions into a later generation's Pokémon that the game can't make (Eevee's into Leafeon and
-      // Glaceon), and the 3DS games' into a form (Pikachu's into Alolan Raichu), shown as such
-      for (const [i, target] of packs.entries()) {
-        if (!all[i].generation) continue;
-        for (const only of [...evolutionWays.platinumOnly(all[i].national), ...evolutionWays.regionalOnly(all[i].national)]) {
-          const from = species.find(entry => entry.national === only.from) || packs.find((entry, j) => all[j].generation && all[j].national === only.from);
-          if (!from || from.evolutions.includes(target.key)) continue;
-          from.evolutions = [...from.evolutions, typeof from.key === 'string' ? target.pack.key : target.key];
-          from.evolutionWays = [...from.evolutionWays, only];
-        }
+    }
+    // Evolutions by level that overlap (Kirlia's into Gardevoir at 30, and Gallade at 35 for a male one)
+    const nameOf = key => (typeof key === 'number' ? species.find(entry => entry.national === key) : packs.find(entry => entry.key === key))?.name;
+    for (const entry of species)
+      if (entry.evolutionWays?.some(way => way.gender)) entry.evolutionWays = evolutionWays.overlappingLevels(entry.evolutionWays, entry.evolutions.map(nameOf));
+    // Platinum's evolutions into a later generation's Pokémon that the game can't make (Eevee's into Leafeon and
+    // Glaceon), and the 3DS games' into a form (Pikachu's into Alolan Raichu), shown as such
+    for (const [i, target] of packs.entries()) {
+      if (!all[i].generation) continue;
+      for (const only of [...evolutionWays.platinumOnly(all[i].national), ...evolutionWays.regionalOnly(all[i].national)]) {
+        const from = species.find(entry => entry.national === only.from) || packs.find((entry, j) => all[j].generation && all[j].national === only.from);
+        if (!from || from.evolutions.includes(target.key)) continue;
+        from.evolutions = [...from.evolutions, typeof from.key === 'string' ? target.pack.key : target.key];
+        from.evolutionWays = [...from.evolutionWays, only];
       }
     }
   } catch (error) { problems = [error.message]; }
@@ -2439,13 +2431,7 @@ function pokedexList(rom) {
   return { species: species.map(entry => ({ ...entry, sprite: asListImage(entry.sprite), spriteShiny: asListImage(entry.spriteShiny), hasCry: hasCry(entry.national) })),
     packs: packs.map(entry => ({ ...entry, sprite: asListImage(entry.sprite), spriteShiny: asListImage(entry.spriteShiny),
       speciesId: tradeConvert.speciesFromColosseum(config.game, entry.packId), hasCry: hasCry(entry.key) })), problems,
-    canMakePacks: supports('pokemonPacks') && (own || teamDiscReady()), discNote: laterGenerationsDiscNote() };
-}
-// Why another game's Pokédex has no later generations yet: they're made from Colosseum's disc, which isn't set up
-function laterGenerationsDiscNote() {
-  if (config.game === games.DEFAULT || teamDiscReady() || !(config.settings?.generationPokemon || []).length) return '';
-  const name = activeGame().shortName;
-  return `Your Generation 4 to 7 Pokémon aren't listed yet: later generations in ${name} are made from your Pokémon Colosseum disc. Choose Colosseum on the Play page and set up its disc, then come back to ${name}.`;
+    canMakePacks: supports('pokemonPacks') };
 }
 
 // The Pokédex's ways to have a Pokémon that the settings give (pokedex.js availability): Choose starters, unless the
@@ -2936,7 +2922,7 @@ function storyDiscData(rom = port.validateRom(config.rom, config.game)) {
 // laterOf), by the game's own numbers: every one an edit may keep (all seven generations', the packs' there now), each
 // `available` as the player's settings give the game it now (as preparePlayPacks makes them, and the held items as Edit
 // Pokémon allows them, or a shop sells them); Shadow Pokémon an edit adds; and whether the game takes the prices the editor
-// gives items (`prices`). A game that doesn't take them (from before them) has none available. Without Colosseum's disc to read them from (XD's later Pokémon are made from it), `partial`: an edit keeps
+// gives items (`prices`). A game that doesn't take them (from before them) has none available. If the tables cannot be read, `partial`: an edit keeps
 // what it has, unnamed. Kept while nothing it's made from changes.
 let storyLaterMade = null;
 const STORY_ALL_GENERATIONS = { battleRules: 7, generationPokemon: [4, 6, 7] };
@@ -2951,8 +2937,8 @@ function storyLater(discData, rom, root = config.repo) {
   const chosen = generations.normalize(withFairyType(config.settings || {}));
   // a trainer's Pokémon with its hidden ability: the game takes it (`ok`) and the Hidden abilities mechanic is on (`on`)
   const hidden = { ok: hiddenTaken, on: chosen.mechanics.includes('hiddenAbilities') };
-  let disc = null, packsStamp = 0;
-  try { if (supports('pokemonPacks') || supports('generations')) disc = packsDisc(rom, 'The Story editor\'s later Pokémon are read'); } catch (_) { /* no Colosseum disc for XD's */ }
+  const disc = supports('pokemonPacks') || supports('generations') ? rom : null;
+  let packsStamp = 0;
   try { packsStamp = fs.statSync(pokemonPacksDirectory()).mtimeMs; } catch (_) { /* no packs folder */ }
   const mintsOn = config.settings?.mints !== false;
   const key = JSON.stringify([game, rom, disc, takes, priced, hiddenTaken, extras, mints, chosen, mintsOn, packsStamp, tradeReceiver(game)]);
@@ -4079,32 +4065,30 @@ function saveEditCatalog(game) {
       dexByColosseum.set(id, { id, national: entry.national, name: entry.name, types: entry.types, abilities: entry.abilities, stats: entry.stats, sprite: entry.sprite, spriteShiny: entry.spriteShiny || null });
     }
     const packSprite = new Map((list.packs || []).map(entry => [entry.pack?.key, entry]));
-    if (game === games.DEFAULT || teamDiscReady()) {
-      const loaded = readPokemonPacks(packsDisc(rom, 'Pokémon packs are read'));
-      const ownAbilities = new Map();
-      for (const entry of Object.values(battle.species || {})) for (const a of entry.abilities || []) ownAbilities.set(a.id, a);
-      for (const each of loaded.pokemon) {
-        const listed = packSprite.get(each.key);
-        const rawAbs = [each.row[0x32], each.row[0x33]].map((aid, slot) => aid && {
-          slot, id: aid, name: ownAbilities.get(aid)?.name || listed?.abilities?.[slot] || `Ability #${aid}`, doc: ownAbilities.get(aid)?.doc || ''
-        }).filter(Boolean).filter((a, i, arr) => !i || a.id !== arr[0].id);
-        const packEntry = {
-          id: each.id,
-          national: each.base.national,
-          name: listed?.name || pokedexNames.displayName(each.name),
-          types: listed?.types || [],
-          stats: Array.from({ length: 6 }, (_, i) => each.row.readUInt16BE(0x84 + i * 2)),
-          gender: each.row[0x02],
-          growthRate: savePokemonEdit.GROWTH[each.row[0x00]] || 'mediumFast',
-          abilities: rawAbs.length ? rawAbs : [{ slot: 0, id: 0, name: listed?.abilities?.[0] || '—', doc: '' }],
-          sprite: listed?.sprite || null,
-          spriteShiny: listed?.spriteShiny || null,
-          pack: true
-        };
-        packSpecies.push(packEntry);
-        dexByColosseum.set(each.id, { id: each.id, national: packEntry.national, name: packEntry.name, types: packEntry.types,
-          abilities: packEntry.abilities.map(a => a.name), stats: packEntry.stats, sprite: packEntry.sprite, spriteShiny: packEntry.spriteShiny, pack: true });
-      }
+    const loaded = readPokemonPacks(rom);
+    const ownAbilities = new Map();
+    for (const entry of Object.values(battle.species || {})) for (const a of entry.abilities || []) ownAbilities.set(a.id, a);
+    for (const each of loaded.pokemon) {
+      const listed = packSprite.get(each.key);
+      const rawAbs = [each.row[0x32], each.row[0x33]].map((aid, slot) => aid && {
+        slot, id: aid, name: ownAbilities.get(aid)?.name || listed?.abilities?.[slot] || `Ability #${aid}`, doc: ownAbilities.get(aid)?.doc || ''
+      }).filter(Boolean).filter((a, i, arr) => !i || a.id !== arr[0].id);
+      const packEntry = {
+        id: each.id,
+        national: each.base.national,
+        name: listed?.name || pokedexNames.displayName(each.name),
+        types: listed?.types || [],
+        stats: Array.from({ length: 6 }, (_, i) => each.row.readUInt16BE(0x84 + i * 2)),
+        gender: each.row[0x02],
+        growthRate: savePokemonEdit.GROWTH[each.row[0x00]] || 'mediumFast',
+        abilities: rawAbs.length ? rawAbs : [{ slot: 0, id: 0, name: listed?.abilities?.[0] || '—', doc: '' }],
+        sprite: listed?.sprite || null,
+        spriteShiny: listed?.spriteShiny || null,
+        pack: true
+      };
+      packSpecies.push(packEntry);
+      dexByColosseum.set(each.id, { id: each.id, national: packEntry.national, name: packEntry.name, types: packEntry.types,
+        abilities: packEntry.abilities.map(a => a.name), stats: packEntry.stats, sprite: packEntry.sprite, spriteShiny: packEntry.spriteShiny, pack: true });
     }
   } catch (_) { /* without disc sprites/packs */ }
 
@@ -4660,14 +4644,8 @@ function randomizerReady(root) {
   return config.game === games.DEFAULT ? fs.existsSync(path.join(root, 'host', 'randomizer.c')) : onlineFeatures(root).randomizer;
 }
 
-// The disc the team builder and online parties read their Pokémon from: Colosseum's, whichever game is chosen. XD's
-// Pokémon, moves and items have Colosseum's numbers, so a party built from it battles in either game.
-function teamDisc(reader = 'The team builder reads its Pokémon') {
-  const rom = games.allFields(config).colosseum?.rom;
-  if (!rom) throw new Error(`${reader} from Pokémon Colosseum's disc. Choose Colosseum on the Play page and set up its disc first.`);
-  return port.validateRom(rom, 'colosseum');
-}
-// Whether Colosseum's disc is set up: what another game's team builder and later generations read.
+// Both games build parties in the shared pack numbering from their own disc.
+function teamDisc() { return port.validateRom(config.rom, config.game); }
 function teamDiscReady() { try { teamDisc(); return true; } catch (_) { return false; } }
 const gameHasOnline = root => onlineFeatures(root).online;
 
@@ -5414,8 +5392,6 @@ function state() {
     // Where the build tools download: the launcher's data folder, wherever the game is installed.
     toolsFolder: path.dirname(buildTools.rootFor(app.getPath('userData'))),
     romReady: Boolean(config.rom) && !romError, romError,
-    // Colosseum's disc, which XD's later generations are made from (prepareGenerations)
-    teamDiscReady: config.game === games.DEFAULT ? Boolean(config.rom) && !romError : teamDiscReady(),
     hdVisualsReady: repoReady && hdVisualsReady(config.repo, config.settings),
     texturesInstalled: repoReady && supports('hdTextures') && port.texturePackInstalled(config.repo, config.game),
     pbr: pbrState(),
@@ -5851,10 +5827,9 @@ function registerHandlers() {
     if (at) shell.showItemInFolder(at);
     else { fs.mkdirSync(replaysFolder(), { recursive: true }); shell.openPath(replaysFolder()); }
   });
-  // (the team builder's Pokémon too: Colosseum's disc's, in XD as well)
   ipcMain.handle('pokedex', () => {
     if (!supports('teamBuilder')) requireFeature('pokedex', 'The Pokédex');
-    return pokedexList(supports('pokedex') ? port.validateRom(config.rom, config.game) : teamDisc());
+    return pokedexList(port.validateRom(config.rom, config.game));
   });
   // gameTakesSets: false when the installed game is from before sets, and battles with its species only
   // categories: each later generation's own physical or special for a move, as its battle rules make it

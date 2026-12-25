@@ -158,7 +158,7 @@ test('XD\'s Jukebox: its own sound test\'s songs, streamed', withDisc, () => {
     const tracks = songs.read(disc);
     assert.ok(tracks.length > 80, `${tracks.length} songs`);
     assert.equal(new Set(tracks.map(track => track.id)).size, tracks.length);
-    assert.ok(tracks.some(track => track.name === 'Title screen'));
+    assert.ok(tracks.some(track => track.name === 'Title Screen'));
     const song = render.create(disc).render(1468);   // the Orre Colosseum, which loops
     assert.ok(song.rate > 31000 && song.rate <= 32000);
     assert.ok(song.loop && song.loop.start > 0 && song.loop.end > song.loop.start && song.loop.end <= song.left.length / song.rate);
@@ -202,4 +202,44 @@ test('XD\'s songs include Agate Village and Realgam Tower, whose archives only t
     const song = xdDisc.songRenderer(disc).render(1069, { most: 2 });
     assert.ok(song.left.some(value => Math.abs(value) > 0.01), 'Agate Village\'s song renders, not silence');
   } finally { disc.close?.(); }
+});
+
+test('XD pack rows keep the shared layout and leave the original data untouched', () => {
+  const data = Buffer.alloc(0xa6400), at = xdDisc.TABLES.species.offset;
+  data.writeUInt16BE(7, at + 8);
+  data.writeUInt16BE(69, at + 10);
+  data.writeUInt16BE(45, at + 0x8e);
+  data.writeUInt16BE(33, at + 0xc6);
+  data[at + 0xa6] = 16;
+  data.writeUInt16BE(0x204, at + 0xa8);
+  const row = xdDisc.packSpecies(data, 0);
+  assert.equal(row.readUInt16BE(0x0a), 204);
+  assert.equal(row.readUInt16BE(0x0c), 152);
+  assert.equal(row.readUInt16BE(0x84), 45);
+  assert.equal(row.readUInt16BE(0xbc), 33);
+  assert.equal(row[0x9c], 2);
+  assert.equal(row.readUInt16BE(0x9e), 0);
+  assert.equal(data[at + 0xa6], 16);
+  const move = xdDisc.TABLES.moves.offset + 357 * 0x38;
+  data.writeUInt16BE(55, move + 0x18);
+  assert.equal(xdDisc.packMove(data, 356).readUInt16BE(0x16), 55);
+  assert.equal(data.readUInt16BE(move + 0x16), 0);
+});
+
+test('XD supplies team data and pack artwork without a Colosseum disc', withDisc, () => {
+  const packs = require('../src/pokemon-packs'), tables = packs.readGameTables(rom);
+  assert.equal(tables.species.length, 386);
+  assert.equal(tables.tmMoves.get(264), 0);
+  assert.equal(tables.tmMoves.size, 58);
+  assert.equal(tables.moveNames.get(356), 'Shadow Rush');
+  const battle = require('../src/battle-data').readBattleData(rom);
+  assert.equal(battle.moves.length, 354);
+  assert.ok(battle.items.some(item => item.id === 200 && item.name === 'Leftovers'));
+  assert.equal(battle.species[1].abilities[0].name, 'Overgrow');
+  const looks = require('../src/pokedex').discLooks(rom, 1);
+  assert.ok(looks.model.length);
+  assert.equal(packs.decodePng(looks.body).width, 64);
+  assert.equal(packs.decodePng(looks.face).width, 42);
+  assert.notDeepEqual(looks.face, looks.faceShiny);
+  assert.equal(packs.spriteFile('face', tables.headers.face, looks.face, looks.faceShiny).readUInt16BE(2), 84);
 });

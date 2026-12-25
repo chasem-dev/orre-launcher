@@ -49,13 +49,8 @@ const GAMES = {
     // fast-forward is the port's shared input code, XD skips its own movies, and its cameras widen with the frame (its
     // 2D stays 4:3, centred); its save goes to and from Dolphin as a .gci (gci-save.js); it prints its [presence] lines
     // (host/xd/presence.c); its text goes through HD text (host/hdtext.c); its online battles (host/xd/online.c) speak
-    // Colosseum's lines, with parties from the team builder, which reads Colosseum's disc (main.js teamDisc); later
-    // generations' rules, Pokémon and moves come in Colosseum's file, made from Colosseum's disc (main.js
-    // prepareGenerations), which host/xd/packs.c turns into XD's rows, its Pokémon looking as the ones standing in for
-    // them; the rest hook Colosseum's functions
-    // battle speed, quick moves and status, shiny Shadow Pokémon and choosing the starter are the port's shared host code;
-    // Pokémon packs and later generations with Battle Revolution assets come in the same file as Colosseum's, made from
-    // Colosseum's disc (main.js packsDisc) and turned into XD's rows by the game (host/xd/packs.c)
+    // Colosseum's protocol. Both games make packs from their own disc in a common format (host/xd/packs.c).
+    // Battle speed, quick moves and status, shiny Shadow Pokémon and choosing the starter are shared
     // (host/battlespeed.c, quickmoves.c, shiny.c, starters.c with XD's parts); XD's Eevee can already be shiny, so it
     // has no shinyStarters. The randomizer is the port's shared host/randomizer.c, its stamp read from XD's save
     // (xd-save.js), as is the Story party (story-party.js), which XD's online battles take whole. The Pokédex and the
