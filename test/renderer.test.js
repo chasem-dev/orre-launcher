@@ -90,7 +90,12 @@ async function renderer(data = state(), copyError = null, notes = { releases: []
     openReleasesPage: async () => { calls.push('openReleasesPage'); },
     updateChannels: async () => [{ id: 'stable', label: 'Stable' }, { id: 'beta', label: 'Beta' }],
     setGameSource: async value => { calls.push(['setGameSource', value]); return data; },
-    selectGame: async id => { calls.push(['selectGame', id]); data.currentGame = games.summary(id); return data; },
+    selectGame: async id => {
+      calls.push(['selectGame', id]);
+      data.config.legacySelected = id === 'legacy';
+      if (!data.config.legacySelected) data.currentGame = games.summary(id);
+      return data;
+    },
     prepareGame: async () => {
       calls.push('prepareGame'); Object.assign(data, { binaryReady: true, hdVisualsReady: true }); data.game = { ...data.game, needsUpdate: false, installedVersion: data.game.availableVersion };
     },
@@ -1421,13 +1426,13 @@ test('choosing XD on the Play page names it, asks for its disc, and hides what o
 });
 
 // The GameCube discs switch the current game. Shadow Legacy keeps its own files.
-test('the carousel selects immediately and restores the previous game on failure', async () => {
+test('the shelf selects immediately and restores the previous game on failure', async () => {
   const data = { ...state(), currentGame: games.summary('colosseum'), game: { ...state().game, needsUpdate: false } };
   const ui = await renderer(data);
   const art = ui.elements.get('game-art'), pressed = id => ui.elements.get(`game-${id}`)['aria-pressed'];
   assert.equal(art.dataset.active, 'colosseum');
   assert.deepEqual([pressed('colosseum'), pressed('xd')], ['true', 'false']);
-  // the carousel moves before the launcher has switched
+  // the shelf moves before the launcher has switched
   let finish;
   ui.window.colo.selectGame = id => new Promise(resolve => { finish = () => { data.currentGame = games.summary(id); resolve(data); }; });
   ui.elements.get('game-xd').click();
@@ -1440,7 +1445,7 @@ test('the carousel selects immediately and restores the previous game on failure
   await new Promise(setImmediate); await new Promise(setImmediate);
   assert.equal(art.dataset.active, 'xd');
   assert.equal(ui.elements.get('home-title').textContent, 'Pokémon XD: Gale of Darkness');
-  // a game that couldn't be chosen: the carousel goes back to the previous disc
+  // a game that couldn't be chosen: the shelf goes back to the previous disc
   ui.window.colo.selectGame = async () => { throw new Error('Wait for the current task to finish.'); };
   await ui.click('game-colosseum');
   await new Promise(setImmediate);
@@ -1449,7 +1454,7 @@ test('the carousel selects immediately and restores the previous game on failure
   assert.match(ui.elements.get('message-text').textContent, /Wait for the current task/);
 });
 
-test('the carousel only switches on Play while idle and disables both arrows during a task', async () => {
+test('the shelf only switches on Play while idle and disables both arrows during a task', async () => {
   const data = { ...state(), currentGame: games.summary('colosseum') };
   const ui = await renderer(data);
   const chosen = () => ui.calls.filter(call => call[0] === 'selectGame').map(call => call[1]);
@@ -1573,30 +1578,35 @@ test('the disc picker stays available through first setup and switches the activ
     for (const fn of ui.listeners.window.keydown) fn({ key, preventDefault() {}, ...extra });
   };
   assert.equal(el('page-home').classList.contains('has-panel'), true);
-  assert.equal(el('game-colosseum').dataset.slot, '0');
-  assert.equal(el('game-legacy').dataset.slot, '-1');
+  assert.equal(el('game-legacy').inert, true);
   key('ArrowLeft', { ctrlKey: true });
-  assert.equal(el('game-colosseum').dataset.slot, '0');
+  assert.equal(el('game-art').dataset.active, 'colosseum');
   key('ArrowLeft');
-  assert.equal(el('game-legacy').dataset.slot, '0');
-  assert.equal(el('game-xd').dataset.slot, '-1');
-  assert.equal(el('game-colosseum').dataset.slot, '1');
+  await new Promise(setImmediate);
+  assert.equal(el('game-art').dataset.active, 'xd');
+  key('ArrowRight', { target: el('classics') });
+  await new Promise(setImmediate);
+  assert.equal(el('game-legacy').inert, false);
+  assert.equal(el('game-xd').inert, true);
   assert.equal(el('game-art-legacy').classList.contains('selected'), true);
   assert.equal(el('game-mark-legacy').classList.contains('selected'), true);
   assert.equal(el('page-home').classList.contains('ready-mode'), true);
   assert.equal(el('legacy-badge').hidden, false);
   key('ArrowRight');
-  assert.equal(el('game-colosseum').dataset.slot, '0');
+  assert.equal(el('game-art').dataset.active, 'legacy');
+  key('ArrowLeft', { target: el('expanded') });
+  await new Promise(setImmediate);
+  assert.equal(el('game-art').dataset.active, 'xd');
   assert.equal(el('setup-flow').hidden, false);
   assert.equal(el('legacy-badge').hidden, true);
 });
 
-test('reduced motion switches the selected title without animating the carousel', async () => {
+test('reduced motion switches the selected title without animating the shelf', async () => {
   const ui = await renderer();
   ui.window.matchMedia = () => ({ matches: true });
   ui.elements.get('game-picker').animate = () => assert.fail('unexpected animation');
   await ui.click('game-xd');
-  assert.equal(ui.elements.get('game-xd').dataset.slot, '0');
+  assert.equal(ui.elements.get('game-xd')['aria-pressed'], 'true');
   assert.equal(ui.elements.get('game-mark-xd').classList.contains('selected'), true);
 });
 
@@ -2089,17 +2099,17 @@ test('the Shadow Legacy disc preserves the selected GameCube game, only on Play 
   const ui = await renderer(data);
   const dialog = ui.elements.get('legacy-setup');
   await ui.click('nav-saves');
-  await ui.click('game-legacy');
+  await ui.click('expanded');
   assert.equal(dialog.open, false);
   await ui.click('nav-play');
   data.active = { label: 'Build game', startedAt: Date.now() };
   await ui.refresh();
   assert.equal(ui.elements.get('game-legacy').disabled, true);
-  await ui.click('game-legacy');
+  await ui.click('expanded');
   assert.equal(dialog.open, false);
   data.active = null;
   await ui.refresh();
-  await ui.click('game-legacy');
+  await ui.click('expanded');
   assert.equal(dialog.open, false);
   assert.equal(ui.elements.get('game-art').dataset.active, 'legacy');
   assert.equal(ui.elements.get('game-legacy')['aria-pressed'], 'true');
@@ -2107,9 +2117,14 @@ test('the Shadow Legacy disc preserves the selected GameCube game, only on Play 
   await ui.click('play');
   assert.equal(dialog.open, true);
   dialog.close();
-  await ui.click('game-xd');
-  assert.equal(ui.elements.get('game-art').dataset.active, 'xd');
-  assert.equal(ui.calls.some(([method]) => method === 'selectGame'), false);
+  assert.equal(data.currentGame.id, 'xd');
+  const reopened = await renderer(data);
+  assert.equal(reopened.elements.get('game-art').dataset.active, 'legacy');
+  await reopened.click('classics');
+  assert.equal(reopened.elements.get('game-art').dataset.active, 'xd');
+  assert.equal(data.config.legacySelected, false);
+  const again = await renderer(data);
+  assert.equal(again.elements.get('game-art').dataset.active, 'xd');
 });
 
 test('Shadow Legacy setup opens before either port is installed and play no longer requires the cartridge after building', async () => {
@@ -2118,7 +2133,7 @@ test('Shadow Legacy setup opens before either port is installed and play no long
   data.shadowLegacy = { files: { colosseum: {}, xd: {}, ultra: {} }, canBuild: false, installed: false, discs: false };
   const ui = await renderer(data);
   const get = id => ui.elements.get(id);
-  await ui.click('game-legacy');
+  await ui.click('expanded');
   assert.equal(get('setup-flow').hidden, true);
   assert.equal(get('play').textContent, 'Set up Shadow Legacy');
   await ui.click('play');
@@ -2157,7 +2172,8 @@ test('a controller can select Shadow Legacy and launch an installed game directl
   const ui = await renderer(data);
   await ui.refresh();
   ui.gamepad.actions.alternate();
-  assert.equal(ui.elements.get('game-legacy').dataset.slot, '0');
+  await new Promise(setImmediate);
+  assert.equal(ui.elements.get('game-legacy').inert, false);
   assert.equal(ui.elements.get('play')['aria-label'], 'Play Shadow Legacy');
   assert.equal(ui.elements.get('legacy-manage').hidden, false);
   await ui.click('legacy-manage');
@@ -2170,7 +2186,7 @@ test('a controller can select Shadow Legacy and launch an installed game directl
   assert.equal(ui.elements.get('legacy-setup').open, false);
 });
 
-test('a horizontal swipe advances the carousel but scrolling the setup page does not', async () => {
+test('a horizontal swipe advances the shelf but scrolling the setup page does not', async () => {
   const ui = await renderer(newPlayer());
   const page = ui.elements.get('page-home'), art = ui.elements.get('game-art');
   const swipe = (x, y) => {
@@ -2181,4 +2197,25 @@ test('a horizontal swipe advances the carousel but scrolling the setup page does
   assert.equal(art.dataset.active, 'colosseum');
   swipe(160, 104);
   assert.equal(art.dataset.active, 'xd');
+});
+
+test('Play spins only the selected disc until launch succeeds, fails or is stopped', async () => {
+  for (const id of ['colosseum', 'xd', 'legacy']) {
+    const data = state();
+    data.game.needsUpdate = false;
+    data.currentGame = games.summary(id === 'legacy' ? 'xd' : id);
+    data.config.legacySelected = id === 'legacy';
+    data.shadowLegacy = { files: { colosseum: {}, xd: {}, ultra: {} }, installed: true, discs: true };
+    const ui = await renderer(data);
+    const spinning = name => ui.elements.get('disc-' + name).classList.contains('spinning');
+    let finish;
+    ui.window.colo[id === 'legacy' ? 'playShadowLegacy' : 'launchGame'] = () =>
+      new Promise((resolve, reject) => { finish = () => id === 'xd' ? reject(new Error('Stopped')) : resolve(); });
+    await ui.click('play');
+    await ui.refresh();
+    for (const game of ['colosseum', 'xd', 'legacy']) assert.equal(spinning(game), game === id, game);
+    finish();
+    await new Promise(setImmediate);
+    assert.equal(spinning(id), false);
+  }
 });

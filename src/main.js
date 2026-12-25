@@ -328,6 +328,7 @@ function loadConfig() {
   config = {
     // The chosen game, its checkout, disc and game source here; every game's under `games` (games.loadGames)
     ...games.loadGames(saved, gameFieldOptions),
+    legacySelected: saved.legacySelected === true,
     legacyFiles: Object.fromEntries(legacy.inputs.filter(id => typeof saved.legacyFiles?.[id] === 'string')
       .map(id => [id, saved.legacyFiles[id]])),
     // The player's Pokémon Battle Revolution disc file, for its models (makePbrModels)
@@ -384,9 +385,19 @@ function binaryOf(root, id = config.game) { return port.binaryPath(root, process
 // The Play page's game picker: the chosen game's checkout, disc and source come up, the other's are kept.
 function selectGame(id) {
   if (operation || active) throw new Error('Finish the current task before choosing another game.');
+  // Expanded has its own files. Remember its selection without replacing the
+  // GameCube game used by the other tabs and the Classics shelf.
+  const legacySelected = id === 'legacy';
+  if (legacySelected || id === config.game) {
+    if (config.legacySelected !== legacySelected) {
+      config.legacySelected = legacySelected;
+      saveConfig();
+    }
+    return state();
+  }
   if (!games.GAMES[id]) throw new Error('No such game.');
-  if (id === config.game) return state();
   config = games.switchGame(config, id, gameFieldOptions);
+  config.legacySelected = false;
   try { if (game.recoverBuild(config.repo, id)) log('Recovered your previous game after interrupted setup.'); }
   catch (error) { log(`Game recovery: ${error.message}`); }
   config.completedSetup ||= fs.existsSync(binaryOf(config.repo));
@@ -4390,7 +4401,7 @@ function directPlayBlocker() {
 // The game a Steam shortcut named (`--game=`, `--play=`, or Colosseum for a bare `--play`) is chosen before the
 // launcher opens or plays, as if the player had picked it on the Play page.
 function chooseStartGame(start = startOptions) {
-  if (!start.game || start.game === config.game) return;
+  if (!start.game || (start.game === config.game && !config.legacySelected)) return;
   if (!games.GAMES[start.game]) return log(`Opened on ${gameName()}: the launcher has no game "${start.game}".`);
   selectGame(start.game);
 }

@@ -67,11 +67,11 @@ The progress bar shows what's happening. **View build log** opens more detail; c
 
 ## Shadow Legacy early access
 
-On **Play**, select the **Shadow Legacy** disc, then choose **Set up Shadow Legacy**. You can also use the left and right arrows or press X (Square) on a controller to cycle through the games. You can start here even if you haven't installed either GameCube game. The launcher reuses compatible images you've already selected. Changing a file in this dialog only changes Shadow Legacy.
+On **Play**, choose **Orre Expanded** for the fan-made Shadow Legacy campaign, then select **Set up Shadow Legacy**. **Orre Classics** returns to your last choice of Colosseum or XD. Use the arrows to switch between those two games, or X (Square) on a controller to cycle through all three. The launcher remembers your selection even if you close it before playing. You can start here even if you haven't installed either GameCube game. The launcher reuses compatible images you've already selected. Changing a file in this dialog only changes Shadow Legacy.
 
 1. Choose your US Colosseum (GC6E01) and XD (GXXE01) discs as raw ISO or GCM files, plus a decrypted Ultra Sun or Ultra Moon cartridge image (.3ds). Sun and Moon lack five of the 807 Pokémon.
 2. Choose **Build & play** or **Build only**. Plan for about 15 GB of free space for the source, tools, models and scenery. The first build can take a long time. **View build log** shows the current step. If you stop, start the build again to reuse completed work.
-3. Select the Shadow Legacy disc and choose **Play** on later visits. Use **•••** beside Play to change files or rebuild. Keep both GameCube discs available. The 3DS image is only needed to build or rebuild. At the title, press **A / Space** to begin at Stillwater or **X / V** to start at HQ or resume.
+3. Open Orre Expanded and choose **Play** on later visits. Use **•••** beside Play to change files or rebuild. Keep both GameCube discs available. The 3DS image is only needed to build or rebuild. At the title, press **A / Space** to begin at Stillwater or **X / V** to start at HQ or resume.
 
 The launcher downloads a [pinned Shadow Legacy revision](src/shadow-legacy.js) and builds it locally with its own tools. The campaign lives in `shadow-legacy/profile/data/campaign.sav` in the launcher's data folder. Back it up separately from the two GameCube memory cards, especially before updating early access builds. A rebuild leaves the profile in place.
 

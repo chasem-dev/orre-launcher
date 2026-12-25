@@ -5,17 +5,12 @@
 })(typeof self !== 'undefined' ? self : this, () => {
   const timing = { duration: 750, easing: 'cubic-bezier(.7, 0, .25, 1)' };
 
-  // Keep the other titles in story order around the selected disc.
-  function slot(index, active) {
-    return (index - active + 4) % 3 - 1;
-  }
-
-  function discPath(from, to) {
-    const at = (x, y = 0, opacity = 1) => ({ transform: `translate(${x * 100}%, ${y}%)`, opacity });
-    // The far disc goes around the back instead of crossing the selected one.
-    if (Math.abs(to - from) === 2)
-      return [at(from), at(from * 1.18, 6, 0), at(to * 1.18, 6, 0), at(to)];
-    return [at(from), at((from + to) / 2, -6), at(to)];
+  // Fade the old shelf out before the new one rises into place. Keep the
+  // horizontal positions on the tabs so each disc animates above its own label.
+  function shelfPath(entering) {
+    const up = { translate: '-50% 0', opacity: 1, visibility: 'visible' };
+    const down = { translate: '-50% 70%', opacity: 0, visibility: 'visible' };
+    return entering ? [down, down, up] : [up, down, down];
   }
 
   function logoPath(title, disc, side) {
@@ -29,39 +24,42 @@
       at(x * .64 + side * disc.width, y * .64, .42, .75), at(x * .33, y * .33, .7, 1), at(0, 0, 1, 1)];
   }
 
-  function carousel($, ids) {
-    let animations = [], selected = -1;
+  function shelf($, ids) {
+    let animations = [], selected = null;
     function animate(node, frames) {
       animations.push(node.animate(frames, timing));
     }
     return function select(id, motion) {
-      const before = selected;
-      selected = ids.indexOf(id);
-      if (before === selected) return;
+      const previous = selected;
+      if (previous === id) return;
+      selected = id;
       for (const animation of animations) animation.cancel();
       animations = [];
-      const tween = motion && before >= 0 && typeof $('game-picker').animate === 'function';
-      const previous = ids[before], side = slot(selected, before);
-      const newDisc = tween && $('disc-' + id).getBoundingClientRect();
+      const tween = motion && previous && typeof $('game-picker').animate === 'function';
+      const expanded = id === 'legacy', switching = expanded !== (previous === 'legacy');
+      const side = ids.indexOf(id) > ids.indexOf(previous) ? 1 : -1;
+      const oldDisc = tween && $('disc-' + previous).getBoundingClientRect();
       $('game-art').dataset.active = id;
-      ids.forEach((name, index) => {
-        const tab = $('game-' + name), active = index === selected;
-        tab.dataset.slot = String(slot(index, selected));
+      $('classics').setAttribute('aria-pressed', String(!expanded));
+      $('expanded').setAttribute('aria-pressed', String(expanded));
+      $('game-prev').hidden = $('game-next').hidden = expanded;
+      for (const name of ids) {
+        const tab = $('game-' + name), active = name === id;
+        tab.inert = (name === 'legacy') !== expanded;
         tab.setAttribute('aria-pressed', String(active));
         $('game-art-' + name).classList.toggle('selected', active);
         $('game-mark-' + name).classList.toggle('selected', active);
-      });
+      }
       if (!tween) return;
-      const oldDisc = $('disc-' + previous).getBoundingClientRect();
+      const newDisc = $('disc-' + id).getBoundingClientRect();
       const title = $('game-titles').getBoundingClientRect();
-      ids.forEach((name, index) => {
-        const active = index === selected;
-        animate($('game-' + name), discPath(slot(index, before), slot(index, selected)));
-        if (active || index === before) {
+      for (const name of ids) {
+        if (switching) animate($('game-' + name), shelfPath((name === 'legacy') === expanded));
+        else if (name === id || name === previous) {
           const sizes = [{ transform: 'translateY(15%) scale(.69)', opacity: .88 }, { transform: 'translateY(0) scale(1)', opacity: 1 }];
-          animate($('disc-' + name), active ? sizes : sizes.reverse());
+          animate($('disc-' + name), name === id ? sizes : sizes.reverse());
         }
-      });
+      }
 
       // Keep both paintings edge to edge during the wipe. The outgoing
       // painting stays underneath until the new one covers the window.
@@ -79,5 +77,5 @@
         animate($(name), [{ opacity: 1 }, { opacity: 0 }, { opacity: 0 }, { opacity: 1 }]);
     };
   }
-  return { carousel, slot, discPath, logoPath };
+  return { shelf, shelfPath, logoPath };
 });

@@ -960,8 +960,7 @@ $('legacy-play').addEventListener('click', () => {
   playLegacy();
 });
 function playLegacy() {
-  setConsoleFollowing(true);
-  action('playShadowLegacy');
+  return action('playShadowLegacy');
 }
 
 let playMenuOpen = false;
@@ -1049,7 +1048,7 @@ function renderConsoleState(active) {
 // titles participate in the Play page layout and keyboard navigation.
 const GAME_IDS = ['colosseum', 'xd'];
 const TITLE_IDS = [...GAME_IDS, 'legacy'];
-const selectDisc = window.ColoPlayStage.carousel($, TITLE_IDS);
+const selectDisc = window.ColoPlayStage.shelf($, TITLE_IDS);
 function showChosenGame(id) {
   selectDisc(id, page === 'play' && !consoleExpanded && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 }
@@ -1090,6 +1089,8 @@ function renderGame(data) {
   showChosenGame(choosingGame || (legacySelected ? 'legacy' : chosen.id));
   for (const id of GAME_IDS) $(`game-${id}`).disabled = locked;
   $('game-prev').disabled = $('game-next').disabled = locked;
+  $('collections').hidden = !data.shadowLegacy;
+  $('classics').disabled = $('expanded').disabled = locked;
   $('setup-disc-description').textContent = `Select a file from your own North American ${chosen.name} disc (${chosen.discId}). Use an .iso or .gcm file.`;
   // Dolphin's name for the game's save (gci-save.js exportName)
   const gciName = chosen.id === 'xd' ? '01-GXXE-PokemonXD.gci' : '01-GC6E-pokemon_colosseum.gci';
@@ -1199,34 +1200,37 @@ let choosingGame = null;
 async function chooseGame(id) {
   if (choosingGame || $(`game-${id}`).disabled || $('game-art').dataset.active === id) return;
   setMessage('');
-  if (id === 'legacy' || id === chosenGame(current).id) {
-    legacySelected = id === 'legacy';
-    refresh(current);
-    return;
-  }
+  const changesDisc = id !== 'legacy' && id !== chosenGame(current).id;
   choosingGame = id;
   showChosenGame(id);
   try {
     const result = await window.colo.selectGame(id);
-    legacySelected = false;
-    wizardStep = null;
+    if (changesDisc) wizardStep = null;
     if (result?.config) refresh(result);
-    await sync();
-    // each game has its own Steam shortcut, so the banner follows the game
-    await refreshSteamBanner();
+    if (changesDisc) {
+      await sync();
+      // Each GameCube game has its own Steam shortcut.
+      await refreshSteamBanner();
+    }
   } catch (error) { showError(error); }
   finally {
     choosingGame = null;
     if (current) renderGame(current);
   }
 }
-// Click a disc, step through the carousel or press X (Square) on a controller.
-function switchGame(direction = 1) {
+// Arrows and swipes stay on the shelf. X (Square) can also reach the other collection.
+function switchGame(direction = 1, acrossCollections = false) {
   if (!current || page !== 'play' || consoleExpanded || openDialog() || playMenuOpen) return;
-  const ids = current.shadowLegacy ? TITLE_IDS : GAME_IDS;
+  const ids = acrossCollections && current.shadowLegacy ? TITLE_IDS : GAME_IDS;
   const index = ids.indexOf($('game-art').dataset.active);
-  return chooseGame(ids[(index + direction + ids.length) % ids.length]);
+  if (index >= 0) return chooseGame(ids[(index + direction + ids.length) % ids.length]);
 }
+function chooseCollection(expanded) {
+  if (current?.shadowLegacy && page === 'play' && !consoleExpanded)
+    return chooseGame(expanded ? 'legacy' : chosenGame(current).id);
+}
+$('classics').addEventListener('click', () => chooseCollection(false));
+$('expanded').addEventListener('click', () => chooseCollection(true));
 $('game-prev').addEventListener('click', () => switchGame(-1));
 $('game-next').addEventListener('click', () => switchGame());
 for (const id of TITLE_IDS) {
@@ -1239,7 +1243,11 @@ window.addEventListener('keydown', event => {
       event.altKey || event.ctrlKey || event.metaKey || capture || openDialog() || consoleOpen || playMenuOpen ||
       event.target?.closest?.('input, textarea, select, [contenteditable]')) return;
   event.preventDefault();
-  switchGame(event.key === 'ArrowRight' ? 1 : -1);
+  if (event.target === $('classics') || event.target === $('expanded')) {
+    const target = event.target === $('classics') ? $('expanded') : $('classics');
+    target.focus();
+    target.click();
+  } else switchGame(event.key === 'ArrowRight' ? 1 : -1);
 });
 
 // A horizontal swipe on the painting should not intercept vertical setup scrolling.
@@ -1286,6 +1294,7 @@ function refresh(data) {
   if (Number.isFinite(data.logResetSequence)) resetLog(data.logResetSequence);
   current = data;
   const { config, platform } = data;
+  legacySelected = Boolean(data.shadowLegacy && config.legacySelected);
   renderGame(data);
   renderLegacy(data);
   renderSteamBanner();
@@ -1691,8 +1700,11 @@ async function action(method) {
   setMessage('');
   // In a folder too deep for Windows, explain instead of starting a build that would fail.
   if (current?.pathProblem && needsBuild(method)) { showPathProblem(); return; }
+  const launching = ['launchGame', 'updateAndPlay', 'play', 'playPrevious', 'playShadowLegacy'].includes(method);
+  const disc = launching ? $('disc-' + (method === 'playShadowLegacy' ? 'legacy' : chosenGame(current).id)) : null;
+  disc?.classList.add('spinning');
   try {
-    if (['installPort', 'installTextures', 'installModelTextures', 'makePbrModels', 'makeUsumModels', 'build', 'setupGame', 'prepareGame', 'launchGame', 'updateAndPlay', 'updatePort', 'play', 'playPrevious'].includes(method))
+    if (launching || ['installPort', 'installTextures', 'installModelTextures', 'makePbrModels', 'makeUsumModels', 'build', 'setupGame', 'prepareGame', 'updatePort'].includes(method))
       setConsoleFollowing(true);
     const result = await window.colo[method]();
     if (result && result.config) refresh(result);
@@ -1704,6 +1716,8 @@ async function action(method) {
     showError(error);
     await sync();
     if (errorText(error) === current.pathProblem?.message) showPathProblem();
+  } finally {
+    disc?.classList.remove('spinning');
   }
 }
 
@@ -3690,7 +3704,7 @@ async function updateGameNow() {
 // The other game, when the window's box asked for it: chosen on the Play page, updated if it needs it, and the game
 // the player had chosen chosen again. False when it stopped (the window says why).
 async function updateOtherGame() {
-  const home = chosenGame(current).id, other = current.otherGame;
+  const home = chosenGame(current).id, other = current.otherGame, restoreLegacy = legacySelected;
   if (!other || other.id !== updateFlow.other.id || !other.needsUpdate) { updateFlow.other.state = 'skipped'; return true; }
   updateFlow.phase = 'other';
   renderUpdateUi();
@@ -3703,7 +3717,10 @@ async function updateOtherGame() {
       if (current.game.needsUpdate) problem = $('message-text').textContent || `The ${other.name} update stopped. The activity log says why.`;
     }
   } catch (error) { problem = errorText(error); }
-  finally { if (chosenGame(current).id !== home) await chooseGame(home); }
+  finally {
+    if (chosenGame(current).id !== home) await chooseGame(home);
+    if (restoreLegacy) await chooseGame('legacy');
+  }
   if (!updateFlow) return false;
   if (problem) { failUpdate(problem); return false; }
   updateFlow.other.state = 'done';
@@ -3806,7 +3823,7 @@ window.coloGamepadNav.start({
     view: () => consoleOpen ? setConsoleOpen(false) : showActivityLog(),
     previous: () => stepPage(-1),
     next: () => stepPage(1),
-    alternate: () => { if (page === 'play' && !openDialog()) switchGame(); }
+    alternate: () => { if (page === 'play' && !openDialog()) switchGame(1, true); }
   }
 });
 window.colo.windowState().then(renderWindowState).catch(showError);

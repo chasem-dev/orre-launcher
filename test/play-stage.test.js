@@ -2,26 +2,32 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { slot, discPath, logoPath, carousel } = require('../src/play-stage');
+const { shelfPath, logoPath, shelf } = require('../src/play-stage');
 
 const ids = ['colosseum', 'xd', 'legacy'];
 
-test('each selection puts the next disc on the right and the previous one on the left, including wraparound', () => {
-  for (const active of [0, 1, 2]) {
-    assert.equal(slot(active, active), 0);
-    assert.equal(slot((active + 1) % 3, active), 1);
-    assert.equal(slot((active + 2) % 3, active), -1);
-  }
+test('a shelf leaves before the next collection rises into view', () => {
+  const enter = shelfPath(true), leave = shelfPath(false);
+  assert.deepEqual(enter.map(step => step.opacity), [0, 0, 1]);
+  assert.deepEqual(leave, enter.slice().reverse());
 });
 
-test('the wrapping disc is invisible while crossing the center in either direction', () => {
-  for (const side of [-1, 1]) {
-    const path = discPath(side, -side);
-    assert.deepEqual(path.map(step => step.opacity), [1, 0, 0, 1]);
-    assert.equal(path[0].transform, `translate(${side * 100}%, 0%)`);
-    assert.equal(path.at(-1).transform, `translate(${-side * 100}%, 0%)`);
-    assert.ok(discPath(side, 0).every(step => step.opacity === 1));
-  }
+test('Classics keeps the two discs in place and enlarges only the selected disc', () => {
+  const { get, moves, select } = stage();
+  select('colosseum', false);
+  select('xd', true);
+  assert.equal(get('game-colosseum').inert, false);
+  assert.equal(get('game-xd').inert, false);
+  assert.equal(get('game-legacy').inert, true);
+  assert.equal(get('classics')['aria-pressed'], 'true');
+  assert.equal(get('game-next').hidden, false);
+  assert.deepEqual(moves.filter(m => m.id.startsWith('disc-')).map(m => m.id), ['disc-colosseum', 'disc-xd']);
+  select('legacy', true);
+  assert.equal(get('game-colosseum').inert, true);
+  assert.equal(get('game-xd').inert, true);
+  assert.equal(get('game-legacy').inert, false);
+  assert.equal(get('game-next').hidden, true);
+  assert.equal(get('expanded')['aria-pressed'], 'true');
 });
 
 test('each logo grows from its printed position to the center of the title area', () => {
@@ -45,7 +51,7 @@ function stage() {
       return move;
     }
   };
-  return { get, moves, select: carousel(get, ids) };
+  return { get, moves, select: shelf(get, ids) };
 }
 
 test('the painting, discs and both logos move together with the original easing and redraws do not restart them', () => {
@@ -58,14 +64,14 @@ test('the painting, discs and both logos move together with the original easing 
     assert.ok(moves.some(m => m.id === id), id);
   for (const { timing } of moves) assert.deepEqual(timing, { duration: 750, easing: 'cubic-bezier(.7, 0, .25, 1)' });
   const wipe = moves.find(m => m.id === 'game-art-legacy');
-  assert.equal(wipe.frames[0].clipPath, 'inset(0 100% 0 0)');
+  assert.equal(wipe.frames[0].clipPath, 'inset(0 0 0 100%)');
   assert.equal(wipe.frames.at(-1).clipPath, 'inset(0 0 0 0)');
   select('legacy', true);
   assert.equal(moves.length, count);
   assert.ok(!wipe.cancelled);
   select('colosseum', true);
   assert.ok(wipe.cancelled);
-  assert.equal(moves.findLast(m => m.id === 'game-art-colosseum').frames[0].clipPath, 'inset(0 0 0 100%)');
+  assert.equal(moves.findLast(m => m.id === 'game-art-colosseum').frames[0].clipPath, 'inset(0 100% 0 0)');
 });
 
 test('reduced motion cancels an unfinished switch and leaves only the selected game visible', () => {

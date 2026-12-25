@@ -12,7 +12,6 @@ button:focus-visible, select:focus-visible, .switch input:focus-visible + i { ou
 .brand strong { font-weight: 800; }
 .brand-copy { display: grid; gap: 3px; }
 .brand-name { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
-.brand-games { margin-left: 4px; padding: 1px 6px; border: 1px solid #ffc75a66; border-radius: 999px; color: #ffe2a3; font-size: 9.5px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
 .version-summary { color: #eed3e7; font-size: 11px; font-weight: 500; letter-spacing: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .version-line { display: flex; align-items: center; gap: 5px; }
 .copy-versions { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #eed3e7; opacity: .7; -webkit-app-region: no-drag; }
@@ -119,7 +118,7 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 @media (max-width: 920px) { .topbar { gap: 14px; padding: 0 18px; } .viewport, .statusbar { padding-left: 18px; padding-right: 18px; } .brand { min-width: 160px; } .tab { padding: 0 9px; } }
 @media (prefers-reduced-motion: reduce) { .spinner, .progress-track.indeterminate #progress-fill, .status-icon.checking svg { animation-duration: 3s; } }
 
-/* The carousel and the full-size painting share the same art. */
+/* The shelf and the full-size painting share the same art. */
 :root { background: #420d2b; }
 .shell { position: relative; isolation: isolate; background: #2a0b26; }
 [data-game="colosseum"] { --painting: url('assets/launcher-bg.png'); }
@@ -150,7 +149,7 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .intro h1 { font-size: clamp(30px, 3.5vw, 44px); }
 .intro .eyebrow { color: #f6ddf0; }
 .intro #home-description { color: #fef1fa; font-size: clamp(14px, 1vw, 17px); }
-/* Play keeps the carousel below the controls. During setup, put a smaller
+/* Play keeps the shelf below the controls. During setup, put a smaller
    picker before the form so all three games are reachable on first launch. */
 #page-home { align-items: center; gap: clamp(10px, 1.6vh, 16px); }
 #page-home .intro { justify-content: center; text-align: center; flex-wrap: wrap; gap: 12px; }
@@ -159,8 +158,8 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 #page-home.ready-mode .intro { flex-direction: column; align-items: center; }
 #page-home.ready-mode #home-description { font-size: clamp(14px, 2vh, 19px); color: white; text-shadow: 0 1px 5px #000, 0 2px 16px #071122; }
 #legacy-badge { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 7px;
-  color: #ffde99; letter-spacing: .15em; text-transform: uppercase; font-weight: 750; font-size: 12px; text-shadow: 0 1px 4px #060724; }
-#legacy-badge::before, #legacy-badge::after { content: ''; height: 1px; width: 29px; background: #ffd47eaa; }
+  color: #ddc8ff; letter-spacing: .15em; text-transform: uppercase; font-weight: 750; font-size: 12px; text-shadow: 0 1px 4px #060724; }
+#legacy-badge::before, #legacy-badge::after { content: ''; height: 1px; width: 29px; background: #ddc8ffaa; }
 #game-titles { position: relative; width: 100%; height: clamp(110px, calc(29vh - 56px), 262px); flex: none; pointer-events: none; z-index: 2; }
 .game-mark { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; filter: drop-shadow(0 6px 14px #0806208c); }
 .game-mark.selected { opacity: 1; }
@@ -180,12 +179,33 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .ready-mode .launch-panel:has(.task-progress:not([hidden])) { background: #12102add; padding: 14px; }
 .ready-mode .play-more-hint { color: #fff; text-shadow: 0 1px 5px #000; }
 
-.game-picker { --disc: clamp(100px, calc(26vh - 52px), min(20vw, 212px)); --step: calc(var(--disc) + 24px);
-  position: relative; width: calc(3 * var(--step) + 156px); height: calc(var(--disc) + 43px);
-  margin: auto 0 clamp(2px, 1.6vh, 22px); flex: none; }
-.has-panel .game-picker { order: -1; --disc: clamp(70px, 11vh, 108px); --step: calc(var(--disc) + 60px); margin: 6px 0 0; height: calc(var(--disc) + 32px); }
-.game-picker::before { content: ''; position: absolute; left: 10%; right: 10%; top: 60%; height: 1px;
-  background: linear-gradient(90deg, transparent, #ffffff5c, transparent); }
+.game-picker { --disc: clamp(88px, calc(25vh - 60px), min(20vw, 206px)); --step: calc(var(--disc) + 32px);
+  position: relative; width: calc(2 * var(--step) + 132px); height: calc(var(--disc) + 42px);
+  margin: auto 0 0; flex: none; }
+.has-panel .game-picker { order: -1; --disc: clamp(54px, 10vh, 94px); --step: calc(var(--disc) + 66px); margin: 6px 0 0; height: calc(var(--disc) + 32px); }
+#collections { display: flex; position: relative; flex: none; color: #d2ccdc; isolation: isolate; }
+.has-panel #collections { order: -1; }
+#collections::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, #f3ebff7d, transparent); }
+#collections button { --accent: #ffdb86; position: relative; border: none; color: inherit; background: transparent;
+  width: clamp(184px, 26vh, 224px); height: clamp(40px, 6.5vh, 58px); border-radius: 0; display: flex; align-items: center;
+  justify-content: center; gap: 11px; font-size: clamp(15px, 2.2vh, 18px); padding: 0; text-shadow: 0 1px 4px #08051c; }
+#collections #expanded { --accent: #ddc8ff; }
+#collections svg { width: 1.3em; height: 1.3em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+#collections button[aria-pressed="true"] { color: var(--accent);
+  background: radial-gradient(ellipse at 50% -50%, color-mix(in srgb, currentColor 32%, transparent), transparent 75%); }
+#collections button[aria-pressed="true"]::before { content: ''; position: absolute; top: -1px; height: 3px; width: 100%;
+  background: linear-gradient(90deg,transparent,currentColor 33% 67%,transparent); }
+#collections::after { content: ''; position: absolute; left: 25%; top: 0; translate: -50% -50%; width: 10px; height: 10px;
+  color: #ffdb86; background: currentColor; border: 2px solid #16112a; border-radius: 50%; box-shadow: 0 0 14px currentColor;
+  pointer-events: none; }
+#collections:has(#expanded[aria-pressed="true"])::after { left: 75%; color: #ddc8ff; }
+@media (prefers-reduced-motion: no-preference) {
+  #collections::after { transition: left .75s cubic-bezier(.7,0,.25,1), color .5s; }
+}
+#collections button:hover:enabled { filter: brightness(1.2); }
+#collections button:focus-visible { outline: 2px solid white; }
+.has-panel #collections button { height: 34px; font-size: 15px; }
 .game-arrow { position: absolute; top: calc(var(--disc) / 2); translate: 0 -50%; width: 44px; height: 44px;
   display: grid; place-items: center; border: 1px solid #ffffff4a; border-radius: 50%; background: #13102377; color: white; backdrop-filter: blur(10px); }
 #game-prev { left: 6px; }
@@ -194,8 +214,15 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .game-arrow:hover:not(:disabled) { background: #ffffff36; }
 .game-tab { position: absolute; left: 50%; translate: -50% 0; width: var(--step); height: 100%; display: flex; align-items: center;
   flex-direction: column; gap: 14px; background: none; border: none; padding: 0; color: white; text-shadow: 0 2px 5px #090619; }
-.game-tab[data-slot="-1"] { transform: translateX(-100%); }
-.game-tab[data-slot="1"] { transform: translateX(100%); }
+#game-colosseum { transform: translateX(-50%); }
+#game-xd { transform: translateX(50%); }
+.game-tab[inert] { visibility: hidden; }
+#game-legacy[aria-pressed="true"] { color: #ddc8ff; filter: drop-shadow(0 0 9px #c79dff50); }
+#game-legacy .game-disc::before { border-color: #ddc8ff; box-shadow: 0 0 15px #c79dff60; }
+@keyframes play-disc-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: no-preference) {
+  .game-tab[aria-pressed="true"] .spinning .disc-face { animation: play-disc-spin .85s linear infinite; }
+}
 .game-tab[aria-pressed="true"] { color: #ffc965; cursor: default; }
 .game-tab:hover:not(:disabled) { filter: brightness(1.16); }
 .game-picker button:focus-visible { outline: 2px solid #ffda91; outline-offset: 2px; }
@@ -222,10 +249,17 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
   .has-panel #home-headline { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   #page-home.has-panel .intro:has(#add-to-steam[hidden]) { display: none; }
   #page-home.has-panel { gap: 6px; }
+  #page-home.ready-mode { gap: 8px; }
+  #game-titles { height: clamp(86px, calc(26vh - 62px), 140px); }
+  .ready-mode .game-tab { gap: 10px; }
+  .ready-mode .game-picker { height: calc(var(--disc) + 34px); }
   #page-home.has-panel .setup-progress { margin-bottom: 5px; }
   #page-home.has-panel .launch-panel { padding: 0 0 5px; border: 0; background: none; overflow: visible; }
   #page-home.has-panel .play { min-height: 48px; font-size: 20px; }
-  #page-home.has-panel .setup-step { padding: 12px 18px; }
+  #page-home.has-panel .setup-step { min-height: 0; padding: 12px 18px; }
+  #setup-step-1 { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; }
+  #setup-step-1 > :is(h2, p, button) { grid-column: 1 / -1; }
+  #setup-step-1 .actions { align-self: center; }
   #page-home.has-panel .setup-file { margin: 8px 0; padding: 6px 10px; }
   .has-panel .setup-step p { margin-top: 4px; }
 }
