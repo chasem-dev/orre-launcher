@@ -640,7 +640,7 @@ function llvmMingwCompiler(folder) {
   return { COLO_CLANG: `"${forward}/bin/clang-19.exe"`, COLO_CLANG_INC: `${forward}/lib/clang/19/include` };
 }
 
-function environmentAtRoot(root, base = process.env, platform = process.platform) {
+function environmentAtRoot(root, base = process.env, platform = process.platform, target = 'mingw64') {
   if (platform === 'darwin') {
     const bin = root && path.join(root, 'env', 'bin');
     const available = Boolean(bin && fs.existsSync(bin));
@@ -672,10 +672,11 @@ function environmentAtRoot(root, base = process.env, platform = process.platform
     };
   }
   const msys = own || path.join(root, 'msys64');
-  base = withCertificates(withoutHostPython(base), msys, 'mingw64');
+  if (own) target = 'mingw64';
+  base = withCertificates(withoutHostPython(base), msys, target);
   // A player's own MSYS2 has no compiler for the game: their COLO_CLANG stands, and without one the port downloads its own.
-  return { ...prependWindowsPath(base, [path.join(msys, 'mingw64', 'bin'), path.join(msys, 'usr', 'bin')]),
-    MSYS2_ROOT: msys, MSYSTEM: 'MINGW64', CHERE_INVOKING: '1', ...(own ? {} : llvmMingwCompiler(path.join(msys, 'llvm-mingw'))) };
+  return { ...prependWindowsPath(base, [path.join(msys, target, 'bin'), path.join(msys, 'usr', 'bin')]),
+    MSYS2_ROOT: msys, MSYSTEM: target.toUpperCase(), CHERE_INVOKING: '1', ...(own ? {} : llvmMingwCompiler(path.join(msys, 'llvm-mingw'))) };
 }
 
 // Another Python's PYTHONPATH or PYTHONHOME makes the bundled Python load that

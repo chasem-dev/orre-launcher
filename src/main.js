@@ -10,6 +10,7 @@ const { Worker } = require('node:worker_threads');
 const port = require('./port');
 const gameSettings = require('./game-settings');
 const games = require('./games');
+const legacy = require('./shadow-legacy');
 const pbrDisc = require('./pbr-disc');
 const usumRom = require('./usum-rom');
 const { VERSION: WALK_MOTIONS_VERSION } = require('./walk-motions');
@@ -116,7 +117,7 @@ const gameName = () => activeGame().name;
 const supports = feature => games.supports(config?.game, feature);
 // What the activity shows while a game runs: "Play Pokémon Colosseum", or the game chosen.
 const playLabel = () => `Play ${gameName()}`;
-const isPlayLabel = label => games.ids().some(id => label === `Play ${games.get(id).name}`);
+const isPlayLabel = label => label === legacy.playLabel || games.ids().some(id => label === `Play ${games.get(id).name}`);
 // A feature of Colosseum's asked for while another game is chosen.
 function requireFeature(feature, what) {
   if (!supports(feature)) throw new Error(`${what} ${what.endsWith('s') ? 'are' : 'is'} for Pokémon Colosseum for now. Choose Colosseum on the Play page.`);
@@ -327,6 +328,8 @@ function loadConfig() {
   config = {
     // The chosen game, its checkout, disc and game source here; every game's under `games` (games.loadGames)
     ...games.loadGames(saved, gameFieldOptions),
+    legacyFiles: Object.fromEntries(legacy.inputs.filter(id => typeof saved.legacyFiles?.[id] === 'string')
+      .map(id => [id, saved.legacyFiles[id]])),
     // The player's Pokémon Battle Revolution disc file, for its models (makePbrModels)
     pbrDisc: typeof saved.pbrDisc === 'string' ? saved.pbrDisc : '',
     // The player's decrypted 3DS Pokémon ROM (Ultra Sun/Ultra Moon/Sun/Moon), for Gen 5-6 models (makeUsumModels)
@@ -1294,7 +1297,7 @@ async function removeOldBuildTools() {
 // Free up space leaves them. A disc or ROM in an old version is kept even when it isn't one of these (keep-roms.js).
 function playerFiles(every = games.allFields(config)) {
   const gba = gbaLink.normalize(config.gba);
-  return [...Object.values(every).flatMap(fields => [fields.rom, fields.previousInstall?.rom]), config.pbrDisc, config.usumRom,
+  return [...Object.values(every).flatMap(fields => [fields.rom, fields.previousInstall?.rom]), config.pbrDisc, config.usumRom, ...Object.values(config.legacyFiles),
     config.bonusDisc, config.ecardFolder, gba.bios, ...Object.values(gba.sockets).flatMap(entry => [entry.rom, entry.save])].filter(Boolean);
 }
 
@@ -5388,6 +5391,34 @@ function otherGameState() {
   } catch (_) { return null; }
 }
 
+const legacyPaths = () => legacy.folders(app.getPath('userData'));
+
+async function buildLegacy() {
+  if (process.platform === 'darwin') {
+    const found = await checkTools(true);
+    if (!found.appleReady) throw new Error(found.message);
+  }
+  return legacy.build(legacyPaths(), config, { run: launch, capture, stopped: wasStopped,
+    progress(percent) {
+      Object.assign(operation, { detail: 'Downloading Shadow Legacy build tools…', percent });
+      broadcast('activity', activityState());
+    } });
+}
+
+async function playLegacy() {
+  const paths = legacyPaths();
+  if (!legacy.status(paths, config).installed) await buildLegacy();
+  const settingsFile = path.join(paths.profile, 'game-settings.json');
+  const started = Date.now();
+  broadcast('jukebox-stop');
+  try {
+    await legacy.play(paths, config, { run: launch, bindings: bindingsEnvironment(config.settings), settingsFile });
+  } catch (error) {
+    if (!wasStopped(started)) throw error;
+    log('Stopped Shadow Legacy.');
+  } finally { keepGameSettings(settingsFile); }
+}
+
 function state() {
   const info = port.platformInfo();
   let romError = '';
@@ -5401,7 +5432,7 @@ function state() {
   const rPlanned = randomizer.plannedRun(config.settings, randomizerCapabilities(config.repo, repoReady));
   const rCanApply = Boolean(rSave.exists && (rPlanned ? rReady : true) && !randomizer.runsEqual(rSave.run, rPlanned));
   return {
-    config, platform: info,
+    config, platform: info, shadowLegacy: legacy.status(legacyPaths(), config),
     newSettings: SETTING_NOTICES.filter(id => !config.settingsSeen.includes(id)),
     // the setup guide is still to be shown (a new player's Begin setup, or anyone's next Play)
     setupGuideDue: setupGuideDue(),
@@ -6177,6 +6208,21 @@ function registerHandlers() {
     return state();
   });
   ipcMain.handle('update-channels', () => updateChannels());
+  ipcMain.handle('choose-legacy-file', async (_event, id) => {
+    if (!legacy.inputs.includes(id)) throw new Error('Unknown Shadow Legacy game file.');
+    if (operation || active) throw new Error('Finish the current task before changing game files.');
+    const ultra = id === 'ultra';
+    const chosen = await dialog.showOpenDialog(window, {
+      title: ultra ? 'Choose your decrypted Ultra Sun or Ultra Moon image' : `Choose your US ${games.get(id).name} disc`,
+      properties: ['openFile'], filters: [{ name: 'Game image', extensions: ultra ? ['3ds'] : ['iso', 'gcm'] },
+        { name: 'All files', extensions: ['*'] }]
+    });
+    if (!chosen.canceled) {
+      config.legacyFiles[id] = legacy.validate(id, chosen.filePaths[0]);
+      saveConfig();
+    }
+    return state();
+  });
   ipcMain.handle('choose-rom', async () => {
     if (operation || active) throw new Error('Finish the current task before changing game files.');
     const chosen = await dialog.showOpenDialog(window, {
@@ -6418,12 +6464,13 @@ function registerHandlers() {
     'make-usum-models': ['Make 3DS Pokémon assets', makeUsumModels],
     'setup-game': ['Build game', setupGame], 'prepare-game': ['Prepare game', prepareGame], 'play': [playLabel, playInstalled],
     'launch-game': ['Prepare game', () => launchGame()], 'update-and-play': ['Prepare game', () => launchGame(true)],
+    'build-shadow-legacy': ['Build Shadow Legacy', buildLegacy], 'play-shadow-legacy': ['Prepare Shadow Legacy', playLegacy],
     'play-previous': [playLabel, () => {
       if (!config.previousInstall) throw new Error('There is no previous version available.');
       return play(config.previousInstall);
     }] };
   for (const [channel, [label, callback]] of Object.entries(actions))
-    ipcMain.handle(channel, () => exclusive(typeof label === 'function' ? label() : label, callback, ['play', 'launch-game', 'update-and-play', 'play-previous'].includes(channel)));
+    ipcMain.handle(channel, () => exclusive(typeof label === 'function' ? label() : label, callback, ['play', 'launch-game', 'update-and-play', 'play-previous', 'build-shadow-legacy', 'play-shadow-legacy'].includes(channel)));
   ipcMain.handle('set-game-source', (_event, input) => exclusive('Choose game source', () => chooseGameSource(input)));
   ipcMain.handle('clean-preview', () => exclusive('Preview cleanup', () => clean(true)));
   ipcMain.handle('backup-saves', () => exclusive('Back up saves', () => makeSaveBackup('manual')));

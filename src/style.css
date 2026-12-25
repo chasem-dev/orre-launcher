@@ -257,6 +257,23 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .launch-panel { flex: none; align-self: center; width: min(100%, 620px); padding: 16px 19px 14px; border-color: #e1a8d97d; background: linear-gradient(135deg, #551638f2, #8a0f6ff0); box-shadow: 0 16px 36px #33081b90; text-align: center; backdrop-filter: blur(14px); }
 .launch-primary { display: flex; align-items: stretch; gap: 9px; margin-top: 14px; }
 .play { display: block; width: 100%; min-width: 0 !important; min-height: 72px; margin-top: 14px; padding: 10px 20px; border-radius: 11px; background: #ffc75a; color: #461732; font-size: 26px; font-weight: 850; letter-spacing: -.035em; box-shadow: 0 4px 0 #b98127, 0 10px 20px #380b2340; }
+.legacy-entry { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; padding: 6px 12px; border-radius: 8px; background: transparent; color: white; font-size: 14px; font-weight: 700; }
+.legacy-entry:hover:not(:disabled) { background: #ffffff20; }
+.legacy-entry:focus-visible { outline-color: #ffc75a; }
+#setup-heading { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
+#setup-heading .setup-progress { flex: 1; margin: 0; }
+#setup-heading .legacy-entry { margin: 0; background: #35112bee; border-color: #ffda8680; }
+#setup-heading .legacy-entry:hover:not(:disabled) { background: #641450; }
+#legacy-setup .helper { font-size: 12px; }
+.shell:not(.dark) #legacy-setup .helper { color: #71586a; }
+#legacy-play { background: #75155d; color: white; }
+#legacy-play:hover:not(:disabled) { background: #971f7a; }
+.legacy-entry svg { width: 20px; height: 20px; fill: none; stroke: #ffda86; stroke-width: 1.7; stroke-linejoin: round; }
+.legacy-entry span { border: 1px solid #ffda8699; border-radius: 5px; padding: 2px 5px; color: #ffe1a3; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; }
+.legacy-file { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; border-bottom: 1px solid #93778b55; font-size: 14px; }
+.legacy-file .helper { display: block; margin-top: 4px; overflow-wrap: anywhere; }
+.legacy-file button { flex: none; }
+#legacy-note { margin-top: 14px; line-height: 1.5; }
 .launch-primary .play { flex: 1; width: auto; margin-top: 0; }
 .settings-cog { display: grid; place-items: center; flex: 0 0 72px; min-height: 72px; padding: 0; border: 1px solid #ebb8e08c; border-radius: 11px; background: #ffffff20; color: #fff; }
 .settings-cog:hover { background: #ffffff38; }

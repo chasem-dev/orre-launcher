@@ -2166,3 +2166,39 @@ test('Settings can send logs any time, and has the switch for the offers', async
   await ui.click('report-logs-send');
   assert.equal(ui.calls.filter(call => call[0] === 'sendReport').length, 1);
 });
+
+test('Shadow Legacy setup opens before either port is installed and play no longer requires the cartridge after building', async () => {
+  const data = newPlayer();
+  data.repoReady = false;
+  data.shadowLegacy = { files: { colosseum: {}, xd: {}, ultra: {} }, canBuild: false, installed: false, discs: false };
+  const ui = await renderer(data);
+  const get = id => ui.elements.get(id);
+  await ui.click('open-legacy');
+  assert.equal(get('legacy-setup').open, true);
+  assert.equal(get('legacy-build').disabled, true);
+  assert.equal(get('legacy-play').disabled, true);
+  ui.window.colo.chooseLegacyFile = async id => {
+    if (id === 'xd') throw new Error('Wrong disc');
+    data.shadowLegacy.files[id].file = '/games/Colosseum.iso';
+    return data;
+  };
+  await ui.click('legacy-xd');
+  assert.match(get('legacy-error').textContent, /Wrong disc/);
+  await ui.click('legacy-colosseum');
+  assert.equal(get('legacy-error').hidden, true);
+  assert.match(get('legacy-colosseum-file').textContent, /Colosseum.iso/);
+  Object.assign(data.shadowLegacy, { canBuild: true, discs: true });
+  await ui.refresh();
+  assert.equal(get('legacy-play').textContent, 'Build & play');
+  ui.window.colo.buildShadowLegacy = async () => Object.assign(data.shadowLegacy, { installed: true, canBuild: false });
+  await ui.click('legacy-build');
+  assert.equal(get('legacy-setup').open, true);
+  assert.equal(get('legacy-build').disabled, true);
+  assert.equal(get('legacy-play').disabled, false);
+  assert.equal(get('legacy-play').textContent, 'Play Shadow Legacy');
+  let launched = false;
+  ui.window.colo.playShadowLegacy = async () => { launched = true; };
+  await ui.click('legacy-play');
+  assert.ok(launched);
+  assert.equal(get('legacy-setup').open, false);
+});

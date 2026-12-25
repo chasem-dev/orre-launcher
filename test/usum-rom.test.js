@@ -90,3 +90,11 @@ test('3DS ROM: Sun and Moon have models up to #802, Ultra Sun and Ultra Moon up 
   for (const [code, game] of Object.entries(usumRom.GAMES))
     assert.equal(usumRom.lastSpecies(game), code.startsWith('CTR-P-A2') ? 807 : 802);
 });
+
+test('Shadow Legacy requires the complete Ultra roster', () => withFiles(write => {
+  const legacy = require('../src/shadow-legacy');
+  const rom = write('ultra.3ds', rom3ds());
+  assert.equal(legacy.validate('ultra', rom), rom);
+  assert.throws(() => legacy.validate('ultra', write('sun.3ds', rom3ds({ productCode: 'CTR-P-BNDA' }))), /last five/);
+  assert.throws(() => legacy.validate('ultra', write('cut.3ds', rom3ds({ truncate: true }))), /incomplete/);
+}));

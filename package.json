@@ -22,6 +22,7 @@
     "productName": "Colosseum Launcher",
     "files": [
       "src/**/*",
+      "scripts/bootstrap-build-tools.js",
       "changelog.json",
       "package.json",
       "!node_modules/three/{examples,src}/**",

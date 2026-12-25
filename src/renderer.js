@@ -805,6 +805,7 @@ function badge(id, label, good = false, warn = false) {
 function taskName(label) {
   if (!label) return 'Nothing running';
   if (isGameLabel(label)) return 'Game running';
+  if (label === 'Build Shadow Legacy') return 'Building Shadow Legacy';
   if (label.startsWith('Build ')) return 'Setting up your game';
   if (label.startsWith('Download port') || label.startsWith('Download decomp') || label.startsWith('Download renderer')) return 'Downloading setup files';
   if (label.startsWith('Download build') || label.startsWith('Prepare build') ||
@@ -847,6 +848,9 @@ function showWizardStep(data) {
     // a panel over the art (the setup steps): the chosen game's logo goes small to the top for it (layoutPlayStage)
     home.classList.toggle('has-panel', !ready);
     $('setup-flow').hidden = ready;
+    // Keep the same button in view even when a small window scrolls through first-time setup.
+    const parent = $(ready ? 'launch-panel' : 'setup-heading');
+    if ($('open-legacy').parentElement !== parent) parent.append($('open-legacy'));
     $('home-title').textContent = ready ? chosenGame(data).name : 'Set up your game';
     // ready, the game's logo or name above says which game it is; the heading stays for screen readers
     $('home-title').classList.toggle('visually-hidden', ready);
@@ -899,6 +903,56 @@ function showWizardStep(data) {
         : wizardStep === 2 ? data.romReady ? 'Continue' : 'Choose disc image' : 'Begin setup';
   }
 }
+
+function renderLegacy(data) {
+  const legacy = data.shadowLegacy;
+  $('open-legacy').disabled = !legacy || Boolean(data.active);
+  if (!legacy) return;
+  for (const id of ['colosseum', 'xd', 'ultra']) {
+    const { file, error } = legacy.files[id];
+    const line = $(`legacy-${id}-file`);
+    line.textContent = file ? '✓ ' + file.split(/[\\/]/).pop() : error || 'No file selected';
+    line.title = file || error || '';
+    $(`legacy-${id}`).textContent = file ? 'Change' : 'Choose';
+    $(`legacy-${id}`).disabled = Boolean(data.active);
+  }
+  $('legacy-build').textContent = legacy.installed ? 'Rebuild' : 'Build only';
+  $('legacy-play').textContent = legacy.installed ? 'Play Shadow Legacy' : 'Build & play';
+  $('legacy-build').disabled = Boolean(data.active) || !legacy.canBuild;
+  $('legacy-play').disabled = Boolean(data.active) || !(legacy.installed ? legacy.discs : legacy.canBuild);
+  $('legacy-note').textContent = legacy.installed
+    ? legacy.discs ? 'Ready to play. Press A or Space at the title to begin, or X or V to resume.' : 'Choose both GameCube discs to play.'
+    : 'The first build downloads the tools and game source, then prepares all 807 Pokémon and the scenery. Plan for about 15 GB of free space. You can stop and resume the build.';
+}
+
+$('open-legacy').addEventListener('click', async () => {
+  try {
+    await sync();
+    $('legacy-error').hidden = true;
+    $('legacy-setup').showModal();
+  } catch (error) { showError(error); }
+});
+for (const id of ['colosseum', 'xd', 'ultra']) {
+  $(`legacy-${id}`).addEventListener('click', async () => {
+    $('legacy-error').hidden = true;
+    try { refresh(await window.colo.chooseLegacyFile(id)); }
+    catch (error) {
+      $('legacy-error').textContent = errorText(error);
+      $('legacy-error').hidden = false;
+    }
+  });
+}
+$('legacy-build').addEventListener('click', async () => {
+  $('legacy-setup').close();
+  setConsoleFollowing(true);
+  await action('buildShadowLegacy');
+  if (current.shadowLegacy.installed) $('legacy-setup').showModal();
+});
+$('legacy-play').addEventListener('click', () => {
+  $('legacy-setup').close();
+  setConsoleFollowing(true);
+  action('playShadowLegacy');
+});
 
 let playMenuOpen = false;
 function renderPlayMenu(data) {
@@ -1296,6 +1350,7 @@ function refresh(data) {
   current = data;
   const { config, platform } = data;
   renderGame(data);
+  renderLegacy(data);
   syncLogos(config);
   $('platform').textContent = platform.name;
   $('repo-path').textContent = config.repo;

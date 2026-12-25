@@ -52,7 +52,7 @@
         <div class="intro"><div id="home-headline"><h1 id="home-title">Set up your game</h1><p id="home-description">A few quick steps, then you're ready to play.</p></div><div class="intro-banners"><button id="add-to-steam" class="discord-banner steam-banner" hidden aria-label="Add the launcher to your Steam library"><span class="discord-logo steam-logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z"/></svg></span><span class="discord-copy"><strong id="steam-banner-title">Add to Steam</strong><small id="steam-banner-detail">Play from your Steam library or Steam Deck, with artwork</small></span><span id="steam-banner-mark" class="discord-arrow" aria-hidden="true">+</span></button></div></div>
 
         <div id="setup-flow" class="setup-flow">
-          <div class="setup-progress" role="group" aria-label="Setup progress"><span id="step-count">Step 1 of 3</span><div class="setup-progress-track" aria-hidden="true"><i></i><i></i><i></i></div></div>
+          <div id="setup-heading"><div class="setup-progress" role="group" aria-label="Setup progress"><span id="step-count">Step 1 of 3</span><div class="setup-progress-track" aria-hidden="true"><i></i><i></i><i></i></div></div></div>
           <section id="setup-step-1" class="panel setup-step" aria-label="Download setup files and tools">
             <h2 id="setup-download-title">Download setup files</h2><p id="setup-download-description">We'll get the files and tools needed to prepare your own disc. The game is not included.</p>
             <div id="repo-location" class="setup-file"><span>Install location</span><strong id="repo-path"></strong></div>
@@ -81,6 +81,10 @@
           <div class="launch-primary"><button id="play" class="play">Continue</button><button id="play-more" class="play-more" popovertarget="play-menu" aria-haspopup="menu" aria-expanded="false" aria-label="More ways to play" title="More ways to play" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 8l4.5 4.5L14.5 8"/></svg></button></div>
           
           <button id="play-source" class="play-source" title="Change it under Settings → Manage game → Game source" hidden><span class="play-source-dot" aria-hidden="true"></span><strong>Custom Game Source</strong><span id="play-source-detail"></span></button><p id="play-more-hint" class="play-more-hint" hidden></p><div id="play-menu" class="play-menu" popover role="menu" aria-label="Ways to play"><button id="menu-default" class="play-menu-item" role="menuitem" data-kind="update"><svg viewBox="0 0 20 20" aria-hidden="true" class="for-update"><path d="M15.5 8.5A6 6 0 0 0 4.6 6.2M4.5 3v3.4h3.4M4.5 11.5a6 6 0 0 0 10.9 2.3M15.5 17v-3.4h-3.4"/></svg><svg viewBox="0 0 20 20" aria-hidden="true" class="for-play"><path d="M6.5 4.5v11l9-5.5z"/></svg><svg viewBox="0 0 20 20" aria-hidden="true" class="for-hd"><rect x="2.8" y="4.5" width="14.4" height="11" rx="2"/><path d="M6 8v4M9 8v4M6 10h3M11.5 8v4h1.3a2 2 0 0 0 0-4z"/></svg><span><strong id="menu-default-label">Update &amp; play</strong><small id="menu-default-detail"></small></span><em>Default</em></button><button id="menu-update-play" class="play-menu-item" role="menuitem"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 8.5A6 6 0 0 0 4.6 6.2M4.5 3v3.4h3.4M4.5 11.5a6 6 0 0 0 10.9 2.3M15.5 17v-3.4h-3.4"/></svg><span><strong>Update &amp; play</strong><small id="menu-update-play-detail"></small></span></button><button id="menu-update-only" class="play-menu-item" role="menuitem"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9.5M6 8.8l4 4 4-4M4 16.5h12"/></svg><span><strong id="menu-update-only-label">Update only</strong><small id="menu-update-only-detail"></small></span></button><button id="menu-play-now" class="play-menu-item" role="menuitem"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.5v11l9-5.5z"/></svg><span><strong>Play now</strong><small id="menu-play-now-detail"></small></span></button><p id="play-menu-note">The default follows <b>Update automatically</b> in Settings.</p></div><div class="task-progress" id="task-progress" role="status" hidden><div class="progress-summary"><span class="spinner" aria-hidden="true"></span><strong id="progress-title">Working…</strong><span id="progress-time"></span><span id="progress-percent"></span></div><p id="progress-detail">Starting…</p><div class="progress-track" id="progress-track" role="progressbar" aria-label="Task progress"><span id="progress-fill"></span></div><button id="view-build-log" class="progress-log-button">View build log</button></div>
+          <button id="open-legacy" class="legacy-entry" aria-haspopup="dialog" aria-controls="legacy-setup">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 22 12 12 22 2 12Z M10 8.5v7l5-3.5Z"/></svg>
+            Shadow Legacy <span>Early access</span>
+          </button>
         </section>
 
       </section>
@@ -978,6 +982,23 @@
         <div id="pbr-offer-check" class="disc-check" role="alert" hidden><div><strong id="pbr-offer-check-title"></strong><small id="pbr-offer-check-detail"></small></div></div>
         <p class="pbr-offer-warning"><strong>Without it, they're Substitute dolls.</strong> Each Pokémon whose models are Battle Revolution's is a Substitute doll, with no cry, in the game and the Pokédex. You can add the disc later under Settings → Later generations → Pokémon models.</p>
         <div class="actions pbr-offer-actions"><button id="pbr-offer-skip" class="subtle" data-close-modal>Not now</button><button id="pbr-offer-confirm" class="solid">Choose disc</button></div>
+      </div>
+    </dialog>
+
+    <dialog id="legacy-setup" class="launcher-modal pbr-offer" aria-labelledby="legacy-title">
+      <div class="modal-head"><div><p class="eyebrow">EARLY ACCESS</p><h1 id="legacy-title">Pokémon Shadow Legacy</h1>
+        <p>Return to Orre with Wes and Rui, three years after XD.</p></div><button class="modal-close" data-close-modal aria-label="Close">×</button></div>
+      <div class="modal-body">
+        <p class="pbr-offer-lead">Play with both US GameCube discs. You’ll also need a decrypted 3DS image to build. Shadow Legacy has its own save file.</p>
+        <div class="legacy-file"><div><strong id="legacy-colosseum-title">Pokémon Colosseum · GC6E01</strong><small class="helper" id="legacy-colosseum-file"></small></div>
+          <button class="subtle" id="legacy-colosseum" aria-labelledby="legacy-colosseum legacy-colosseum-title" aria-describedby="legacy-colosseum-file">Choose</button></div>
+        <div class="legacy-file"><div><strong id="legacy-xd-title">Pokémon XD · GXXE01</strong><small class="helper" id="legacy-xd-file"></small></div>
+          <button class="subtle" id="legacy-xd" aria-labelledby="legacy-xd legacy-xd-title" aria-describedby="legacy-xd-file">Choose</button></div>
+        <div class="legacy-file"><div><strong id="legacy-ultra-title">Ultra Sun or Ultra Moon · decrypted .3ds</strong><small class="helper" id="legacy-ultra-file"></small></div>
+          <button class="subtle" id="legacy-ultra" aria-labelledby="legacy-ultra legacy-ultra-title" aria-describedby="legacy-ultra-file">Choose</button></div>
+        <p id="legacy-error" class="pbr-offer-warning" role="alert" hidden></p>
+        <p class="helper" id="legacy-note" role="status"></p>
+        <div class="actions pbr-offer-actions"><button id="legacy-build" class="subtle">Build only</button><button id="legacy-play" class="solid">Build &amp; play</button></div>
       </div>
     </dialog>
 
