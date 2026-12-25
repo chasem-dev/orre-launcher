@@ -140,7 +140,8 @@
       "When Windows has run out of window handles, the game now says so and to restart the computer, instead of saying your PC needs a Vulkan or OpenGL graphics driver.",
       "Fixed multi-hit moves such as Water Shuriken and Double Kick stopping after one hit when Sturdy kept the target at 1 HP in Colosseum and XD.",
       "Fixed online co-op losing key items or story flags when both players picked up items or progressed events around the same time, such as the Shadow Lab DNA samples or the Pyrite Town Windmill Gear quest.",
-      "Following Pokémon now return to their Poké Ball while your party heals at Pokémon Centers and healing machines, and keep following you when a scripted scene moves your partner aside, such as in the Pre Gym."
+      "Following Pokémon now return to their Poké Ball while your party heals at Pokémon Centers and healing machines, and keep following you when a scripted scene moves your partner aside, such as in the Pre Gym.",
+      "With the Spanish language pack, the port's own screens in both games are in Spanish too: Settings, Quit, the save list, Remember Moves and the Game Corner."
     ]
   },
   "releases": [
