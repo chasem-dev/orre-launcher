@@ -22,7 +22,8 @@ function read(root, expected) {
   if (data?.sdkVersion !== 1 || data.sdkRelease !== expected.sdkRelease ||
       !present(version) || fs.readFileSync(version, 'utf8').trim() !== expected.sdkRelease)
     throw new Error(`Expected Orre SDK ${expected.sdkRelease}. Download the project again.`);
-  if (data.id !== expected.id || data.engine !== 'xd' || data.recipe !== 'campaign' ||
+  if (data.id !== expected.id || data.name !== expected.name || data.version !== expected.version ||
+      data.status !== expected.status || data.engine !== 'xd' || data.recipe !== 'campaign' ||
       !sameInputs(data.inputs?.build, expected.build) || !sameInputs(data.inputs?.play, expected.play) ||
       !Array.isArray(data.outputs) || !data.outputs.every(file => typeof file === 'string' &&
         file.split('/').every(part => /^[a-z0-9_][a-z0-9_.-]*$/i.test(part))) ||

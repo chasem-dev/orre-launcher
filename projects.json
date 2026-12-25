@@ -1,0 +1,25 @@
+{
+  "revision": 1,
+  "projects": [
+    {
+      "id": "shadow-legacy",
+      "repository": "https://git.softwareauralabs.com/chase/shadow-legacy.git",
+      "commit": "049c8a1a1fd829c6869b38d80cc32295d7dd7784",
+      "enabled": true,
+      "name": "Shadow Legacy",
+      "description": "Return to Orre with Wes and Rui, three years after XD.",
+      "version": "0.1.0",
+      "status": "early-access",
+      "sdkRelease": "1.0.0-beta.1",
+      "build": [
+        "colosseum",
+        "xd",
+        "ultra"
+      ],
+      "play": [
+        "colosseum",
+        "xd"
+      ]
+    }
+  ]
+}

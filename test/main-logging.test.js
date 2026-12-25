@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { createRequire } = require('node:module');
 
-function main(t, { platform = process.platform, childProcess } = {}) {
+function main(t, { platform = process.platform, childProcess, projects } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sms-main-log-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const filename = path.resolve(__dirname, '../src/main.js');
@@ -30,6 +30,7 @@ function main(t, { platform = process.platform, childProcess } = {}) {
     loadFile() {}
   };
   const context = { require: id => id === 'electron' ? electron
+      : id === '../projects.json' && projects ? projects
       : id === 'node:child_process' && childProcess ? childProcess : localRequire(id),
     __dirname: path.dirname(filename),
     process: new Proxy(process, { get(target, key) {
@@ -581,4 +582,31 @@ test('a disc that isn\'t the original is told once and logged, and still plays',
   assert.equal(runtime.getDiscNotice(), null);
   const cache = JSON.parse(fs.readFileSync(path.join(runtime.root, 'disc-check.json'), 'utf8'));
   assert.deepEqual(cache.discs.map(entry => entry.noticed), [true]);
+});
+
+test('only enabled manual registrations are selectable and the last project survives restarting', t => {
+  const example = { name: 'Example', version: '0.1.0', status: 'development', sdkRelease: '1.0.0-beta.1',
+    repository: 'https://github.com/example/campaign.git', commit: 'a'.repeat(40), build: ['xd'], play: ['xd'] };
+  const projects = { revision: 1, projects: [{ ...example, id: 'first', enabled: true },
+    { ...example, id: 'second', enabled: true }, { ...example, id: 'retired', enabled: false }] };
+  const runtime = main(t, { projects });
+  runtime.loadConfig();
+  runtime.registerHandlers();
+  const choose = id => runtime.handlers['select-game'](null, id);
+  assert.throws(() => choose('expanded:retired'), /not listed/);
+  assert.throws(() => choose('expanded:unknown'), /not listed/);
+  assert.equal(choose('expanded:second').shadowLegacy.id, 'second');
+  runtime.loadConfig();
+  assert.equal(runtime.state().shadowLegacy.id, 'second');
+  assert.equal(runtime.getConfig().legacySelected, true);
+  choose('xd');
+  assert.equal(choose('legacy').shadowLegacy.id, 'second');
+  assert.equal(runtime.getConfig().game, 'xd');
+  const empty = main(t, { projects: { revision: 2, projects: [] } });
+  empty.loadConfig();
+  empty.registerHandlers();
+  assert.equal(empty.state().shadowLegacy, null);
+  assert.throws(() => empty.handlers['select-game'](null, 'legacy'), /not listed/);
+  assert.throws(() => empty.handlers['build-shadow-legacy'](), /available/);
+  assert.throws(() => empty.handlers['play-shadow-legacy'](), /available/);
 });

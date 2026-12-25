@@ -23,6 +23,10 @@ function state() {
 function host(platform) { return { linux: 'linux', macos: 'darwin', windows: 'win32' }[platform.id]; }
 
 async function renderer(data = state(), copyError = null, notes = { releases: [], unseen: [], current: '0.1.39' }, extra = {}) {
+  if (data.shadowLegacy) Object.assign(data.shadowLegacy, {
+    id: 'shadow-legacy', name: 'Shadow Legacy', title: 'Pokémon Shadow Legacy', version: '0.1.0',
+    status: 'early-access', projects: ['shadow-legacy'], ...data.shadowLegacy
+  });
   const changelogSeen = [], calls = [], elements = new Map(), listeners = {}, gamepad = {}, featured = [];
   let logCallback, resetCallback, activityCallback, settingsCallback, appUpdateCallback, reportOfferCallback, openglOfferCallback, closeGameOfferCallback, discNoticeCallback;
   const text = node => typeof node === 'string' ? node : node.textContent + node.children.map(text).join(' ');
@@ -2218,4 +2222,26 @@ test('Play spins only the selected disc until launch succeeds, fails or is stopp
     await new Promise(setImmediate);
     assert.equal(spinning(id), false);
   }
+});
+
+test('Expanded arrows switch registered projects and only request the selected project’s images', async () => {
+  const data = state();
+  data.shadowLegacy = { projects: ['shadow-legacy', 'my-quest'], files: { colosseum: {}, xd: {}, ultra: {} } };
+  const ui = await renderer(data);
+  const get = id => ui.elements.get(id);
+  await ui.click('expanded');
+  assert.equal(get('game-next').hidden, false);
+  ui.window.colo.selectGame = async id => {
+    assert.equal(id, 'expanded:my-quest');
+    Object.assign(data.shadowLegacy, { name: 'My Quest', title: 'My Quest', id: 'my-quest', files: { xd: {} } });
+    return data;
+  };
+  await ui.click('game-next');
+  assert.equal(get('expanded-name').textContent, 'My Quest');
+  assert.equal(get('play').textContent, 'Set up My Quest');
+  assert.equal(get('game-logo-legacy').hidden, true);
+  assert.equal(get('legacy-xd-row').hidden, false);
+  assert.equal(get('legacy-colosseum-row').hidden, true);
+  assert.equal(get('legacy-ultra-row').hidden, true);
+  assert.equal(get('game-art').dataset.active, 'legacy');
 });

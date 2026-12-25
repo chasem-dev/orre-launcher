@@ -5,7 +5,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const legacy = require('../src/shadow-legacy');
+const expanded = require('../src/expanded');
+// Use a fixed fixture so disabling or removing a listing doesn't break the suite.
+const shadow = { id: 'shadow-legacy', name: 'Shadow Legacy', enabled: true, commit: 'a'.repeat(40),
+  repository: 'https://gitlab.com/test/shadow-legacy.git', version: '0.1.0', status: 'early-access',
+  sdkRelease: '1.0.0-beta.1', build: ['colosseum', 'xd', 'ultra'], play: ['colosseum', 'xd'] };
+const legacy = expanded.create(shadow);
 const portable = require('../src/portable');
 const port = require('../src/port');
 const { gcm } = require('./disc-fixture');

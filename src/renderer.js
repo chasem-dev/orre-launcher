@@ -805,7 +805,7 @@ function badge(id, label, good = false, warn = false) {
 function taskName(label) {
   if (!label) return 'Nothing running';
   if (isGameLabel(label)) return 'Game running';
-  if (label === 'Build Shadow Legacy') return 'Building Shadow Legacy';
+  if (current?.shadowLegacy && label === 'Build ' + current.shadowLegacy.name) return 'Building ' + current.shadowLegacy.name;
   if (label.startsWith('Build ')) return 'Setting up your game';
   if (label.startsWith('Download port') || label.startsWith('Download decomp') || label.startsWith('Download renderer')) return 'Downloading setup files';
   if (label.startsWith('Download build') || label.startsWith('Prepare build') ||
@@ -846,12 +846,12 @@ function showWizardStep(data) {
   home.classList.toggle('ready-mode', ready);
   home.classList.toggle('has-panel', !ready);
   $('setup-flow').hidden = ready;
-  $('home-title').textContent = legacySelected ? 'Pokémon Shadow Legacy' : ready ? chosenGame(data).name : 'Set up your game';
+  $('home-title').textContent = legacySelected ? data.shadowLegacy.title : ready ? chosenGame(data).name : 'Set up your game';
   // ready, the game's logo or name above says which game it is; the heading stays for screen readers
   $('home-title').classList.toggle('visually-hidden', ready);
   const story = chosenGame(data).id === 'xd'
     ? 'Return to Orre and uncover the mystery of Shadow Lugia.' : 'Take on Cipher and rescue the Shadow Pokémon.';
-  $('home-description').textContent = legacySelected ? 'Return to Orre with Wes and Rui, three years after XD.'
+  $('home-description').textContent = legacySelected ? data.shadowLegacy.description || 'An Orre Expanded campaign.'
     : ready
     ? downloadTextures ? 'Set up HD visuals to finish setup.'
       : !data.binaryReady ? `This version of the game is not set up yet. Prepare & play gets it ready and starts it, or ▾ Prepare only gets it ready for later.`
@@ -883,7 +883,7 @@ function showWizardStep(data) {
   $('choose-repo-settings').hidden = data.portable;
   for (let step = 1; step <= 3; step++)
     $(`setup-step-${step}`).hidden = ready || step !== wizardStep;
-  if (legacySelected) $('play').textContent = legacyPlayable(data) ? '▶  Play' : 'Set up Shadow Legacy';
+  if (legacySelected) $('play').textContent = legacyPlayable(data) ? '▶  Play' : 'Set up ' + data.shadowLegacy.name;
   else if (ready) $('play').textContent = downloadTextures
     ? setupPending || data.active?.label === 'Install HD textures' ? 'Setting up…' : 'Finish HD setup'
     : !data.binaryReady ? '▶  Prepare & play'
@@ -905,15 +905,51 @@ function showWizardStep(data) {
 function legacyPlayable(data) {
   return data.shadowLegacy?.installed && data.shadowLegacy.discs;
 }
+let artworkId = null;
+function campaignArtwork(legacy) {
+  if (artworkId === legacy.id) return;
+  artworkId = legacy.id;
+  const shadow = legacy.id === 'shadow-legacy';
+  function apply(art) {
+    for (const key of ['game-legacy', 'game-art-legacy']) {
+      $(key).classList.toggle('generic-campaign', !shadow);
+      $(key).style.setProperty('--painting', art?.background ? `url("${art.background}")` : '');
+    }
+    for (const key of ['game-logo-legacy', 'disc-logo-legacy']) {
+      const image = $(key);
+      image.hidden = !shadow && !art?.logo;
+      if (!image.hidden) image.src = art?.logo || 'assets/legacy-title.png';
+    }
+  }
+  apply(null);
+  if (legacy.hasArt) window.colo.expandedArtwork(legacy.id).then(art => {
+    if (artworkId === legacy.id) apply(art);
+  }).catch(() => { /* keep the fallback */ });
+}
+
 function renderLegacy(data) {
   const legacy = data.shadowLegacy;
   $('game-legacy').disabled = !legacy || Boolean(data.active) || setupPending;
-  if (legacySelected && legacyPlayable(data)) $('play').setAttribute('aria-label', 'Play Shadow Legacy');
+  if (legacySelected && legacyPlayable(data)) $('play').setAttribute('aria-label', 'Play ' + legacy.name);
   else $('play').removeAttribute('aria-label');
   $('legacy-manage').hidden = !legacySelected || !legacyPlayable(data);
   $('legacy-manage').disabled = $('game-legacy').disabled;
   if (!legacy) return;
+  const shadow = legacy.id === 'shadow-legacy';
+  const stage = { 'early-access': 'Early access', development: 'In development', stable: 'Stable' }[legacy.status];
+  $('legacy-badge').textContent = 'Fan-made campaign · ' + stage;
+  $('expanded-state').textContent = stage.toUpperCase();
+  $('expanded-description').textContent = legacy.description || '';
+  $('legacy-title').textContent = legacy.title;
+  $('expanded-name').textContent = $('expanded-mark').textContent = legacy.name;
+  $('game-legacy').setAttribute('aria-label', legacy.name + ' · ' + stage);
+  if (legacySelected) campaignArtwork(legacy);
+  $('expanded-requirements').textContent = shadow
+    ? 'Play with both US GameCube discs. You’ll also need a decrypted 3DS image to build. Shadow Legacy has its own save file.'
+    : 'Choose the game images below to build this campaign. Each campaign has its own save profile.';
   for (const id of ['colosseum', 'xd', 'ultra']) {
+    $(`legacy-${id}-row`).hidden = !legacy.files[id];
+    if (!legacy.files[id]) continue;
     const { file, error } = legacy.files[id];
     const line = $(`legacy-${id}-file`);
     line.textContent = file ? '✓ ' + file.split(/[\\/]/).pop() : error || 'No file selected';
@@ -922,10 +958,13 @@ function renderLegacy(data) {
     $(`legacy-${id}`).disabled = Boolean(data.active);
   }
   $('legacy-build').textContent = legacy.installed ? 'Rebuild' : 'Build only';
-  $('legacy-play').textContent = legacy.installed ? 'Play Shadow Legacy' : 'Build & play';
+  $('legacy-play').textContent = legacy.installed ? 'Play ' + legacy.name : 'Build & play';
   $('legacy-build').disabled = Boolean(data.active) || !legacy.canBuild;
   $('legacy-play').disabled = Boolean(data.active) || !(legacy.installed ? legacy.discs : legacy.canBuild);
-  $('legacy-note').textContent = legacy.installed
+  $('legacy-note').textContent = !shadow
+    ? legacy.installed ? legacy.discs ? 'Ready to play.' : 'Choose the required GameCube disc images to play.'
+      : 'The first build downloads the tools and approved campaign source. You can stop and resume the build.'
+    : legacy.installed
     ? legacy.discs ? 'Ready to play. Press A or Space at the title to begin, or X or V to resume.' : 'Choose both GameCube discs to play.'
     : 'The first build downloads the tools and game source, then prepares all 807 Pokémon and the scenery. Plan for about 15 GB of free space. You can stop and resume the build.';
 }
@@ -953,7 +992,7 @@ $('legacy-build').addEventListener('click', async () => {
   $('legacy-setup').close();
   setConsoleFollowing(true);
   await action('buildShadowLegacy');
-  if (current.shadowLegacy.installed) $('legacy-setup').showModal();
+  if (current.shadowLegacy?.installed) $('legacy-setup').showModal();
 });
 $('legacy-play').addEventListener('click', () => {
   $('legacy-setup').close();
@@ -1090,6 +1129,7 @@ function renderGame(data) {
   for (const id of GAME_IDS) $(`game-${id}`).disabled = locked;
   $('game-prev').disabled = $('game-next').disabled = locked;
   $('collections').hidden = !data.shadowLegacy;
+  $('game-prev').hidden = $('game-next').hidden = legacySelected && data.shadowLegacy.projects.length < 2;
   $('classics').disabled = $('expanded').disabled = locked;
   $('setup-disc-description').textContent = `Select a file from your own North American ${chosen.name} disc (${chosen.discId}). Use an .iso or .gcm file.`;
   // Dolphin's name for the game's save (gci-save.js exportName)
@@ -1194,17 +1234,20 @@ function renderPokemonText(chosen) {
     : POKEMON_TEXT['partner-pass-note'];
 }
 
-// Shadow Legacy has its own files and launch path. Keep the disc selection for the other tabs.
+// Expanded campaigns share one position on the shelf. Keep the disc selection for the other tabs.
 let legacySelected = false;
 let choosingGame = null;
-async function chooseGame(id) {
-  if (choosingGame || $(`game-${id}`).disabled || $('game-art').dataset.active === id) return;
+async function chooseGame(selection) {
+  const campaign = selection.startsWith('expanded:');
+  const id = campaign ? 'legacy' : selection;
+  if (choosingGame || $(`game-${id}`).disabled ||
+      ($('game-art').dataset.active === id && (!campaign || selection === 'expanded:' + current.shadowLegacy?.id))) return;
   setMessage('');
   const changesDisc = id !== 'legacy' && id !== chosenGame(current).id;
   choosingGame = id;
   showChosenGame(id);
   try {
-    const result = await window.colo.selectGame(id);
+    const result = await window.colo.selectGame(selection);
     if (changesDisc) wizardStep = null;
     if (result?.config) refresh(result);
     if (changesDisc) {
@@ -1221,9 +1264,13 @@ async function chooseGame(id) {
 // Arrows and swipes stay on the shelf. X (Square) can also reach the other collection.
 function switchGame(direction = 1, acrossCollections = false) {
   if (!current || page !== 'play' || consoleExpanded || openDialog() || playMenuOpen) return;
-  const ids = acrossCollections && current.shadowLegacy ? TITLE_IDS : GAME_IDS;
-  const index = ids.indexOf($('game-art').dataset.active);
-  if (index >= 0) return chooseGame(ids[(index + direction + ids.length) % ids.length]);
+  const campaigns = (current.shadowLegacy?.projects || []).map(id => 'expanded:' + id);
+  const ids = acrossCollections ? [...GAME_IDS, ...campaigns] : legacySelected ? campaigns : GAME_IDS;
+  const index = ids.indexOf(legacySelected ? 'expanded:' + current.shadowLegacy.id : $('game-art').dataset.active);
+  if (index >= 0 && ids.length > 1) {
+    const target = ids[(index + direction + ids.length) % ids.length];
+    return chooseGame(target === 'expanded:' + current.shadowLegacy?.id ? 'legacy' : target);
+  }
 }
 function chooseCollection(expanded) {
   if (current?.shadowLegacy && page === 'play' && !consoleExpanded)
@@ -1344,7 +1391,7 @@ function refresh(data) {
   renderUpdateUi();
   const installedVersion = data.binaryReady ? data.game.installedVersion : null;
   const gameVersion = installedVersion || (data.binaryReady ? 'Version unavailable' : 'Not installed');
-  const versionLabel = legacySelected ? 'Shadow Legacy early access'
+  const versionLabel = legacySelected ? data.shadowLegacy.name + ' v' + data.shadowLegacy.version
     : `Game ${installedVersion || (data.binaryReady ? 'version unavailable' : 'not installed')}`;
   $('version-summary').textContent = `Launcher v${data.game.launcherVersion} · ${versionLabel}`;
   $('copy-versions').disabled = false;

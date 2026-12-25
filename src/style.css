@@ -129,6 +129,9 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .game-art-side { opacity: 0; }
 .game-art-side.selected { opacity: 1; z-index: 1; }
 .game-art-scene { background: var(--painting) center / cover; }
+[data-game="legacy"].generic-campaign { --painting: radial-gradient(ellipse at 60% 0%, #8d5f9b, #342950 48%, #14213c); }
+#expanded-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#expanded-mark { overflow-wrap: anywhere; }
 #scene-legacy { background-position: center 12%; }
 .game-art::after { content: ''; z-index: 2; background: linear-gradient(0deg, #090819ee, #0c0c2588 35%, #0d092633 68%, transparent); }
 .shell:has(.home-page.has-panel) .game-art::after { background: #110d2891; }

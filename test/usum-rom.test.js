@@ -92,7 +92,7 @@ test('3DS ROM: Sun and Moon have models up to #802, Ultra Sun and Ultra Moon up 
 });
 
 test('Shadow Legacy requires the complete Ultra roster', () => withFiles(write => {
-  const legacy = require('../src/shadow-legacy');
+  const legacy = require('../src/expanded');
   const rom = write('ultra.3ds', rom3ds());
   assert.equal(legacy.validate('ultra', rom), rom);
   assert.throws(() => legacy.validate('ultra', write('sun.3ds', rom3ds({ productCode: 'CTR-P-BNDA' }))), /last five/);

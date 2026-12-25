@@ -27,6 +27,10 @@ function mapPaths(saved, convert) {
   if (mapped.legacyFiles && typeof mapped.legacyFiles === 'object')
     mapped.legacyFiles = Object.fromEntries(Object.entries(mapped.legacyFiles).map(([key, value]) =>
       [key, typeof value === 'string' && value ? convert(value) : value]));
+  if (mapped.expandedFiles && typeof mapped.expandedFiles === 'object')
+    mapped.expandedFiles = Object.fromEntries(Object.entries(mapped.expandedFiles).map(([id, files]) =>
+      [id, Object.fromEntries(Object.entries(files || {}).map(([key, file]) =>
+        [key, typeof file === 'string' && file ? convert(file) : file]))]));
   if (mapped.previousInstall) mapped.previousInstall = mapPaths(mapped.previousInstall, convert);
   // Each other game's own folder, disc and earlier version (games.js).
   if (mapped.games && typeof mapped.games === 'object')
