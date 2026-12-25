@@ -53,7 +53,8 @@
       "Fixed XD's Pokédex leaving Generation 4 to 7 Pokémon out without a word when Colosseum's disc isn't set up: it now says to set up Colosseum's disc on the Play page first.",
       "Fixed Deoxys, Shaymin and Hoopa trying to learn every form's level-up moves regardless of their current form.",
       "Fixed Steam Deck's on-screen keyboard typing doubled letters in Steam Game Mode and controller buttons switching tabs or scrolling the launcher while typing in a text field.",
-      "Fixed a crash report on Linux and the Steam Deck when you closed the game with Stop in Steam, which 0.3.0 still showed. The launcher now runs from its own copy of about 300 MB in your cache folder, made the first time it opens after each update."
+      "Fixed a crash report on Linux and the Steam Deck when you closed the game with Stop in Steam, which 0.3.0 still showed. The launcher now runs from its own copy of about 300 MB in your cache folder, made the first time it opens after each update.",
+      "The launcher is available in Spanish: choose it under Settings → Launcher → Appearance → Launcher language."
     ],
     "game": [
       "Fixed Colosseum Spheal’s spots repeating across its body on Intel OpenGL graphics drivers.",
@@ -139,7 +140,8 @@
       "When Windows has run out of window handles, the game now says so and to restart the computer, instead of saying your PC needs a Vulkan or OpenGL graphics driver.",
       "Fixed multi-hit moves such as Water Shuriken and Double Kick stopping after one hit when Sturdy kept the target at 1 HP in Colosseum and XD.",
       "Fixed online co-op losing key items or story flags when both players picked up items or progressed events around the same time, such as the Shadow Lab DNA samples or the Pyrite Town Windmill Gear quest.",
-      "Following Pokémon now return to their Poké Ball while your party heals at Pokémon Centers and healing machines, and keep following you when a scripted scene moves your partner aside, such as in the Pre Gym."
+      "Following Pokémon now return to their Poké Ball while your party heals at Pokémon Centers and healing machines, and keep following you when a scripted scene moves your partner aside, such as in the Pre Gym.",
+      "With the Spanish language pack, the port's own screens in both games are in Spanish too: Settings, Quit, the save list, Remember Moves and the Game Corner."
     ]
   },
   "releases": [

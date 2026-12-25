@@ -49,7 +49,7 @@ function setStatus(text, kind = '') {
   status.textContent = text;
   status.dataset.kind = kind;
   clearTimeout(statusTimer);
-  if (text && kind === 'saved') statusTimer = setTimeout(() => { if (status.textContent === text) setStatus(baseStatus()); }, 2500);
+  if (text && kind === 'saved') statusTimer = setTimeout(() => { if (status.dataset.kind === 'saved') setStatus(baseStatus()); }, 2500);
 }
 
 function baseStatus() {
