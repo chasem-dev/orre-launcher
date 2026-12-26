@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "Fixed a crash when continuing Shadow Legacy or retrying a battle, and existing saves still work after updating the game.",
       "Orre Expanded shows updates for the selected campaign, with installed and available builds in Settings and Update & play on the title screen.",
       "Windows portable previews now check their own release channel and take you to the correct download when an update is ready.",
       "A fresh installation of a preview follows its own update channel unless you already chose another one.",

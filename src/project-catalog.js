@@ -13,7 +13,7 @@ const release = '1.0.0-beta.2';
 function recipe(item) {
   if (item.id === 'shadow-legacy' || item.repository === 'https://git.softwareauralabs.com/chase/shadow-legacy.git') {
     check(item.id === 'shadow-legacy' && item.repository === 'https://git.softwareauralabs.com/chase/shadow-legacy.git' &&
-      item.commit === '3e73df0cc62b71a1b381134013dcffc53362536e' && item.sdkRelease === release,
+      item.commit === 'e6069c9bbfb9114682800ff7fb90115f5e1b1fe1' && item.sdkRelease === release,
       'Shadow Legacy needs a launcher-reviewed source revision');
     return 'shadow';
   }
