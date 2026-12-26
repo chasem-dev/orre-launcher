@@ -619,11 +619,12 @@
             </div>
           </section>
           <section id="pane-battles" class="settings-pane" role="tabpanel" aria-labelledby="tab-battles" hidden>
-            <h2 class="group-title">Battle speed</h2>
+            <h2 class="group-title">Battle speed and display</h2>
             <div class="settings-group">
               <label data-feature="battleSpeed" class="switch"><span><strong>Skip battle animations</strong><small>Moves, send-outs and HP bars finish at once, without being shown. Text stays up long enough to read.</small></span><input id="skipBattleAnimations" type="checkbox"><i></i></label>
               <label data-feature="battleSpeed" class="field range-field"><span><strong>Battle animation speed</strong><output id="battleSpeed-value" for="battleSpeed">1.5×</output><small>How fast moves, send-outs and HP bars play; 1× is the original speed. Menus stay at normal speed, and text stays up long enough to read.</small></span><input id="battleSpeed" type="range" min="1" max="5" step="0.1" aria-label="Battle animation speed"></label>
               <label data-feature="quickMoves" class="switch"><span><strong>Quick moves</strong><small>In battle, press Z (R1 or RB, the right bumper, on other controllers) to open your moves, then A, B, X or Y to use the first, second, third or fourth move at once, as in Pokémon Stadium. The battle menu shows that button beside FIGHT, and each move its button. Z again goes back; FIGHT works as before.</small></span><input id="quickMoves" type="checkbox"><i></i></label>
+              <label data-feature="targetTypes" class="switch"><span><strong>Show Pokémon types</strong><small>Show each Pokémon’s current types below its HP bar while you choose a move’s target.</small></span><input id="targetTypes" type="checkbox"><i></i></label>
               <label data-feature="quickMoves" class="switch"><span><strong>Quick status effects</strong><small>A status condition or stat change shows on the Pokémon it happens to, and the battle moves on as soon as its message closes. A status move like Thunder Wave doesn't linger on its target after it lands.</small></span><input id="quickStatus" type="checkbox"><i></i></label>
             </div>
             <h2 class="group-title">Experience and healing</h2>
