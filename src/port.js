@@ -551,7 +551,7 @@ const FEATURE_ENVIRONMENT = {
 // textures folder, for playing (texturePackFolders). `game` is which game (games.js): its renderer, display
 // and input settings are every game's, the rest only where the game has that feature.
 function buildEnvironment(settings, disc, root, { customTextures = null, pbrTextures = null, usumTextures = null, laterGenerations = false, gen6Randomizer = false, gen7Randomizer = false, packPokemon = false, noRepeats = false, baseForms = false,
-  spread = false, fullBand = false, game = games.DEFAULT } = {}) {
+  spread = false, fullBand = false, itemBoxes = false, game = games.DEFAULT } = {}) {
   if (!root) throw new Error('The port folder is required to configure texture packs.');
   const env = {
     // The game never takes typed text, but SDL starts text input with its window, and on a Steam Deck
@@ -597,7 +597,7 @@ function buildEnvironment(settings, disc, root, { customTextures = null, pbrText
   if (settings.fastForwardSpeed && settings.fastForwardSpeed !== 4) env.COLO_FAST_FORWARD_SPEED = String(settings.fastForwardSpeed);
   if (settings.fastForwardSounds) env.COLO_FAST_FORWARD_SOUND = '1';
   if (settings.muteAlarm) env.COLO_MUTE_ALARM = '1';
-  const run = randomizer.environmentValue(settings, { laterGenerations, gen6Randomizer, gen7Randomizer, packPokemon, noRepeats, baseForms, spread, fullBand });
+  const run = randomizer.environmentValue(settings, { laterGenerations, gen6Randomizer, gen7Randomizer, packPokemon, noRepeats, baseForms, spread, fullBand, itemBoxes });
   if (run) env.COLO_RANDOMIZER = run;
   if (settings.hdModels === false) env.COLO_HD_MODELS = '0';
   // Unset is on in the game, as it is in a game built before these settings.

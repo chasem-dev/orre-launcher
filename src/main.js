@@ -4575,6 +4575,7 @@ function onlineFeatures(root, id = config.game) {
         randomizerNoRepeats: bytes.includes('randomizer: no repeated families'),
         randomizerBaseForms: bytes.includes('randomizer: base forms only'),
         // similar strength's choices spread evenly over the Pokémon close in strength
+        randomizerItems: bytes.includes('randomizer: item boxes'),
         randomizerSpread: bytes.includes('randomizer: similar strength spread evenly'),
         randomizerFullBand: bytes.includes('randomizer: similar strength full band'),
         // the Fairy type (host/types.c, both games): the game reads the expansion file's TYPE chunk
@@ -4600,7 +4601,7 @@ function onlineFeatures(root, id = config.game) {
   } catch (_) {
     return { online: false, story: false, members: false, rules: false, timers: false, picks: false, platinum: false, crossPlatinum: false, crossGen6: false, crossplay: false, spectate: false, replays: false,
       looks: false, storyEdits: false, storyLater: false, storyExtras: false, storyPrices: false, storyHidden: false, storyTeams: false, randomizer: false, randomizerGenerations: false, randomizerGen6: false, randomizerGen7: false, randomizerPacks: false, randomizerNoRepeats: false, randomizerBaseForms: false,
-      randomizerSpread: false, randomizerFullBand: false, mints: false, fairy: false, mechanics: false, music: false, battle: null };
+      randomizerItems: false, randomizerSpread: false, randomizerFullBand: false, mints: false, fairy: false, mechanics: false, music: false, battle: null };
   }
 }
 
@@ -4634,6 +4635,7 @@ function randomizerCapabilities(root, repoReady, packPokemon = hasOwnPackPokemon
     packPokemon: Boolean(packPokemon && features.randomizerPacks),
     noRepeats: features.randomizerNoRepeats,
     baseForms: features.randomizerBaseForms,
+    itemBoxes: features.randomizerItems,
     spread: features.randomizerSpread,
     fullBand: features.randomizerFullBand
   };
@@ -5454,6 +5456,7 @@ function state() {
     randomizerGen7: repoReady && onlineFeatures(config.repo).randomizerGen7,
     randomizerPacks: repoReady && onlineFeatures(config.repo).randomizerPacks,
     randomizerNoRepeats: repoReady && onlineFeatures(config.repo).randomizerNoRepeats,
+    randomizerItems: repoReady && onlineFeatures(config.repo).randomizerItems,
     randomizerBaseForms: repoReady && onlineFeatures(config.repo).randomizerBaseForms,
     usage: usageCount, online: onlineState(),
     gba: { ...gbaLink.status(config.gba), backupFolder: gbaBackupFolder() }
