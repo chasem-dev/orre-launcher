@@ -2942,10 +2942,10 @@ let storyLaterMade = null;
 const STORY_ALL_GENERATIONS = { battleRules: 7, generationPokemon: [4, 6, 7] };
 function storyLater(discData, rom, root = config.repo) {
   const game = discData.game;
-  let takes = true, priced = true, hiddenTaken = true, extras = true, mints = true;
+  let takes = true, priced = true, hiddenTaken = true, extras = true, rewards = true, mints = true;
   try {
     const features = binaryReady(root) ? onlineFeatures(root, game) : null;
-    if (features) { takes = features.storyLater; priced = features.storyPrices; hiddenTaken = features.storyHidden; extras = features.storyExtras; mints = features.mints; }
+    if (features) { takes = features.storyLater; priced = features.storyPrices; hiddenTaken = features.storyHidden; extras = features.storyExtras; rewards = features.storyRewards; mints = features.mints; }
   } catch (_) { /* not set up yet: as the next game will */ }
   const shadows = { ok: takes, pool: storyEdits.ADDED_SHADOWS[game] }, prices = { ok: priced };
   const chosen = generations.normalize(withFairyType(config.settings || {}));
@@ -2955,7 +2955,7 @@ function storyLater(discData, rom, root = config.repo) {
   try { if (supports('pokemonPacks') || supports('generations')) disc = packsDisc(rom, 'The Story editor\'s later Pokémon are read'); } catch (_) { /* no Colosseum disc for XD's */ }
   try { packsStamp = fs.statSync(pokemonPacksDirectory()).mtimeMs; } catch (_) { /* no packs folder */ }
   const mintsOn = config.settings?.mints !== false;
-  const key = JSON.stringify([game, rom, disc, takes, priced, hiddenTaken, extras, mints, chosen, mintsOn, packsStamp, tradeReceiver(game)]);
+  const key = JSON.stringify([game, rom, disc, takes, priced, hiddenTaken, extras, rewards, mints, chosen, mintsOn, packsStamp, tradeReceiver(game)]);
   if (storyLaterMade?.key === key && storyLaterMade.disc === discData) return storyLaterMade.data;
   let later = { species: [], moves: [], items: [], shadows, prices, hidden, abilities: {}, partial: !disc };
   if (disc) {
@@ -2972,7 +2972,7 @@ function storyLater(discData, rom, root = config.repo) {
       available: mints && mintsOn, needsUpdate: !mints });
   try { later.sets = storyEdits.competitiveSets(discData, later, chosen); }
   catch (error) { log(`Story editor: the competitive movesets couldn't be read (${error.message}).`); }
-  const data = { ...discData, later: { ...later, extras } };
+  const data = { ...discData, later: { ...later, extras, rewards } };
   storyLaterMade = { key, disc: discData, data };
   return data;
 }
@@ -3119,8 +3119,10 @@ function prepareStoryEdits(rom, root, game, folder, coop = false) {
     }
     const data = storyDiscData(rom), version = storyEdits.normalizeVersion(chosen, data), { text, changes, skipped } = storyEdits.compileEdits(data, version);
     fs.writeFileSync(file, text);
-    const { trainers, shadows, shops, quotes = 0, spots = 0, tms = 0, chests = 0 } = storyEdits.summarize(data, version);
-    log(`Story editor: playing with "${version.name}" (${trainers} trainers, ${shadows} Shadow Pokémon, ${shops} shops, ${quotes} trainers with quotes, ${spots} Poké Spots, ${chests} chests and ${tms} TMs changed; ${changes} lines for the game).`);
+    const { trainers, shadows, shops, quotes = 0, spots = 0, rewards = 0, tms = 0, chests = 0 } = storyEdits.summarize(data, version);
+    if (rewards && !data.later.rewards) log('Story editor: update XD to play with your saved Mt. Battle rewards.');
+    const rewardCount = rewards ? `, ${rewards} Mt. Battle reward${rewards === 1 ? '' : 's'}` : '';
+    log(`Story editor: playing with "${version.name}" (${trainers} trainers, ${shadows} Shadow Pokémon, ${shops} shops, ${quotes} trainers with quotes, ${spots} Poké Spots${rewardCount}, ${chests} chests and ${tms} TMs changed; ${changes} lines for the game).`);
     // what the edits have that this play doesn't: a generation's or a pack's Pokémon the settings leave out now
     const left = [[skipped.pokemon, 'Pokémon', 'their places keep the disc\'s'], [skipped.moves, 'moves'], [skipped.items, 'held items'], [skipped.goods, 'shop or chest items'], [skipped.shadows, 'added Shadow Pokémon']]
       .filter(([count]) => count).map(([count, what, how]) => `${count} ${what}${how ? ` (${how})` : ''}`);
@@ -4589,7 +4591,7 @@ function onlineFeatures(root, id = config.game) {
         // the Story editor's trainers and shops (host/storyedits.c)
         storyEdits: bytes.includes('story edits: '), storyLater: bytes.includes('story edits: shadows and later species'),
         // The extra battle and field edits and the prices the editor gives items.
-        storyExtras: bytes.includes('story edits: encounters:'),
+        storyExtras: bytes.includes('story edits: encounters:'), storyRewards: bytes.includes('story edits: Mt. Battle rewards:'),
         storyPrices: bytes.includes('story edits: prices'), storyHidden: bytes.includes('story edits: hidden abilities'),
         // the trainers' Pokémon as a run battles them, for the Story editor's Your run (host/randomizer.c write_story_teams)
         storyTeams: bytes.includes('story teams: '),
@@ -4599,7 +4601,7 @@ function onlineFeatures(root, id = config.game) {
     return onlineBinary;
   } catch (_) {
     return { online: false, story: false, members: false, rules: false, timers: false, picks: false, platinum: false, crossPlatinum: false, crossGen6: false, crossplay: false, spectate: false, replays: false,
-      looks: false, storyEdits: false, storyLater: false, storyExtras: false, storyPrices: false, storyHidden: false, storyTeams: false, randomizer: false, randomizerGenerations: false, randomizerGen6: false, randomizerGen7: false, randomizerPacks: false, randomizerNoRepeats: false, randomizerBaseForms: false,
+      looks: false, storyEdits: false, storyLater: false, storyExtras: false, storyRewards: false, storyPrices: false, storyHidden: false, storyTeams: false, randomizer: false, randomizerGenerations: false, randomizerGen6: false, randomizerGen7: false, randomizerPacks: false, randomizerNoRepeats: false, randomizerBaseForms: false,
       randomizerSpread: false, randomizerFullBand: false, mints: false, fairy: false, mechanics: false, music: false, battle: null };
   }
 }

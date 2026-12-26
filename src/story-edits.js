@@ -239,7 +239,9 @@ function fieldData(game, data, messages, dol, items) {
     move: dol.readUInt32BE(table + i * 8 + 4) }));
   const spots = xd ? xdDisc.TABLES.spots.map(([offset, countAt, name], id) => ({ id, name,
     species: Array.from({ length: Math.min(3, data.readUInt32BE(countAt)) }, (_, k) => data.readUInt16BE(offset + k * 12 + 2)) })) : [];
-  return { chests, tms, spots };
+  // XD's scriptCatchPokemon kinds, in the order shown at the summit.
+  const rewards = xd ? [152, 155, 158].map((species, i) => ({ id: 12 + i, name: `Choice ${i + 1}`, species, level: 5 })) : [];
+  return { chests, tms, spots, rewards };
 }
 const chestItem = item => item && (Boolean(item.group) || [1, 2, 3, 4, 6].includes(item.kind));
 
@@ -819,8 +821,19 @@ function quoteText(value) {
   return typeof value === 'string' ? value.replace(/[^ -~À-ÿ’“”…]/g, '').trim().slice(0, 28) : '';
 }
 
+// XD's regular visitors and summit rewards can use the same species. Remember a pack by
+// name because its old number may now belong to an unrelated Pokémon.
+function fieldPokemon(pick, ids, partial) {
+  const pack = typeof pick?.pack === 'string' && pick.pack.length <= 200 ? pick.pack : null;
+  const species = pack && ids.packs.has(pack) ? ids.packs.get(pack) : int(pick?.species, 1, 4095, 0);
+  if (!species || species === 413 || species === 414 || (!pack && !partial && !ids.known.species.has(species))) return null;
+  const identity = pack || ids.packOf.get(species);
+  return identity ? { species, pack: identity } : { species };
+}
+
+const EXTRA_FIELDS = ['quotes', 'spots', 'rewards', 'chests', 'tms'];
 function normalizeExtras(input, version, data, trainers) {
-  for (const field of ['quotes', 'spots', 'chests', 'tms']) {
+  for (const field of EXTRA_FIELDS) {
     version[field] = {};
     const entries = input?.[field];
     if (!entries || typeof entries !== 'object') continue;
@@ -836,15 +849,16 @@ function normalizeExtras(input, version, data, trainers) {
       const original = data[field]?.find(each => each.id === Number(key));
       if (!original) continue;
       const ids = idsOf(data), partial = laterOf(data).partial;
-      if (field === 'spots' && data.game === 'xd' && Array.isArray(value)) {
+      if (field === 'rewards' && data.game === 'xd') {
+        const pick = fieldPokemon(value, ids, partial);
+        const level = int(value?.level, 1, MAX_LEVEL, original.level);
+        if (pick && (pick.pack || pick.species !== original.species || level !== original.level))
+          version.rewards[key] = { ...pick, level };
+      } else if (field === 'spots' && data.game === 'xd' && Array.isArray(value)) {
         const picks = new Map();
-        for (const pick of value.slice(0, 32)) {
-          const pack = typeof pick?.pack === 'string' && pick.pack.length <= 200 ? pick.pack : null;
-          // A missing pack's old number may now belong to an unrelated Pokémon.
-          const species = pack && ids.packs.has(pack) ? ids.packs.get(pack) : int(pick?.species, 1, 4095, 0);
-          if (!species || species === 413 || species === 414 || (!pack && !partial && !ids.known.species.has(species))) continue;
-          const identity = pack || ids.packOf.get(species);
-          picks.set(identity || species, identity ? { species, pack: identity } : { species });
+        for (const entry of value.slice(0, 32)) {
+          const pick = fieldPokemon(entry, ids, partial);
+          if (pick) picks.set(pick.pack || pick.species, pick);
         }
         if (picks.size) version.spots[key] = [...picks.values()];
       } else if (field === 'chests') {
@@ -877,7 +891,7 @@ function normalizeStore(input) {
 function exportVersion(version, game) {
   return { format: FORMAT, formatVersion: FORMAT_VERSION, game, name: version.name, exported: new Date().toISOString(),
     trainers: version.trainers, shadows: version.shadows, shops: version.shops, prices: version.prices || {},
-    quotes: version.quotes, spots: version.spots, chests: version.chests, tms: version.tms };
+    quotes: version.quotes, spots: version.spots, rewards: version.rewards, chests: version.chests, tms: version.tms };
 }
 
 // A shared file, as a new version of this game's (its values checked against the disc)
@@ -1040,6 +1054,16 @@ function compileEdits(data, version) {
     const { price, coupons } = itemPrice(data, version, item);
     lines.push(`price ${item} ${price} ${coupons}`);
   }
+  const canUse = pick => (available.species.has(pick.species) && (!pick.pack || idsOf(data).packs.get(pick.pack) === pick.species)) || (skipped.pokemon++, false);
+  if (data.game === 'xd' && data.later?.rewards !== false) {
+    for (const reward of data.rewards || []) {
+      const pick = version.rewards?.[reward.id];
+      if (!pick || !canUse(pick)) continue;
+      // A level-only change leaves a randomized gift's species to the run.
+      const species = pick.species === reward.species ? 0 : pick.species;
+      lines.push(`reward ${reward.id} ${species} ${pick.level}`);
+    }
+  }
   if (data.later?.extras !== false) {
     for (const trainer of data.trainers) {
       version.quotes?.[trainer.key]?.forEach((line, slot) => {
@@ -1047,7 +1071,7 @@ function compileEdits(data, version) {
       });
     }
     for (const [spot, picks] of Object.entries(version.spots || {})) {
-      const species = picks.filter(pick => (available.species.has(pick.species) && (!pick.pack || idsOf(data).packs.get(pick.pack) === pick.species)) || (skipped.pokemon++, false));
+      const species = picks.filter(canUse);
       if (species.length) lines.push(`spot ${spot} ${species.map(pick => pick.species).join(' ')}`);
     }
     for (const [id, { item, count }] of Object.entries(version.chests || {})) {
@@ -1074,7 +1098,7 @@ function summarize(data, version) {
   for (const [id, member] of Object.entries(version.shadows)) if (data.shadows[id] && !same(memberFields(data.shadows[id].member), memberFields(member))) shadows++;
   for (const [id, list] of Object.entries(version.shops)) if (data.shops[Number(id)] && !same(data.shops[Number(id)].items, list)) shops++;
   const summary = { trainers, shadows, shops, prices: Object.keys(version.prices || {}).length };
-  for (const field of ['quotes', 'spots', 'chests', 'tms']) {
+  for (const field of EXTRA_FIELDS) {
     const count = Object.keys(version[field] || {}).length;
     if (count) summary[field] = count;
   }

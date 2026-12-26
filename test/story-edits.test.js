@@ -295,6 +295,7 @@ test('Colosseum\'s disc: its trainers, Shadow Pokémon and shops', withDisc(colo
   assert.equal(data.shops.length, 14);
   assert.equal(data.chests.length, 44);
   assert.deepEqual(data.spots, []);
+  assert.deepEqual(data.rewards, []);
   assert.equal(data.tms[0].move, 264);
   assert.equal(data.chests.some(box => box.item === 507), false, 'leave the U-Disk in place');
   const willie = data.trainers.find(trainer => trainer.key === 't10');
@@ -322,6 +323,8 @@ test('XD\'s disc: its decks\' trainers, Shadow Pokémon and shops', withDisc(xdD
   assert.equal(data.chests.some(box => box.item === 508), false, 'leave the System Lever in place');
   assert.equal(data.tms[49].move, 315);
   assert.deepEqual(data.spots.map(spot => spot.species), [[27, 207, 332], [187, 231, 311], [41, 382, 194]]);
+  assert.deepEqual(data.rewards.map(({ id, species }) => [id, data.species.find(s => s.id === species).name]),
+    [[12, 'Chikorita'], [13, 'Cyndaquil'], [14, 'Totodile']]);
   const resix = data.trainers.find(trainer => trainer.key === '1:33');
   assert.equal(`${resix.className} ${resix.name}`, 'Cipher Peon Resix');
   assert.ok(data.shadows[73].fixed, 'XD-001 keeps its species');
@@ -490,6 +493,40 @@ test('chests and TMs require valid slots, normal items, safe quantities and non-
   assert.match(se.compileEdits(data, version).text, /chest 1 548 5\ntm 1 358\n/);
   assert.equal(se.compileEdits(withLater(data, { available: false }), version).changes, 0);
   assert.equal(se.compileEdits({ ...data, later: { ...data.later, extras: false } }, version).changes, 0);
+});
+
+test('XD Mt. Battle rewards save and share independently, leaving unedited choices to the run', () => {
+  const rewards = [152, 155, 158].map((species, i) => ({ id: 12 + i, species, level: 5 }));
+  const data = withLater({ ...coloData(), game: 'xd', decks: {}, rewards });
+  data.species.push(...rewards.map(({ species }) => ({ id: species })));
+  const v = se.normalizeVersion({ rewards: { 11: { species: 1 }, 12: { species: 25 }, 13: { species: 4, level: 1 },
+    14: { species: 999, pack: 'frostfang', level: 100 }, 15: { species: 4 } } }, data);
+  const stored = se.normalizeStore({ xd: { active: v.id, versions: [v] } }).xd;
+  const copy = se.importVersion(se.exportVersion(stored.versions[0], 'xd'), data);
+  assert.equal(stored.active, v.id);
+  assert.deepEqual(copy.rewards, { 12: { species: 25, level: 5 }, 13: { species: 4, level: 1 }, 14: { species: 1000, pack: 'frostfang', level: 100 } });
+  assert.equal(se.summarize(data, copy).rewards, 3);
+  assert.match(se.compileEdits(data, copy).text, /reward 12 25 5\nreward 13 4 1\nreward 14 1000 100\n/);
+  copy.rewards[13] = { species: 155, level: 42 };
+  const levelOnly = se.normalizeVersion(copy, data);
+  assert.match(se.compileEdits(data, levelOnly).text, /reward 13 0 42\n/, 'a level alone keeps a randomized species');
+  for (const level of [0, 101, 2.5, 'invalid']) {
+    const invalid = se.normalizeVersion({ rewards: { 12: { species: 25, level }, 13: { species: 155, level } } }, data);
+    assert.deepEqual(invalid.rewards, { 12: { species: 25, level: 5 } });
+  }
+  copy.rewards[13] = { species: 155 };
+  const reset = se.normalizeVersion(copy, data);
+  assert.equal(reset.rewards[13], undefined);
+  assert.equal(se.compileEdits(data, reset).changes, 2);
+  assert.equal(se.compileEdits({ ...data, later: { ...data.later, rewards: false } }, reset).changes, 0);
+  assert.deepEqual(se.normalizeVersion(copy, coloData()).rewards, {});
+  assert.deepEqual(se.normalizeVersion({ rewards: { 12: { species: 413 }, 13: { species: 414 }, 14: { species: 999 } } }, data).rewards, {});
+  const other = withLater(data);
+  other.later.species[1].pack = 'different';
+  const missing = se.normalizeVersion(reset, other);
+  assert.equal(missing.rewards[14].pack, 'frostfang');
+  assert.equal(se.compileEdits(other, missing).skipped.pokemon, 1);
+  assert.doesNotMatch(se.compileEdits(other, missing).text, /reward 14 /);
 });
 
 test('XD Poké Spots keep pack identities, reserve special visitors and fall back to the usual pool', () => {

@@ -2,6 +2,7 @@
   "beta": {
     "launcher": [
       "Under Gameplay → Shiny and Shadow Pokémon, turn on XD Shadow moves and optionally use XD’s damage rules in Colosseum.",
+      "In XD’s Story editor, open Mt. Battle rewards to set the species and levels of all three reward Pokémon side by side.",
       "Fixed Windows builds failing immediately with \"No such file or directory\" when your Windows account name or game folder has an apostrophe in it.",
       "Fixed following animations for the game's own Hitmontop, Seedot, Spheal, Shellder, Golem, Hitmonlee and Unown models so they stay right side up and keep their shape when walking and running.",
       "The held item search in Edit Pokémon now lists exact matches first and includes all items your settings allow, even items like Water Stone that have no effect when held.",
@@ -61,6 +62,7 @@
       "Colosseum can now use all 18 XD Shadow moves with species-specific sets for the original encounters, the randomizer and the Story editor.",
       "If players start different battles at the same time in online co-op, the guest now disconnects so the host can finish the battle and the guest can rejoin afterward.",
       "XD: fixed Cipher Key Lair’s Shadow Monitor download filling the list and Miror B.’s pool with duplicate Shadow Torchics when More Shadow Pokémon is on; unsnagged duplicate Torchics already on a save are cleared on load while snagged ones stay in your Party or PC.",
+      "XD now offers your Story editor choices at the summit of Mt. Battle and gives you the Pokémon you pick at its chosen level.",
       "Fixed Colosseum Spheal’s spots repeating across its body on Intel OpenGL graphics drivers.",
       "Fixed a multi-second freeze on Windows when opening the PC Box in XD for the first time with later generations' Pokémon turned on.",
       "Colosseum: fixed the Realgam Tower Game Corner counter blocking the rematch with Cipher Peon Bluno, Rosso or Verde.",
