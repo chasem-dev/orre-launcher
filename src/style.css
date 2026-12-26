@@ -10,12 +10,11 @@ button:focus-visible, select:focus-visible, .switch input:focus-visible + i { ou
 .topbar { flex: 0 0 62px; display: flex; align-items: center; gap: 38px; padding: 0 26px; background: #fffdf8; border-bottom: 1px solid #e8e3d8; }
 .brand { display: flex; align-items: center; gap: 9px; min-width: 180px; font-size: 15px; font-weight: 650; letter-spacing: -.02em; }
 .brand strong { font-weight: 800; }
-.brand-copy { display: grid; gap: 3px; }
+.brand-copy { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 3px; }
 .brand-name { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
-.brand-games { margin-left: 4px; padding: 1px 6px; border: 1px solid #ffc75a66; border-radius: 999px; color: #ffe2a3; font-size: 9.5px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
-.version-summary { color: #eed3e7; font-size: 11px; font-weight: 500; letter-spacing: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.version-summary { overflow: hidden; text-overflow: ellipsis; color: #eed3e7; font-size: 11px; font-weight: 500; letter-spacing: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .version-line { display: flex; align-items: center; gap: 5px; }
-.copy-versions { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #eed3e7; opacity: .7; -webkit-app-region: no-drag; }
+.copy-versions { flex: none; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #eed3e7; opacity: .7; -webkit-app-region: no-drag; }
 .copy-versions:hover:enabled, .copy-versions:focus-visible { opacity: 1; background: #ffffff1f; }
 .copy-versions svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .copy-versions.copied { opacity: 1; color: #9be7a8; }
@@ -119,46 +118,23 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 @media (max-width: 920px) { .topbar { gap: 14px; padding: 0 18px; } .viewport, .statusbar { padding-left: 18px; padding-right: 18px; } .brand { min-width: 160px; } .tab { padding: 0 9px; } }
 @media (prefers-reduced-motion: reduce) { .spinner, .progress-track.indeterminate #progress-fill, .status-icon.checking svg { animation-duration: 3s; } }
 
-/* The window's backdrop: both games, split by a diagonal (#game-art). The chosen game's side takes 70% in full colour,
-   the other 30%, faded; choosing the other moves the line across. Each is a painting made for the launcher: Colosseum's
-   desert train, and XD's S.S. Libra wrecked in the sand under the moon. */
-/* --split is where the line crosses the middle, and --slant how far it leans, each in hundredths of the window's width:
-   numbers, so the Play page's game buttons above the art can follow the line too (in vw). */
-@property --split { syntax: '<number>'; inherits: true; initial-value: 70; }
+/* The shelf and the full-size painting share the same art. */
 :root { background: #420d2b; }
-.shell { --split: 70; --slant: 7; --tween: .75s cubic-bezier(.7, 0, .25, 1); position: relative; isolation: isolate; background: #2a0b26; transition: --split var(--tween); }
-.shell:has(> .game-art[data-active="xd"]) { --split: 30; }
-.game-art { --at: calc(var(--split) * 1%); --lean: calc(var(--slant) * 1%); position: absolute; inset: 0; z-index: -1; overflow: hidden; background: #1a0f2c; }
-.game-art-side { position: absolute; inset: 0; transition: filter var(--tween); }
-.game-art-side[data-game="colosseum"] { clip-path: polygon(0 0, calc(var(--at) + var(--lean)) 0, calc(var(--at) - var(--lean)) 100%, 0 100%); }
-.game-art-side[data-game="xd"] { clip-path: polygon(calc(var(--at) + var(--lean)) 0, 100% 0, 100% 100%, calc(var(--at) - var(--lean)) 100%); }
-/* Each side's scene slides with the line, so what it shows stays in view on its narrow side. */
-.game-art-scene { position: absolute; inset: 0; }
-.game-art-side[data-game="colosseum"] .game-art-scene { translate: calc((var(--split) - 70) * .55%) 0;
-  background:
-    linear-gradient(180deg, #480a2d70 0%, #480a2d05 31%, #3f0926aa 100%),
-    linear-gradient(90deg, #420a28ac 0%, #420a282e 47%, transparent 80%),
-    url('assets/launcher-bg.png') 40% center / cover no-repeat; }
-/* XD's painting is no taller than the window below the title bar, so a narrow window still has the wreck from its
-   funnels to the moon; above it, the night sky's colour. */
-.game-art-side[data-game="xd"] .game-art-scene { translate: calc((var(--split) - 30) * .25%) 0;
-  background:
-    linear-gradient(180deg, #0a0f2a80 0%, #0a0f2a05 31%, #080b22a8 100%),
-    linear-gradient(270deg, #0a0f2a70 0%, #0a0f2a1a 40%, transparent 70%),
-    url('assets/xd-launcher-bg.png') 50% 100% / max(100%, calc((100vh - 58px) * 1.777)) auto no-repeat #151f36; }
-/* The side not chosen: faded, until the pointer is over it */
-.game-art[data-active="xd"] .game-art-side[data-game="colosseum"] { filter: grayscale(.6) brightness(.55); }
-.game-art[data-active="colosseum"] .game-art-side[data-game="xd"] { filter: grayscale(.5) brightness(.72); }
-.shell:not(.log-expanded):has(#page-home:not([hidden])) .game-art:not(.locked)[data-active="colosseum"] .game-art-side[data-game="xd"]:hover,
-.shell:not(.log-expanded):has(#page-home:not([hidden])) .game-art:not(.locked)[data-active="xd"] .game-art-side[data-game="colosseum"]:hover { filter: grayscale(.25) brightness(.78); cursor: pointer; }
-/* The line between them: a thin light with a soft glow */
-.game-art-edge { position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(180deg, #fff3d600 0%, #fff3d6d0 22%, #e4dcffd0 78%, #e4dcff00 100%);
-  clip-path: polygon(calc(var(--at) + var(--lean) - 1px) 0, calc(var(--at) + var(--lean) + 1px) 0, calc(var(--at) - var(--lean) + 1px) 100%, calc(var(--at) - var(--lean) - 1px) 100%);
-  filter: drop-shadow(0 0 6px #ffe7b0aa); }
-/* On the Play page the art takes the clicks the page's own controls don't. */
-.viewport:has(> #page-home:not([hidden])), #page-home, #page-home .intro, #page-home .hero-spacer { pointer-events: none; }
-#page-home :is(.intro > *, .setup-flow, .launch-panel, .game-tab) { pointer-events: auto; }
+.shell { position: relative; isolation: isolate; background: #2a0b26; }
+[data-game="colosseum"] { --painting: url('assets/launcher-bg.png'); }
+[data-game="xd"] { --painting: url('assets/xd-launcher-bg.png'); }
+[data-game="legacy"] { --painting: url('assets/legacy-launcher-bg.png'); }
+.game-art { position: absolute; inset: 106px 0 36px; z-index: -1; overflow: hidden; background: #11172d; }
+.game-art-side, .game-art-scene, .game-art::after { position: absolute; inset: 0; }
+.game-art-side { opacity: 0; }
+.game-art-side.selected { opacity: 1; z-index: 1; }
+.game-art-scene { background: var(--painting) center / cover; }
+[data-game="legacy"].generic-campaign { --painting: radial-gradient(ellipse at 60% 0%, #8d5f9b, #342950 48%, #14213c); }
+#expanded-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#expanded-mark { overflow-wrap: anywhere; }
+#scene-legacy { background-position: center 12%; }
+.game-art::after { content: ''; z-index: 2; background: linear-gradient(0deg, #090819ee, #0c0c2588 35%, #0d092633 68%, transparent); }
+.shell:has(.home-page.has-panel) .game-art::after { background: #110d2891; }
 .topbar { flex-basis: 58px; gap: 16px; background: #420c29bb; border-bottom: 1px solid #ffffff2a; color: #fff; backdrop-filter: blur(16px); -webkit-app-region: drag; user-select: none; }
 .platform-pill{ color: #eacbe2; }
 .window-controls { display: flex; align-items: center; gap: 4px; -webkit-app-region: no-drag; }
@@ -176,87 +152,138 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .intro h1 { font-size: clamp(30px, 3.5vw, 44px); }
 .intro .eyebrow { color: #f6ddf0; }
 .intro #home-description { color: #fef1fa; font-size: clamp(14px, 1vw, 17px); }
-/* The games over their sides of the art: each one's logo from the player's disc (renderer.js showLogos), or its name
-   until that is read, and the button that chooses it. renderer.js layoutPlayStage places them (play-stage.js): the
-   other game's large and centred in its strip, with Switch under it; the chosen game's large and centred above Play
-   with the headline under it, or small at the top of its side while a panel (the setup steps) is over the art.
-   Choosing the other game, or a panel coming or going, moves them there with the line, by transforms (renderer.js
-   tweenPlayStage), and their fading takes the line's time and easing too (--tween). */
-.home-page { --logo-band: clamp(66px, 14vh, 160px); --page-left: 28px; position: relative; padding-top: calc(var(--logo-band) + 2px); }
-/* ready to play, nothing is at the top: the logo and the headline are over the art above Play */
-.home-page.ready-mode { padding-top: 0; }
-@media (max-width: 920px) { .home-page { --page-left: 18px; } }
-.game-picker { position: absolute; top: 0; left: calc(-1 * var(--page-left)); width: 100vw; height: 0; pointer-events: none; }
-.home-page:not(.stage-placed) :is(.game-picker, #home-headline) { visibility: hidden; }
-/* --x is the middle of the logo across the window, --y its top and --w its width (layoutPlayStage) */
-.game-tab { position: absolute; left: var(--x, 50%); top: calc(var(--y, 0px) - 6px); translate: -50% 0; display: grid; justify-items: center;
-  padding: 6px 12px 4px; border: 1px solid transparent; border-radius: 12px; background: transparent; color: #fff; text-align: center;
-  text-shadow: 0 2px 14px #12051acc, 0 1px 3px #12051a99; white-space: normal; transition: opacity var(--tween), background .2s, border-color .2s; }
-.game-tab-art { display: grid; place-content: center; justify-items: center; gap: 1px; width: var(--w, 200px); aspect-ratio: 2.4; }
-/* the tween draws each part from where it was by a transform (renderer.js tweenPlayStage): kept on its own layer, a logo isn't
-   drawn afresh as its tween ends, which left it blank for a frame */
-.game-tab-art, .game-tab-state { will-change: transform; }
-.game-tab.has-logo .game-tab-art { display: block; aspect-ratio: auto; }
-.game-tab-art small { font-size: max(9px, calc(var(--w, 200px) * .05)); font-weight: 800; letter-spacing: .2em; text-transform: uppercase; opacity: .85; }
-.game-tab-art strong { font-size: calc(var(--w, 200px) * .125); font-weight: 900; letter-spacing: .04em; line-height: 1; text-transform: uppercase; }
-.game-tab-art .game-tab-subtitle { font-size: max(9px, calc(var(--w, 200px) * .045)); font-weight: 700; letter-spacing: .16em; text-transform: uppercase; opacity: .8; }
-/* under the logo: the chosen game's gold bar, or Switch on the other, each fading in as its game is chosen or not */
-.game-tab-state { display: grid; place-items: center; height: 24px; margin-top: 6px; font-size: 11px; font-weight: 800; letter-spacing: .06em; line-height: 16px; text-shadow: none; }
-.game-tab-state::before, .game-tab-state::after { grid-area: 1 / 1; transition: opacity var(--tween); }
-.game-tab-state::before { content: ''; width: 38px; height: 3px; border-radius: 3px; background: #ffc75a; box-shadow: 0 0 10px #ffc75a99; }
-.game-tab-state::after { content: 'Switch \203A'; padding: 3px 10px; border: 1px solid #ffffff5c; border-radius: 20px; background: #ffffff1a; color: #fff; }
-.game-tab[aria-pressed="true"] .game-tab-state::after, .game-tab[aria-pressed="false"] .game-tab-state::before { opacity: 0; }
-.game-tab[aria-pressed="false"] { opacity: .78; }
-.game-tab[aria-pressed="false"]:hover:not(:disabled), .shell:has(#game-art-xd:hover) .game-tab[data-game="xd"][aria-pressed="false"]:not(:disabled),
-.shell:has(#game-art-colosseum:hover) .game-tab[data-game="colosseum"][aria-pressed="false"]:not(:disabled) { opacity: 1; background: #ffffff14; border-color: #ffffff30; }
-.game-tab[aria-pressed="true"] { cursor: default; }
-.game-tab:disabled { opacity: .5; }
-.game-tab:focus-visible { outline: 2px solid #ffda91; outline-offset: 2px; }
-/* the filters list the same functions in the same order, so the fade between them is smooth */
-.game-tab-logo { display: block; width: 100%; height: auto; filter: grayscale(0) brightness(1) drop-shadow(0 3px 12px #12051add); transition: filter var(--tween); }
-.game-tab-logo[hidden] { display: none; }
-.game-tab.has-logo .game-tab-art :is(small, strong, .game-tab-subtitle) { display: none; }
-.game-tab.has-logo[aria-pressed="false"] .game-tab-logo { filter: grayscale(.5) brightness(.75) drop-shadow(0 3px 12px #12051add); }
-.game-tab.has-logo[aria-pressed="false"]:hover:not(:disabled) .game-tab-logo { filter: grayscale(.2) brightness(.95) drop-shadow(0 3px 12px #12051add); }
-/* The headline, under the chosen game's logo (layoutPlayStage's --x): setting up, below the logo at the top of the page;
-   ready, only the status line shows (the logo names the game), under the logo wherever it is (--top, as wide as --max).
-   The chosen game's banner (Add to Steam) is on its side, at the window's edge; setting up, the headline is centred in
-   the room beside it (play-stage.js), and the banner drops its second line when that room is short. */
-#page-home .intro { position: relative; min-height: 22px; }
-#page-home:not(.ready-mode) .intro { min-height: calc(clamp(30px, 3.5vw, 44px) * 1.1 + 25px); }
-#home-headline { position: absolute; top: 0; left: var(--x, 50%); translate: -50% 0; width: max-content; max-width: 60vw; text-align: center; }
-#page-home.ready-mode .intro { position: static; }
-#page-home.ready-mode #home-headline { top: var(--top, 0px); max-width: var(--max, 60vw); }
-#page-home .intro-banners { margin-left: 0; margin-right: auto; }
-#page-home:not(.ready-mode) #home-headline { max-width: var(--max, 60vw); }
-/* a short window setting up: the step's own heading says it, so the headline goes (kept for screen readers) */
-@media (max-height: 720px) {
-  #page-home:not(.ready-mode) .intro { min-height: 0; }
-  #page-home:not(.ready-mode) .intro > div:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Play keeps the shelf below the controls. During setup, put a smaller
+   picker before the form so all three games are reachable on first launch. */
+#page-home { align-items: center; gap: clamp(10px, 1.6vh, 16px); }
+#page-home .intro { justify-content: center; text-align: center; flex-wrap: wrap; gap: 12px; }
+#page-home .intro-banners { margin: 0; }
+#page-home .intro-banners:has(#add-to-steam[hidden]) { display: none; }
+#page-home.ready-mode .intro { flex-direction: column; align-items: center; }
+#page-home.ready-mode #home-description { font-size: clamp(14px, 2vh, 19px); color: white; text-shadow: 0 1px 5px #000, 0 2px 16px #071122; }
+#legacy-badge { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 7px;
+  color: #ddc8ff; letter-spacing: .15em; text-transform: uppercase; font-weight: 750; font-size: 12px; text-shadow: 0 1px 4px #060724; }
+#legacy-badge::before, #legacy-badge::after { content: ''; height: 1px; width: 29px; background: #ddc8ffaa; }
+#game-titles { position: relative; width: 100%; height: clamp(110px, calc(29vh - 56px), 262px); flex: none; pointer-events: none; z-index: 2; }
+.game-mark { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; filter: drop-shadow(0 6px 14px #0806208c); }
+.game-mark.selected { opacity: 1; }
+.game-tab-logo { width: 100%; height: 100%; position: absolute; object-fit: contain; }
+.game-tab-logo:not([hidden]) + strong { display: none; }
+.game-mark strong { font-size: clamp(30px, 5vh, 58px); text-align: center; color: white; }
+#page-home.has-panel #game-titles { display: none; }
+#page-home.ready-mode .launch-panel { overflow: visible; background: none; border: none; box-shadow: none; backdrop-filter: none; padding: 4px 0; }
+.ready-mode .launch-primary { justify-content: center; }
+.ready-mode .launch-primary .play { flex: 0 0 auto; min-width: clamp(210px, 30vh, 300px) !important;
+  font-size: clamp(18px, 2.5vh, 24px); font-weight: 780; padding: 10px 30px; background: linear-gradient(#ffda7d, #ffc052);
+  box-shadow: inset 0 1px #fff9, 0 3px 0 #bb7b25, 0 9px 34px #09051c60; }
+.ready-mode .launch-primary button { min-height: clamp(48px, 7.4vh, 68px); }
+.ready-mode .launch-primary button:hover:not(:disabled) { filter: brightness(1.05); }
+#legacy-manage { width: 58px; font-size: 19px; letter-spacing: .08em; border-radius: 13px; color: white;
+  background: #100d23a8; border: 1px solid #ffffff5e; backdrop-filter: blur(13px); }
+.ready-mode .launch-panel:has(.task-progress:not([hidden])) { background: #12102add; padding: 14px; }
+.ready-mode .play-more-hint { color: #fff; text-shadow: 0 1px 5px #000; }
+
+.game-picker { --disc: clamp(88px, calc(25vh - 60px), min(20vw, 206px)); --step: calc(var(--disc) + 32px);
+  position: relative; width: calc(2 * var(--step) + 132px); height: calc(var(--disc) + 42px);
+  margin: auto 0 0; flex: none; }
+.has-panel .game-picker { order: -1; --disc: clamp(54px, 10vh, 94px); --step: calc(var(--disc) + 66px); margin: 6px 0 0; height: calc(var(--disc) + 32px); }
+#collections { display: flex; position: relative; flex: none; color: #d2ccdc; isolation: isolate; }
+.has-panel #collections { order: -1; }
+#collections::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, #f3ebff7d, transparent); }
+#collections button { --accent: #ffdb86; position: relative; border: none; color: inherit; background: transparent;
+  width: clamp(184px, 26vh, 224px); height: clamp(40px, 6.5vh, 58px); border-radius: 0; display: flex; align-items: center;
+  justify-content: center; gap: 11px; font-size: clamp(15px, 2.2vh, 18px); padding: 0; text-shadow: 0 1px 4px #08051c; }
+#collections #expanded { --accent: #ddc8ff; }
+#collections svg { width: 1.3em; height: 1.3em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+#collections button[aria-pressed="true"] { color: var(--accent);
+  background: radial-gradient(ellipse at 50% -50%, color-mix(in srgb, currentColor 32%, transparent), transparent 75%); }
+#collections button[aria-pressed="true"]::before { content: ''; position: absolute; top: -1px; height: 3px; width: 100%;
+  background: linear-gradient(90deg,transparent,currentColor 33% 67%,transparent); }
+#collections::after { content: ''; position: absolute; left: 25%; top: 0; translate: -50% -50%; width: 10px; height: 10px;
+  color: #ffdb86; background: currentColor; border: 2px solid #16112a; border-radius: 50%; box-shadow: 0 0 14px currentColor;
+  pointer-events: none; }
+#collections:has(#expanded[aria-pressed="true"])::after { left: 75%; color: #ddc8ff; }
+@media (prefers-reduced-motion: no-preference) {
+  #collections::after { transition: left .75s cubic-bezier(.7,0,.25,1), color .5s; }
 }
-.shell:has(> .game-art[data-active="xd"]) #page-home .intro-banners { margin-left: auto; margin-right: 0; }
-/* Setting up, the steps and the button under them stay on the chosen game's side, clear of the line where it is
-   nearest (63% of the width at the window's foot for Colosseum, 37% at its head for XD), so the other game's logo has
-   its strip: as wide as fits there, and under the chosen game's logo where they can be. */
-#page-home:not(.ready-mode) :is(.setup-flow, .launch-panel) { --side-w: calc(63vw - 18px - var(--page-left)); align-self: flex-start;
-  margin-left: clamp(0px, 37.1vw - var(--page-left) - var(--flow-w) / 2, 63vw - 18px - var(--page-left) - var(--flow-w)); }
-#page-home:not(.ready-mode) .setup-flow { --flow-w: min(660px, var(--side-w)); width: var(--flow-w); }
-#page-home:not(.ready-mode) .launch-panel { --flow-w: min(620px, var(--side-w)); width: var(--flow-w); }
-/* (on XD's side, the page's own width, which a scroll bar narrows) */
-.shell:has(> .game-art[data-active="xd"]) #page-home:not(.ready-mode) :is(.setup-flow, .launch-panel) { --side-w: calc(100% + var(--page-left) - 37vw - 18px);
-  margin-left: clamp(37vw + 18px - var(--page-left), 67.1vw - var(--page-left) - var(--flow-w) / 2, 100% - var(--flow-w)); }
-/* Reduced motion: no tween (renderer.js tweenPlayStage doesn't move the logos either), just where it ends */
-@media (prefers-reduced-motion: reduce) { .shell, .game-art-side, .game-tab, .game-tab-logo, .game-tab-state::before, .game-tab-state::after { transition-duration: .01s; } }
+#collections button:hover:enabled { filter: brightness(1.2); }
+#collections button:focus-visible { outline: 2px solid white; }
+.has-panel #collections button { height: 34px; font-size: 15px; }
+.game-arrow { position: absolute; top: calc(var(--disc) / 2); translate: 0 -50%; width: 44px; height: 44px;
+  display: grid; place-items: center; border: 1px solid #ffffff4a; border-radius: 50%; background: #13102377; color: white; backdrop-filter: blur(10px); }
+#game-prev { left: 6px; }
+#game-next { right: 6px; }
+.game-arrow svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.game-arrow:hover:not(:disabled) { background: #ffffff36; }
+.game-tab { position: absolute; left: 50%; translate: -50% 0; width: var(--step); height: 100%; display: flex; align-items: center;
+  flex-direction: column; gap: 14px; background: none; border: none; padding: 0; color: white; text-shadow: 0 2px 5px #090619; }
+#game-colosseum { transform: translateX(-50%); }
+#game-xd { transform: translateX(50%); }
+.game-tab[inert] { visibility: hidden; }
+#game-legacy[aria-pressed="true"] { color: #ddc8ff; filter: drop-shadow(0 0 9px #c79dff50); }
+#game-legacy .game-disc::before { border-color: #ddc8ff; box-shadow: 0 0 15px #c79dff60; }
+@keyframes play-disc-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: no-preference) {
+  .game-tab[aria-pressed="true"] .spinning .disc-face { animation: play-disc-spin .85s linear infinite; }
+}
+.game-tab[aria-pressed="true"] { color: #ffc965; cursor: default; }
+.game-tab:hover:not(:disabled) { filter: brightness(1.16); }
+.game-picker button:focus-visible { outline: 2px solid #ffda91; outline-offset: 2px; }
+.disc-name { font-size: clamp(14px, 1.9vh, 18px); font-weight: 700; }
+.game-disc { display: block; flex: none; position: relative; width: var(--disc); aspect-ratio: 1; border-radius: 50%; }
+.disc-face { position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 32deg,#fff,#91bded 9%,#ffefb0 14%,#a8a8bd 25%,#fff 32%,#aeb7e1 42%,#fff 53%,#ecd498 62%,#b1edfa 67%,#9297b1 76%,#fbfaff 88%,#fff);
+  mask: radial-gradient(circle, transparent 0 8%, black 8.7%); }
+.game-tab[aria-pressed="false"] .game-disc { transform: translateY(15%) scale(.69); opacity: .88; }
+.game-tab[aria-pressed="true"] .game-disc::before { content: ''; position: absolute; inset: -5px; border-radius: 50%;
+  border: 1.5px solid #ffcf72; border-radius: 50%; box-shadow: 0 0 14px #ffbf4c51; }
+.game-tab[aria-pressed="true"] { filter: drop-shadow(0 0 9px #ffbf4c4a); }
+.disc-print, .disc-print::after, .disc-face::after { position: absolute; border-radius: 50%; }
+.disc-print { inset: 2%; background: linear-gradient(0deg,#060817ca,#13163511 46%,transparent 65%), var(--painting) 53% center / cover; }
+#game-legacy .disc-print { background-position: right center; }
+.disc-print img { width: 68%; position: absolute; left: 16%; top: 59%; filter: drop-shadow(0 1px 2px #030518); }
+.disc-print::after { content: ''; inset: 0; background: conic-gradient(from -28deg, transparent, #ffffff3d 12deg, transparent 45deg, transparent 132deg, #fff2 176deg, transparent 212deg, transparent 275deg, #fff2 296deg, transparent 333deg); }
+.disc-face::after { content: ''; inset: 41%; border: 1px solid #e9f1fc; background: conic-gradient(#c3c7e8,#414865,#e7e9f8,#606378,#dddff1);
+  box-shadow: 0 0 0 1px #11112987, 0 0 0 2px #dddde644, inset 0 0 0 1px #1c1b3477; }
+#page-home.has-panel { gap: 9px; }
+.has-panel .game-tab { gap: 9px; }
+.has-panel .intro h1 { font-size: clamp(26px, 4vh, 36px); }
+@media (max-height: 760px) {
+  .has-panel #home-headline { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #page-home.has-panel .intro:has(#add-to-steam[hidden]) { display: none; }
+  #page-home.has-panel { gap: 6px; }
+  #page-home.ready-mode { gap: 8px; }
+  #game-titles { height: clamp(86px, calc(26vh - 62px), 140px); }
+  .ready-mode .game-tab { gap: 10px; }
+  .ready-mode .game-picker { height: calc(var(--disc) + 34px); }
+  #page-home.has-panel .setup-progress { margin-bottom: 5px; }
+  #page-home.has-panel .launch-panel { padding: 0 0 5px; border: 0; background: none; overflow: visible; }
+  #page-home.has-panel .play { min-height: 48px; font-size: 20px; }
+  #page-home.has-panel .setup-step { min-height: 0; padding: 12px 18px; }
+  #setup-step-1 { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; }
+  #setup-step-1 > :is(h2, p, button) { grid-column: 1 / -1; }
+  #setup-step-1 .actions { align-self: center; }
+  #page-home.has-panel .setup-file { margin: 8px 0; padding: 6px 10px; }
+  .has-panel .setup-step p { margin-top: 4px; }
+}
 /* XD's panels take its indigo; Play itself stays as it is */
-.shell:has(> .game-art[data-active="xd"]) .launch-panel { border-color: #a9a8ff6e; background: linear-gradient(135deg, #1d1a52f2, #43248ef0); box-shadow: 0 16px 36px #0a082490; }
+.shell:has(> .game-art[data-active="xd"]) .has-panel .launch-panel { border-color: #a9a8ff6e; background: linear-gradient(135deg, #1d1a52f2, #43248ef0); box-shadow: 0 16px 36px #0a082490; }
 .shell:has(> .game-art[data-active="xd"]) .setup-step { border-color: #c4c3ff5e; background: #17143fe8; box-shadow: 0 10px 28px #0a082466; }
 .shell:has(> .game-art[data-active="xd"]) .setup-step p, .shell:has(> .game-art[data-active="xd"]) .setup-step .helper { color: #d9d8f6; }
 /* What the chosen game doesn't have (games.js): hidden, whatever else shows it. */
 .feature-off { display: none !important; }
-.hero-spacer { flex: 1 1 auto; min-height: 10px; }
+
 .launch-panel { flex: none; align-self: center; width: min(100%, 620px); padding: 16px 19px 14px; border-color: #e1a8d97d; background: linear-gradient(135deg, #551638f2, #8a0f6ff0); box-shadow: 0 16px 36px #33081b90; text-align: center; backdrop-filter: blur(14px); }
 .launch-primary { display: flex; align-items: stretch; gap: 9px; margin-top: 14px; }
 .play { display: block; width: 100%; min-width: 0 !important; min-height: 72px; margin-top: 14px; padding: 10px 20px; border-radius: 11px; background: #ffc75a; color: #461732; font-size: 26px; font-weight: 850; letter-spacing: -.035em; box-shadow: 0 4px 0 #b98127, 0 10px 20px #380b2340; }
+#legacy-setup .helper { font-size: 12px; }
+.shell:not(.dark) #legacy-setup .helper { color: #71586a; }
+#legacy-play { background: #75155d; color: white; }
+#legacy-play:hover:not(:disabled) { background: #971f7a; }
+.legacy-file { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; border-bottom: 1px solid #93778b55; font-size: 14px; }
+.legacy-file .helper { display: block; margin-top: 4px; overflow-wrap: anywhere; }
+.legacy-file button { flex: none; }
+#legacy-note { margin-top: 14px; line-height: 1.5; }
 .launch-primary .play { flex: 1; width: auto; margin-top: 0; }
 .settings-cog { display: grid; place-items: center; flex: 0 0 72px; min-height: 72px; padding: 0; border: 1px solid #ebb8e08c; border-radius: 11px; background: #ffffff20; color: #fff; }
 .settings-cog:hover { background: #ffffff38; }
@@ -305,7 +332,7 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .setup-step .helper { color: #e3c8dd; }
 .setup-ready-note { margin-top: 20px; padding: 13px 15px; border: 1px solid #e4c9e75c; border-radius: 9px; background: #ffffff14; color: #dff6ed; font-size: 12px; }
 .launch-primary { margin-top: 0; }
-.ready-mode .launch-panel { width: min(100%, 580px); padding: 15px; }
+.ready-mode .launch-panel { padding: 15px; }
 .statusbar { flex-basis: 36px; padding: 0 28px; border-top: 1px solid #ffffff30; background: #420b28c7; color: #eed3e7; backdrop-filter: blur(16px); }
 .status-link { color: #fff0bf; }
 .status-icon:hover:not(:disabled) { background: #ffffff1f; color: #fff0bf; }
@@ -856,7 +883,6 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .discord-logo svg { width: 23px; height: 23px; fill: #fff; }
 .steam-logo { background: linear-gradient(135deg, #1b2838, #2a475e); }
 .steam-banner:disabled { opacity: .75; cursor: progress; }
-.steam-banner.compact small { display: none; }
 .discord-copy { display: grid; gap: 2px; }
 .discord-copy strong { font-size: 14px; font-weight: 750; letter-spacing: -.01em; }
 .discord-copy small { color: #d2eaf0; font-size: 11px; font-weight: 500; }

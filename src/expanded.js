@@ -1,0 +1,188 @@
+'use strict';
+
+// Each reviewed campaign has its own pinned checkout, tools and save profile.
+const fs = require('node:fs');
+const path = require('node:path');
+const games = require('./games');
+const port = require('./port');
+const usum = require('./usum-rom');
+const game = require('./game-version');
+const tools = require('./build-tools');
+const sdk = require('./orre-project');
+const { prepareFromUpstream } = require('../scripts/bootstrap-build-tools');
+
+const { inputs, artwork, recipe, engineFor } = require('./project-catalog');
+
+function validate(kind, file) {
+  if (!inputs.includes(kind)) throw new Error('Unknown campaign game file.');
+  if (kind !== 'ultra') return port.validateRom(file, kind);
+  const rom = usum.validate(file);
+  if (!rom.ultra) throw new Error('Choose Ultra Sun or Ultra Moon. Sun and Moon lack the last five Pokémon.');
+  if (rom.warning) throw new Error(rom.warning);
+  return rom.file;
+}
+
+function create(campaign) {
+  if (!campaign.enabled) throw new Error('This campaign is disabled.');
+  const source = { repository: campaign.repository, commit: campaign.commit };
+  const { name, id } = campaign;
+  const engine = engineFor(campaign);
+  const isShadow = recipe(campaign) === 'shadow';
+  const title = isShadow ? `Pokémon ${name}` : name;
+  const playLabel = 'Play ' + title;
+
+  function folders(userData) {
+    // Preserve existing Shadow Legacy saves, tools and model caches.
+    const home = isShadow ? path.join(userData, id) : path.join(userData, 'expanded', id);
+    const root = path.join(home, 'managed', source.commit);
+    return { root, marker: path.join(root, 'preview', '.launcher-build'), profile: path.join(home, 'profile'),
+      deps: path.join(home, 'deps'), tools: path.join(home, 'tools-' + tools.platformId()) };
+  }
+
+  function selections(config) {
+    return isShadow ? config.legacyFiles : config.expandedFiles?.[id];
+  }
+
+  function files(config, required = campaign.build) {
+    const all = games.allFields(config);
+    return Object.fromEntries(required.map(kind => {
+      const file = selections(config)?.[kind] || (kind === 'ultra' ? config.usumRom : all[kind]?.rom);
+      if (!file) return [kind, {}];
+      try { return [kind, { file: validate(kind, file) }]; }
+      catch (error) { return [kind, { error: error.message }]; }
+    }));
+  }
+
+  function installed(paths) {
+    try {
+      return fs.readFileSync(paths.marker, 'utf8') === source.commit && game.gitRevision(paths.root) === source.commit &&
+        sdk.complete(paths.root, sdk.read(paths.root, campaign));
+    } catch { return false; }
+  }
+
+  // Previous builds are display-only. An older marker can offer an update
+  // but never authorizes running a checkout outside the approved pin.
+  function previousBuild(paths) {
+    const managed = path.dirname(paths.root);
+    let entries;
+    try { entries = fs.readdirSync(managed, { withFileTypes: true }); } catch { return null; }
+    let last = null;
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name === source.commit || !/^[a-f0-9]{40}$/.test(entry.name)) continue;
+      const root = path.join(managed, entry.name);
+      const marker = path.join(root, 'preview', '.launcher-build');
+      try {
+        const time = fs.statSync(marker).mtimeMs;
+        if (last && time <= last.time) continue;
+        if (fs.readFileSync(marker, 'utf8') !== entry.name || game.gitRevision(root) !== entry.name) continue;
+        const manifest = JSON.parse(fs.readFileSync(path.join(root, 'orre.json'), 'utf8'));
+        if (manifest.id !== id || typeof manifest.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(manifest.version)) continue;
+        if (manifest.engine !== engine || !sdk.complete(root, { id, engine, outputs: [] })) continue;
+        last = { time, version: manifest.version, commit: entry.name };
+      } catch { /* Partial or removed installation. */ }
+    }
+    return last;
+  }
+
+  function status(paths, config) {
+    const ready = installed(paths);
+    const previous = ready ? null : previousBuild(paths);
+    const chosen = files(config);
+    const discs = campaign.play.every(key => Boolean(chosen[key].file));
+    return { id, name, title, hasArt: Boolean(campaign.logo || campaign.background), version: campaign.version, status: campaign.status, description: campaign.description,
+      installedVersion: ready ? campaign.version : previous?.version || null,
+      installedCommit: ready ? source.commit : previous?.commit || null, availableCommit: source.commit,
+      needsUpdate: Boolean(previous), files: chosen, installed: ready, canBuild: campaign.build.every(key => Boolean(chosen[key].file)), discs };
+  }
+
+  function environment(paths, selected, building, platform = process.platform, base = process.env) {
+    const env = tools.environmentAtRoot(paths.tools, base, platform, 'ucrt64');
+    const native = file => platform === 'win32' ? file.replaceAll('\\', '/') : file;
+    // Do not inherit unrelated project paths from the process environment.
+    for (const key of ['ORRE_XD', 'ORRE_COLOSSEUM', 'ORRE_ULTRA', 'LEGACY_COLO', 'LEGACY_3DS', 'BASH_ENV', 'ENV', 'CDPATH',
+      'PYTHONPATH', 'PYTHONHOME', 'NODE_OPTIONS', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_OBJECT_DIRECTORY',
+      'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_REPLACE_REF_BASE', 'ORRE_ENGINE_REPO', 'ORRE_TREE', 'ORRE_VENV', 'XD_DECOMP']) delete env[key];
+    if (selected.colosseum) env.ORRE_COLOSSEUM = native(selected.colosseum.file);
+    if (selected.xd) env.ORRE_XD = native(selected.xd.file);
+    env.ORRE_PROFILE = native(paths.profile);
+    if (building) {
+      if (selected.ultra) env.ORRE_ULTRA = native(selected.ultra.file);
+      env.ORRE_DEPS = native(paths.deps);
+      env.ORRE_MANAGED_PNG = '1';
+      env.GIT_TERMINAL_PROMPT = '0';
+      // The game's venv supplies its own Zig compiler. The art generators
+      // load Cairo by name and compile PNG helpers outside CMake.
+      if (platform !== 'win32') {
+        const lib = path.join(paths.tools, 'env', 'lib');
+        const key = platform === 'darwin' ? 'DYLD_FALLBACK_LIBRARY_PATH' : 'LD_LIBRARY_PATH';
+        env[key] = [lib, env[key]].filter(Boolean).join(':');
+        if (platform === 'darwin') {
+          env.CPATH = path.join(paths.tools, 'env', 'include');
+          env.LIBRARY_PATH = lib;
+        }
+      }
+    }
+    return env;
+  }
+
+  function script(root, env, action, run, platform = process.platform) {
+    return sdk.script(root, env, action, run, action === 'play' ? playLabel : 'Build ' + name, campaign, platform);
+  }
+
+  async function build(paths, config, { run, capture, stopped, progress }) {
+    const { canBuild, files } = status(paths, config);
+    if (!canBuild) throw new Error(campaign.build.includes('ultra')
+      ? 'Choose the required US discs and a decrypted Ultra Sun or Ultra Moon ROM first.'
+      : 'Choose the required US disc images first.');
+    if (!(process.platform === 'win32' && process.env.COLO_MSYS2_ROOT) &&
+        !fs.existsSync(path.join(paths.tools, 'ready.json')))
+      await prepareFromUpstream(null, { legacyRoot: paths.tools, run, progress });
+    const env = environment(paths, files, true);
+    if (process.platform === 'win32') {
+      // Git for Windows may otherwise turn executable shell scripts into CRLF files.
+      env.GIT_CONFIG_COUNT = '1';
+      env.GIT_CONFIG_KEY_0 = 'core.autocrlf';
+      env.GIT_CONFIG_VALUE_0 = 'false';
+    }
+    if (!fs.existsSync(paths.root)) {
+      try {
+        await game.checkoutSource(paths.root, source, name, { run, capture, env, stopped, objectsOnly: true },
+          async (root, { git }) => {
+            const manifest = await capture(git, ['--no-replace-objects', 'cat-file', 'blob', source.commit + ':orre.json'], root, env);
+            sdk.validate(JSON.parse(manifest), campaign);
+            fs.writeFileSync(path.join(root, 'orre.json'), manifest, { flag: 'wx' });
+          });
+      } catch (error) {
+        if (/authentication failed|could not read Username|repository .*not found|access denied|403/i.test(error.message))
+          throw new Error(`Git could not download ${name}. Check your connection and access to the public repository.`);
+        throw error;
+      }
+    }
+    if (game.gitRevision(paths.root) !== source.commit) throw new Error(`The ${name} checkout does not match this release.`);
+    const project = sdk.read(paths.root, campaign);
+    // Incremental builds replace assets in place. A stopped or failed build
+    // must be resumed before any of those files can be played together.
+    fs.rmSync(paths.marker, { force: true });
+    await script(paths.root, env, 'build', run);
+    if (!sdk.complete(paths.root, project)) throw new Error(`${name} did not finish installing. Build again to resume.`);
+    fs.writeFileSync(paths.marker, source.commit);
+  }
+
+  async function play(paths, config, { run, bindings, settingsFile }) {
+    if (!installed(paths)) throw new Error(`Build ${name} first.`);
+    const selected = files(config, campaign.play);
+    for (const key of campaign.play) {
+      if (!selected[key].file) throw new Error(selected[key].error || 'Choose the required disc file first.');
+    }
+    const s = config.settings;
+    const env = { ...environment(paths, selected, false), ...bindings,
+      COLO_SETTINGS_SAVE: settingsFile, COLO_VOLUME: String(s.volumeMaster), COLO_MUSIC_VOLUME: String(s.volumeMusic),
+      COLO_SFX_VOLUME: String(s.volumeEffects), SMS_GX_SCALE: String(s.resolution), SMS_MSAA: String(s.msaa),
+      SMS_FULLSCREEN: s.fullscreen ? '1' : '0', COLO_SOFT_RESET: 'restart' };
+    while ((await script(paths.root, env, 'play', run))?.softReset) { /* restart after B+X+Start */ }
+  }
+
+  return { id, name, title, source, artwork: fetch => artwork(campaign, fetch), inputs: campaign.build, playLabel, folders, validate, status, environment, script, build, play };
+}
+
+module.exports = { create, validate };

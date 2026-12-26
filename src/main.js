@@ -10,6 +10,8 @@ const { Worker } = require('node:worker_threads');
 const port = require('./port');
 const gameSettings = require('./game-settings');
 const games = require('./games');
+const catalog = require('./project-catalog');
+const expanded = require('./expanded');
 const pbrDisc = require('./pbr-disc');
 const usumRom = require('./usum-rom');
 const { VERSION: WALK_MOTIONS_VERSION } = require('./walk-motions');
@@ -116,7 +118,7 @@ const gameName = () => activeGame().name;
 const supports = feature => games.supports(config?.game, feature);
 // What the activity shows while a game runs: "Play Pokémon Colosseum", or the game chosen.
 const playLabel = () => `Play ${gameName()}`;
-const isPlayLabel = label => games.ids().some(id => label === `Play ${games.get(id).name}`);
+const isPlayLabel = label => projects.some(item => label === item.playLabel) || games.ids().some(id => label === `Play ${games.get(id).name}`);
 // A feature of Colosseum's asked for while another game is chosen.
 function requireFeature(feature, what) {
   if (!supports(feature)) throw new Error(`${what} ${what.endsWith('s') ? 'are' : 'is'} for Pokémon Colosseum for now. Choose Colosseum on the Play page.`);
@@ -327,6 +329,13 @@ function loadConfig() {
   config = {
     // The chosen game, its checkout, disc and game source here; every game's under `games` (games.loadGames)
     ...games.loadGames(saved, gameFieldOptions),
+    legacySelected: saved.legacySelected === true,
+    expandedId: typeof saved.expandedId === 'string' ? saved.expandedId : 'shadow-legacy',
+    expandedFiles: Object.fromEntries(Object.entries(saved.expandedFiles || {}).filter(([id]) => catalog.validId(id))
+      .map(([id, files]) => [id, Object.fromEntries(catalog.inputs.filter(key => typeof files?.[key] === 'string')
+        .map(key => [key, files[key]]))])),
+    legacyFiles: Object.fromEntries(catalog.inputs.filter(id => typeof saved.legacyFiles?.[id] === 'string')
+      .map(id => [id, saved.legacyFiles[id]])),
     // The player's Pokémon Battle Revolution disc file, for its models (makePbrModels)
     pbrDisc: typeof saved.pbrDisc === 'string' ? saved.pbrDisc : '',
     // The player's decrypted 3DS Pokémon ROM (Ultra Sun/Ultra Moon/Sun/Moon), for Gen 5-6 models (makeUsumModels)
@@ -363,6 +372,10 @@ function loadConfig() {
     // Full screen, maximized or normal: the launcher's window opens the way it was left.
     launcherWindow: windowMode.normalize(saved.launcherWindow)
   };
+  // An installer downloaded directly from a preview starts on that channel.
+  // Always respect an explicit choice, including a switch back to Stable.
+  const preview = updateChannel.previewBuild(app.getVersion());
+  if (!portableRoot && preview && !saved.settings?.updateChannel) config.settings.updateChannel = preview.channel;
   if (config.installId !== saved.installId) {
     try { saveConfig(); } catch (error) { log(`Could not save preferences: ${error.message}`); }
   }
@@ -381,9 +394,24 @@ function binaryOf(root, id = config.game) { return port.binaryPath(root, process
 // The Play page's game picker: the chosen game's checkout, disc and source come up, the other's are kept.
 function selectGame(id) {
   if (operation || active) throw new Error('Finish the current task before choosing another game.');
+  // Expanded has its own files. Remember its selection without replacing the
+  // GameCube game used by the other tabs and the Classics shelf.
+  const legacySelected = id === 'legacy' || id.startsWith('expanded:');
+  if (legacySelected) {
+    const project = id === 'legacy' ? selectedProject() : projects.find(item => 'expanded:' + item.id === id);
+    if (!project) throw new Error('This campaign is not listed in Orre Expanded.');
+    config.expandedId = project.id;
+  }
+  if (legacySelected || id === config.game) {
+    if (legacySelected || config.legacySelected !== legacySelected) {
+      config.legacySelected = legacySelected;
+      saveConfig();
+    }
+    return state();
+  }
   if (!games.GAMES[id]) throw new Error('No such game.');
-  if (id === config.game) return state();
   config = games.switchGame(config, id, gameFieldOptions);
+  config.legacySelected = false;
   try { if (game.recoverBuild(config.repo, id)) log('Recovered your previous game after interrupted setup.'); }
   catch (error) { log(`Game recovery: ${error.message}`); }
   config.completedSetup ||= fs.existsSync(binaryOf(config.repo));
@@ -1294,7 +1322,8 @@ async function removeOldBuildTools() {
 // Free up space leaves them. A disc or ROM in an old version is kept even when it isn't one of these (keep-roms.js).
 function playerFiles(every = games.allFields(config)) {
   const gba = gbaLink.normalize(config.gba);
-  return [...Object.values(every).flatMap(fields => [fields.rom, fields.previousInstall?.rom]), config.pbrDisc, config.usumRom,
+  return [...Object.values(every).flatMap(fields => [fields.rom, fields.previousInstall?.rom]), config.pbrDisc, config.usumRom, ...Object.values(config.legacyFiles),
+    ...Object.values(config.expandedFiles || {}).flatMap(files => Object.values(files)),
     config.bonusDisc, config.ecardFolder, gba.bios, ...Object.values(gba.sockets).flatMap(entry => [entry.rom, entry.save])].filter(Boolean);
 }
 
@@ -4387,7 +4416,7 @@ function directPlayBlocker() {
 // The game a Steam shortcut named (`--game=`, `--play=`, or Colosseum for a bare `--play`) is chosen before the
 // launcher opens or plays, as if the player had picked it on the Play page.
 function chooseStartGame(start = startOptions) {
-  if (!start.game || start.game === config.game) return;
+  if (!start.game || (start.game === config.game && !config.legacySelected)) return;
   if (!games.GAMES[start.game]) return log(`Opened on ${gameName()}: the launcher has no game "${start.game}".`);
   selectGame(start.game);
 }
@@ -5388,6 +5417,73 @@ function otherGameState() {
   } catch (_) { return null; }
 }
 
+const bundledProjects = catalog.validate(require('../projects.json'));
+let projects = bundledProjects.projects.filter(item => item.enabled).map(expanded.create);
+let projectsReady;
+function selectedProject() {
+  return projects.find(item => item.id === config?.expandedId) || projects[0];
+}
+
+function requireProject() {
+  const project = selectedProject();
+  if (!project || !config.legacySelected || project.id !== config.expandedId)
+    throw new Error('Choose an available Orre Expanded project first.');
+  return project;
+}
+
+// Check on startup and manual refresh. A running build keeps its exact
+// project and checkout even if a catalog download finishes in the meantime.
+async function loadProjects() {
+  const file = path.join(app.getPath('userData'), 'expanded-catalog.json');
+  let list = bundledProjects;
+  if (app.isPackaged) {
+    list = catalog.cached(file, bundledProjects);
+    try { list = await catalog.refresh(file, list, (...args) => net.fetch(...args)); }
+    catch (error) { log(`Using the saved Orre Expanded catalog. ${error.message}`); }
+  }
+  if (operation || active) return;
+  projects = list.projects.filter(item => item.enabled).map(expanded.create);
+  if (!projects.some(item => item.id === config.expandedId)) {
+    config.legacySelected = false;
+    config.expandedId = projects[0]?.id || '';
+  }
+}
+
+function expandedState() {
+  const project = selectedProject();
+  if (!project) return null;
+  return { ...project.status(project.folders(app.getPath('userData')), config),
+    projects: projects.map(item => item.id) };
+}
+
+async function buildLegacy() {
+  const legacy = requireProject();
+  if (process.platform === 'darwin') {
+    const found = await checkTools(true);
+    if (!found.appleReady) throw new Error(found.message);
+  }
+  return legacy.build(legacy.folders(app.getPath('userData')), config, { run: launch, capture, stopped: wasStopped,
+    progress(percent) {
+      Object.assign(operation, { detail: `Downloading ${legacy.name} build tools…`, percent });
+      broadcast('activity', activityState());
+    } });
+}
+
+async function playLegacy() {
+  const legacy = requireProject();
+  const paths = legacy.folders(app.getPath('userData'));
+  if (!legacy.status(paths, config).installed) await buildLegacy();
+  const settingsFile = path.join(paths.profile, 'game-settings.json');
+  const started = Date.now();
+  broadcast('jukebox-stop');
+  try {
+    await legacy.play(paths, config, { run: launch, bindings: bindingsEnvironment(config.settings), settingsFile });
+  } catch (error) {
+    if (!wasStopped(started)) throw error;
+    log(`Stopped ${legacy.name}.`);
+  } finally { keepGameSettings(settingsFile); }
+}
+
 function state() {
   const info = port.platformInfo();
   let romError = '';
@@ -5401,7 +5497,7 @@ function state() {
   const rPlanned = randomizer.plannedRun(config.settings, randomizerCapabilities(config.repo, repoReady));
   const rCanApply = Boolean(rSave.exists && (rPlanned ? rReady : true) && !randomizer.runsEqual(rSave.run, rPlanned));
   return {
-    config, platform: info,
+    config, platform: info, shadowLegacy: expandedState(),
     newSettings: SETTING_NOTICES.filter(id => !config.settingsSeen.includes(id)),
     // the setup guide is still to be shown (a new player's Begin setup, or anyone's next Play)
     setupGuideDue: setupGuideDue(),
@@ -5552,33 +5648,40 @@ function markChangelogSeen() {
 function setupAppUpdater() {
   const url = process.env.COLO_LAUNCHER_UPDATE_URL;
   const bundledFeed = fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'));
-  const releasesPage = `https://github.com/${updateChannel.REPOSITORY}/releases/latest`;
+  const releasesPage = portable.releasesPage(portableRoot ? app.getVersion() : '');
+  function registerCheck(check) {
+    ipcMain.handle('check-app-update', async () => {
+      if (!operation && !active) projectsReady = projectsReady.then(loadProjects);
+      const [result] = await Promise.all([check(), projectsReady]);
+      return result;
+    });
+  }
   ipcMain.handle('open-releases-page', () => shell.openExternal(releasesPage));
   // The updater would replace a portable launcher with the installer build.
   if (portableRoot) {
-    appUpdate = { ...portable.updateNotice(app.getVersion(), null), kind: 'portable' };
     const check = async () => {
       try {
-        const response = await net.fetch(`https://api.github.com/repos/${updateChannel.REPOSITORY}/releases/latest`,
-          { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) });
-        if (response.ok) {
-          const before = appUpdate.state;
-          const notice = portable.updateNotice(app.getVersion(), (await response.json())?.tag_name);
-          appUpdate = { ...notice, kind: 'portable', version: notice.latest || null };
-          broadcast('app-update', appUpdate);
-          if (appUpdate.state === 'available' && before !== 'available') log(appUpdate.message);
-        }
-      } catch (_) { /* offline, or GitHub's hourly limit: keep the last notice */ }
+        const notice = await portable.checkUpdate(app.getVersion(), (...args) => net.fetch(...args));
+        appUpdate = { ...notice, kind: 'portable', version: notice.latest || null };
+      } catch (error) {
+        if (appUpdate.state !== 'available')
+          appUpdate = { state: 'error', kind: 'portable', message: 'Could not check for portable launcher updates.' };
+        log(`Portable update check failed: ${error.message}`);
+      }
+      broadcast('app-update', appUpdate);
       return appUpdate;
     };
-    if (app.isPackaged) check();
-    ipcMain.handle('check-app-update', check);
+    if (app.isPackaged) {
+      check();
+      setInterval(check, 30 * 60 * 1000);
+    }
+    registerCheck(check);
     ipcMain.handle('download-app-update', () => shell.openExternal(releasesPage));
     return;
   }
   if (!app.isPackaged || (!url && !bundledFeed) || (process.platform === 'linux' && !process.env.APPIMAGE)) {
     appUpdate = { state: 'unconfigured', kind: 'none', message: app.isPackaged ? 'Launcher updates are unavailable for this install.' : 'Launcher updates come with new releases.' };
-    ipcMain.handle('check-app-update', () => appUpdate);
+    registerCheck(() => appUpdate);
     ipcMain.handle('download-app-update', () => { throw new Error('This launcher doesn\'t update itself. Download a new one from the releases page.'); });
     return;
   }
@@ -5613,7 +5716,7 @@ function setupAppUpdater() {
   // At once: the window reads appUpdate as it loads, and is sent each change after.
   check();
   setInterval(check, 30 * 60 * 1000);
-  ipcMain.handle('check-app-update', () => checkAppUpdate());
+  registerCheck(checkAppUpdate);
   ipcMain.handle('download-app-update', async () => {
     if (appUpdate.state === 'ready' || appUpdate.state === 'downloading') return appUpdate;
     if (appUpdate.state !== 'available') throw new Error('No launcher update is waiting to download. Check for updates first.');
@@ -5672,7 +5775,7 @@ function registerHandlers() {
     return windowState(target);
   });
   ipcMain.handle('window-close', event => senderWindow(event)?.close());
-  ipcMain.handle('state', async () => { await checkTools(); return state(); });
+  ipcMain.handle('state', async () => { await Promise.all([checkTools(), projectsReady]); return state(); });
   ipcMain.handle('randomizer-new-seed', () => randomizer.newSeed());
   ipcMain.handle('select-game', (_event, id) => selectGame(String(id)));
   const readSpoilerInputs = () => {
@@ -6177,6 +6280,28 @@ function registerHandlers() {
     return state();
   });
   ipcMain.handle('update-channels', () => updateChannels());
+  ipcMain.handle('expanded-artwork', (_event, id) => {
+    const project = requireProject();
+    if (project.id !== id) throw new Error('Choose the campaign first.');
+    return project.artwork((...args) => net.fetch(...args));
+  });
+  ipcMain.handle('choose-legacy-file', async (_event, id) => {
+    const legacy = requireProject();
+    if (!legacy.inputs.includes(id)) throw new Error('Unknown campaign game file.');
+    if (operation || active) throw new Error('Finish the current task before changing game files.');
+    const ultra = id === 'ultra';
+    const chosen = await dialog.showOpenDialog(window, {
+      title: ultra ? 'Choose your decrypted Ultra Sun or Ultra Moon image' : `Choose your US ${games.get(id).name} disc`,
+      properties: ['openFile'], filters: [{ name: 'Game image', extensions: ultra ? ['3ds'] : ['iso', 'gcm'] },
+        { name: 'All files', extensions: ['*'] }]
+    });
+    if (!chosen.canceled) {
+      const files = legacy.id === 'shadow-legacy' ? config.legacyFiles : (config.expandedFiles[legacy.id] ||= {});
+      files[id] = legacy.validate(id, chosen.filePaths[0]);
+      saveConfig();
+    }
+    return state();
+  });
   ipcMain.handle('choose-rom', async () => {
     if (operation || active) throw new Error('Finish the current task before changing game files.');
     const chosen = await dialog.showOpenDialog(window, {
@@ -6418,12 +6543,13 @@ function registerHandlers() {
     'make-usum-models': ['Make 3DS Pokémon assets', makeUsumModels],
     'setup-game': ['Build game', setupGame], 'prepare-game': ['Prepare game', prepareGame], 'play': [playLabel, playInstalled],
     'launch-game': ['Prepare game', () => launchGame()], 'update-and-play': ['Prepare game', () => launchGame(true)],
+    'build-shadow-legacy': [() => 'Build ' + requireProject().name, buildLegacy], 'play-shadow-legacy': [() => 'Prepare ' + requireProject().name, playLegacy],
     'play-previous': [playLabel, () => {
       if (!config.previousInstall) throw new Error('There is no previous version available.');
       return play(config.previousInstall);
     }] };
   for (const [channel, [label, callback]] of Object.entries(actions))
-    ipcMain.handle(channel, () => exclusive(typeof label === 'function' ? label() : label, callback, ['play', 'launch-game', 'update-and-play', 'play-previous'].includes(channel)));
+    ipcMain.handle(channel, () => exclusive(typeof label === 'function' ? label() : label, callback, ['play', 'launch-game', 'update-and-play', 'play-previous', 'build-shadow-legacy', 'play-shadow-legacy'].includes(channel)));
   ipcMain.handle('set-game-source', (_event, input) => exclusive('Choose game source', () => chooseGameSource(input)));
   ipcMain.handle('clean-preview', () => exclusive('Preview cleanup', () => clean(true)));
   ipcMain.handle('backup-saves', () => exclusive('Back up saves', () => makeSaveBackup('manual')));
@@ -6630,6 +6756,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   protocol.handle(TEXTURE_SCHEME, hdSpriteResponse);
   chooseStartGame();
   if (playOnStart && await playDirectly()) return app.quit();
+  projectsReady = loadProjects();
   createWindow();
   // Only with the window: a launcher update installs on quit, which `--play` does as the game closes.
   setupAppUpdater();

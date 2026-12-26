@@ -59,11 +59,57 @@ The launcher walks you through three steps:
 2. **Choose disc image.** Select a copy of your own original North American Pokémon Colosseum disc: **GC6E01, revision 0**. Supported files are `.iso` and `.gcm`. Compressed formats (CISO, RVZ, GCZ) need converting to ISO first, which Dolphin does with **Convert File**. The bonus disc is not the game.
 3. **Begin setup.** The launcher downloads HD textures and builds the game on your computer. This first setup can take a while.
 
-For **Pokémon XD**, click XD's side of the Play page first. Each game has its own setup folder, disc and memory card: XD saves to `colo-port/xd/card-a` beside Colosseum's `colo-port/card-a`, and an XD save already on Colosseum's card moves there by itself (backed up first). XD is early: it plays with the renderer, display, controller, widescreen, HD text, fast-forward and Skip movies settings, and Online; Colosseum's other extras stay hidden while XD is chosen.
+For **Pokémon XD**, select the XD disc on the Play page first. Each game has its own setup folder, disc and memory card: XD saves to `colo-port/xd/card-a` beside Colosseum's `colo-port/card-a`, and an XD save already on Colosseum's card moves there by itself (backed up first). XD is early: it plays with the renderer, display, controller, widescreen, HD text, fast-forward and Skip movies settings, and Online; Colosseum's other extras stay hidden while XD is chosen.
 
 On Mac, setup may ask you to install Apple's Command Line Tools. Follow **Mac setup help** in the launcher. The game is built for your Mac: on Apple Silicon, Beta's game is a native program that draws with Metal, with no Rosetta needed. Stable's game still runs through Rosetta, and setup asks for it.
 
 The progress bar shows what's happening. **View build log** opens more detail; closing that view keeps setup running. When setup finishes, press **Play**.
+
+## Shadow Legacy early access
+
+The preview includes the prologue through Chapter 3. After Pikachu’s choice you can still explore open routes, recover missed partners and save. A future update can unlock the next objective on the same save. Saves already beyond Chapter 3 remain on disk until a build supports them.
+
+On **Play**, choose **Orre Expanded** for the fan-made Shadow Legacy campaign, then select **Set up Shadow Legacy**. **Orre Classics** returns to your last choice of Colosseum or XD. Use the arrows to switch between those two games, or X (Square) on a controller to cycle through all three. The launcher remembers your selection even if you close it before playing. You can start here even if you haven't installed either GameCube game. The launcher reuses compatible images you've already selected. Changing a file in this dialog only changes Shadow Legacy.
+
+1. Choose your US Colosseum (GC6E01) and XD (GXXE01) discs as raw ISO or GCM files, plus a decrypted Ultra Sun or Ultra Moon cartridge image (.3ds). Sun and Moon lack five of the 807 Pokémon.
+2. Choose **Build & play** or **Build only**. Plan for about 15 GB of free space for the source, tools, models and scenery. The first build can take a long time. **View build log** shows the current step. If you stop, start the build again to reuse completed work.
+3. Open Orre Expanded and choose **Play** on later visits. Use **•••** beside Play to change files or rebuild. Keep both GameCube discs available. The 3DS image is only needed to build or rebuild. At the title, press **A / Space** to begin at Stillwater or **X / V** to start at HQ or resume.
+
+The launcher builds a [pinned Shadow Legacy revision](projects.json) with its own copy of the [Orre Launcher SDK](https://github.com/chasem-dev/orre-launcher-sdk) and verifies the executable and declared assets before enabling Play. Players coming from an earlier preview need to build once in the new location. The campaign lives in `shadow-legacy/profile/data/campaign.sav` in the launcher's data folder. Back it up separately from the two GameCube memory cards, especially before updating early access builds. A rebuild leaves the profile in place.
+
+The launcher checks approved projects when it opens and when you press the refresh button. If the selected campaign has a different approved build, choose **Update & play** or open **•••** for **Update only**. Settings shows the installed and available revisions even when the version numbers match. Updates use your existing profile. A new Shadow Legacy revision requires the corresponding launcher update first.
+
+Windows portable previews follow their own pull request or Beta channel. Choose **Update ready**, download the new portable executable, close the launcher and open the new file beside your existing `Colosseum-Launcher-Portable` folder. Earlier portable builds need that first download by hand.
+
+### Maintaining Orre Expanded
+
+Maintainers choose the public campaigns and exact source revisions in [projects.json](projects.json). An SDK project never lists itself. Players cannot add a URL. The launcher uses the approved commit until a maintainer changes it.
+
+From a launcher checkout with Node.js 22, run this command to register Shadow Legacy or refresh its entry. Substitute another public HTTPS clone URL and full commit for a different campaign.
+
+```sh
+npm run register:project -- https://git.softwareauralabs.com/chase/shadow-legacy.git e6069c9bbfb9114682800ff7fb90115f5e1b1fe1
+```
+
+The command reads the public manifest at that commit without credentials. It updates the local catalog and increments its revision. It never runs project code or pushes changes. Supported hosts are GitHub, GitLab.com and git.softwareauralabs.com. New projects use the Orre SDK 1.0.0-beta.2 `game` recipe. Set `engine` to `xd` or `colosseum` in the manifest. Colosseum campaigns require only the US revision 0 Colosseum disc for build and play. Older catalog entries default to XD. Keep the engine fixed for a given project ID so its save profile stays compatible.
+
+The launcher fetches the Git objects for the approved commit without checking out its files. The [bundled runner](scripts/managed/run.sh) stages only the [game registration](https://github.com/chasem-dev/orre-launcher-sdk/blob/6a247ad9a61af564cb4f047caf3920c404d181c1/docs/REGISTERING_GAMES.md) in `src/game.c`, headers and includes in `src/game/`, and supported assets in `src/assets/`. It ignores repository entry points, environment files and prebuilt games. The launcher supplies the SDK, build steps and play command. There is no manifest field for commands or startup hooks.
+
+Shadow Legacy needs first-party asset generators and native checks. Its adapter accepts only the fixed repository, commit and source tree reviewed with this launcher. It uses those frozen Python, Node and native tools, skips all project shell scripts and the vendored SDK, and uses launcher-owned scripts for orchestration. Changing that source requires a launcher review and release. A catalog edit alone cannot authorize another project to run those tools.
+
+1. Review every source change at the exact commit. The resulting game runs native code with the player's permissions. This is not a sandbox. Keep a project's ID tied to its original owner and repository because it also identifies its save profile.
+2. Review the catalog diff. List entries in shelf order. Optionally add a short `description` and `logo` and `background` PNG paths relative to the approved project root, such as `src/art/title.png`. Use simple filenames with letters, digits, underscores or hyphens. Each image can be up to 8 MiB and 4096 pixels per side. Shadow Legacy includes its original launcher artwork. Other projects can use a text title and default background.
+3. Test from source with `npm start` and run `npm test`. Publish the reviewed catalog through the launcher's normal PR process. Only a newer catalog revision on the launcher's `main` branch reaches installed launchers. Increment `revision` for hand edits too, including rollbacks.
+
+To hide, restore or remove a listing, use one of these commands and review and publish the change as above.
+
+```sh
+npm run register:project -- disable shadow-legacy
+npm run register:project -- enable shadow-legacy
+npm run register:project -- remove shadow-legacy
+```
+
+Packaged launchers check the catalog at startup. They use the bundled list or a newer saved copy offline. Each new catalog replaces the previous list in full. Disabling or removing a listing takes effect when the player next receives the catalog and leaves local files and saves in place. New approved commits use separate build folders and reuse the campaign's profile. Projects using the supported recipe can be added without another launcher release.
 
 ## Play and change settings
 
