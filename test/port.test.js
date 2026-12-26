@@ -253,6 +253,40 @@ test('shiny odds are the games\' own 1 in 8192 unless chosen, in both games', ()
   }
 });
 
+test('move effectiveness is independent of type badges and keeps the cyan arrow specific to Colosseum', () => {
+  const env = (game, settings) => port.buildEnvironment(port.normalizeSettings(settings), 'disc', '/port', { game });
+  for (const game of ['colosseum', 'xd']) {
+    for (const targetEffectiveness of [undefined, 'unknown', 'standard', 'colorblind', 'off', 'cyan']) {
+      const saved = port.normalizeSettings({ targetEffectiveness, targetTypes: false });
+      const expected = ['colorblind', 'off', 'cyan'].includes(targetEffectiveness) ? targetEffectiveness : 'standard';
+      assert.equal(port.normalizeSettings(saved).targetEffectiveness, expected);
+      const result = env(game, saved);
+      assert.equal(result.COLO_TARGET_EFFECTIVENESS, game === 'xd' && expected === 'cyan' ? 'standard' : expected);
+      assert.equal(result.COLO_TARGET_TYPES, '0');
+    }
+    assert.equal(env(game, { targetEffectiveness: 'off' }).COLO_TARGET_TYPES, '1');
+  }
+});
+
+test('target type badges default to on in both games and can be hidden independently of Quick moves and HD text', () => {
+  assert.equal(port.normalizeSettings({}).targetTypes, true);
+  const saved = port.normalizeSettings({ targetTypes: false });
+  assert.equal(port.normalizeSettings(saved).targetTypes, false);
+  for (const game of ['colosseum', 'xd']) {
+    const env = settings => port.buildEnvironment(port.normalizeSettings(settings), 'disc', '/port', { game });
+    assert.equal(env({}).COLO_TARGET_TYPES, '1');
+    assert.equal(env(saved).COLO_TARGET_TYPES, '0');
+    for (const [hdText, mode] of [['off', '0'], ['upscaled', 'upscaled']]) {
+      const enabled = env({ targetTypes: true, quickMoves: false, hdText });
+      assert.equal(enabled.COLO_TARGET_TYPES, '1');
+      assert.equal(enabled.COLO_HD_TEXT, mode);
+      const disabled = env({ targetTypes: false, hdText });
+      assert.equal(disabled.COLO_TARGET_TYPES, '0');
+      assert.equal(disabled.COLO_HD_TEXT, mode);
+    }
+  }
+});
+
 test('quick moves and quick status effects are on unless turned off, and off leaves them to the game', () => {
   const env = settings => port.buildEnvironment(port.normalizeSettings(settings), 'disc', '/port');
   const saved = [process.env.COLO_QUICK_MOVES, process.env.COLO_FAST_STATUS];

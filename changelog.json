@@ -1,6 +1,8 @@
 {
   "beta": {
     "launcher": [
+      "Choose a palette for Move effectiveness or turn it off under Settings → Battles.",
+      "Turn Show Pokémon types on or off under Settings → Battles for Colosseum and XD.",
       "Under Gameplay → Shiny and Shadow Pokémon, turn on XD Shadow moves and optionally use XD’s damage rules in Colosseum.",
       "Fixed Windows builds failing immediately with \"No such file or directory\" when your Windows account name or game folder has an apostrophe in it.",
       "Fixed following animations for the game's own Hitmontop, Seedot, Spheal, Shellder, Golem, Hitmonlee and Unown models so they stay right side up and keep their shape when walking and running.",
@@ -57,6 +59,8 @@
       "Fixed a crash report on Linux and the Steam Deck when you closed the game with Stop in Steam, which 0.3.0 still showed. The launcher now runs from its own copy of about 300 MB in your cache folder, made the first time it opens after each update."
     ],
     "game": [
+      "See the type multiplier as you switch targets in Colosseum and XD, with a silver arrow in Colosseum and a pulsing outline in XD.",
+      "When you choose a move’s target in Colosseum or XD, each Pokémon’s types appear below its HP bar, including types added by Forest’s Curse and Trick-or-Treat. The badges follow your Text setting.",
       "When the game freezes, Send logs now shows if OpenGL was waiting to display a frame.",
       "Colosseum can now use all 18 XD Shadow moves with species-specific sets for the original encounters, the randomizer and the Story editor.",
       "If players start different battles at the same time in online co-op, the guest now disconnects so the host can finish the battle and the guest can rejoin afterward.",

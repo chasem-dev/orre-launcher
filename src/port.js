@@ -221,6 +221,8 @@ function normalizeSettings(input = {}, platform = process.platform, arch = gameA
     battleSpeed: battleSpeedSetting(input.battleSpeed),
     // In battle, Z (R1 or RB on other controllers) opens the moves and A, B, X or Y uses one at once; on unless turned off.
     quickMoves: input.quickMoves !== false,
+    targetTypes: input.targetTypes !== false,
+    targetEffectiveness: choiceSetting(input.targetEffectiveness, ['standard', 'colorblind', 'cyan', 'off'], 'standard'),
     // Status conditions and stat changes show over the move that caused them, and the battle moves on; on unless turned off.
     quickStatus: input.quickStatus !== false,
     // How Quick moves shows each move's button (src/prompts.js): as the controller or keyboard in use (auto), or one style.
@@ -543,6 +545,7 @@ const FEATURE_ENVIRONMENT = {
   playAs: ['COLO_CHOOSE_HERO', 'COLO_PLAYER', 'COLO_HERO_MODEL', 'COLO_HERO_VEHICLES'],
   battleSpeed: ['COLO_BATTLE_SPEED'],
   quickMoves: ['COLO_QUICK_MOVES', 'COLO_FAST_STATUS', 'SMS_BUTTON_PROMPTS', 'SMS_BUTTON_PROMPT_PAD'],
+  targetTypes: ['COLO_TARGET_TYPES', 'COLO_TARGET_EFFECTIVENESS'],
   hdText: ['COLO_HD_TEXT'],
   gbaLink: ['COLO_GBA_TRADE_ANYTIME']
 };
@@ -648,6 +651,10 @@ function buildEnvironment(settings, disc, root, { customTextures = null, pbrText
   if (settings.skipBattleAnimations) env.COLO_BATTLE_SPEED = 'skip';
   else if (settings.battleSpeed !== 1) env.COLO_BATTLE_SPEED = String(settings.battleSpeed);
   if (settings.quickMoves) env.COLO_QUICK_MOVES = '1';
+  env.COLO_TARGET_TYPES = settings.targetTypes === false ? '0' : '1';
+  // Settings are shared. The cyan arrow belongs to Colosseum, so XD keeps its standard palette.
+  env.COLO_TARGET_EFFECTIVENESS = game === 'xd' && settings.targetEffectiveness === 'cyan'
+    ? 'standard' : settings.targetEffectiveness || 'standard';
   if (settings.quickStatus) env.COLO_FAST_STATUS = '1';
   // The pictures themselves are the launcher's (main.js: SMS_BUTTON_PROMPT_DIR).
   env.SMS_BUTTON_PROMPTS = prompts.normalizeStyle(settings.buttonPrompts);
