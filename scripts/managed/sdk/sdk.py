@@ -49,7 +49,8 @@ def project(root):
     require(type(data["sdkVersion"]) is int and data["sdkVersion"] == API, f"Expected sdkVersion {API}")
     check_release(data["sdkRelease"])
     require(data["sdkRelease"] == VERSION, f"Expected SDK {VERSION}")
-    require(data["engine"] == "xd" and data["recipe"] == "game", "Expected the registered XD game recipe")
+    require(data["engine"] in ("xd", "colosseum") and data["recipe"] == "game",
+            "Expected a registered XD or Colosseum game recipe")
     require(isinstance(data["id"], str) and re.fullmatch(ID, data["id"]) and len(data["id"]) <= 64, "Invalid project id")
     require(isinstance(data["name"], str) and data["name"].strip() and len(data["name"]) <= 65
             and not re.search(r"[\x00-\x1f]", data["name"]), "Invalid project name")
@@ -63,9 +64,11 @@ def project(root):
         keys = inputs[phase]
         require(isinstance(keys, list) and all(isinstance(k, str) and k in SOURCES for k in keys)
                 and len(set(keys)) == len(keys), f"Invalid {phase} inputs")
-    require("xd" in inputs["play"] and "ultra" not in inputs["play"]
+    if data["engine"] == "colosseum":
+        require(inputs["play"] == inputs["build"] == ["colosseum"], "Colosseum requires its own US disc only")
+    require(data["engine"] in inputs["play"] and "ultra" not in inputs["play"]
             and set(inputs["build"]) >= set(inputs["play"] + inputs["check"]),
-            "Build inputs must cover check and play. Play needs XD and cannot require Ultra.")
+            "Build inputs must cover check and play. Play needs the selected engine disc and cannot require Ultra.")
     require(isinstance(data["outputs"], list), "Expected an outputs list")
     require(all(isinstance(name, str) and re.fullmatch(ASSET, name) for name in data["outputs"]),
             "Outputs must be data files in assets/")
@@ -128,13 +131,15 @@ def check_input(key):
 
 
 def verify_outputs(root, data):
-    exe = data["id"] + "-xd" + (".exe" if os.getenv("ORRE_WINDOWS") else "")
+    # Direct CLI verification runs outside campaign.sh, without its platform flag.
+    windows = os.getenv("ORRE_WINDOWS", "1" if os.name == "nt" else "")
+    exe = data["id"] + "-" + data["engine"] + (".exe" if windows else "")
     for name in [exe] + data["outputs"]:
         file = root / "preview" / name
         require(not file.is_symlink() and file.is_file() and file.stat().st_size, f"Missing preview/{name}. Run ./orre build.")
 
 
-def init(directory):
+def init(directory, engine="xd"):
     slug = directory.name
     require(re.fullmatch(ID, slug) and len(slug) <= 64 and not re.fullmatch(RESERVED, slug),
             "Use a lowercase project id, e.g. my-quest")
@@ -146,8 +151,8 @@ def init(directory):
     (directory / ".gitattributes").write_text("*.c text eol=lf\n*.h text eol=lf\n", encoding="utf-8")
     data = {
         "sdkVersion": API, "sdkRelease": VERSION, "id": slug, "name": slug.replace("-", " ").title(),
-        "version": "0.1.0", "status": "development", "engine": "xd", "recipe": "game",
-        "inputs": {"check": [], "build": ["xd"], "play": ["xd"]}, "outputs": [],
+        "version": "0.1.0", "status": "development", "engine": engine, "recipe": "game",
+        "inputs": {"check": [], "build": [engine], "play": [engine]}, "outputs": [],
     }
     (directory / "orre.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     (directory / ".gitignore").write_text(
@@ -196,20 +201,25 @@ def package(root, data):
 
 def main():
     check_release(VERSION)
-    cli = argparse.ArgumentParser(description="Orre SDK · XD campaigns")
+    cli = argparse.ArgumentParser(description="Orre SDK · XD and Colosseum campaigns")
     cli.add_argument("--version", action="version", version=f"Orre Launcher SDK {VERSION}")
-    cli.add_argument("action", choices=["validate", "init", "package", "check", "build", "play", "verify", "overlay"])
+    cli.add_argument("action", choices=["validate", "init", "package", "check", "build", "play", "verify", "overlay", "engine"])
     cli.add_argument("directory", nargs="?")
     cli.add_argument("work", nargs="?")
-    args = cli.parse_args()
+    cli.add_argument("--engine", choices=["xd", "colosseum"], help="Select the game host when creating a project")
+    args = cli.parse_intermixed_args()
+    require(args.engine is None or args.action == "init", "Only init accepts --engine")
     require(bool(args.work) == (args.action == "overlay"), "Only overlay requires a work directory")
     root = SDK.parent.parent
     if args.action == "init":
-        require(args.directory, "Usage: ./orre init <new-project-folder>")
-        return init(Path(args.directory).absolute())
+        require(args.directory, "Usage: ./orre init [--engine xd|colosseum] <new-project-folder>")
+        return init(Path(args.directory).absolute(), args.engine or "xd")
     if args.directory:
         root = Path(args.directory).resolve()
     data = project(root)
+    if args.action == "engine":
+        print(data["engine"])
+        return
     if args.action == "overlay":
         return overlay(root, data, Path(args.work))
     if args.action == "package":
@@ -223,7 +233,7 @@ def main():
     if args.action in ("play", "verify"):
         verify_outputs(root, data)
     if args.action == "validate":
-        print(f'{data["name"]} {data["version"]} · Orre SDK {data["sdkRelease"]} · XD campaign')
+        print(f'{data["name"]} {data["version"]} · Orre SDK {data["sdkRelease"]} · {"XD" if data["engine"] == "xd" else "Colosseum"} campaign')
     else:
         print(data["id"])
 

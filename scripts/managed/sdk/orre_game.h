@@ -21,7 +21,7 @@ typedef struct OrreGame {
     size_t count;
     const char *start;
     uint32_t field_floor; /* zero retains XD's original title and floors */
-    int (*update)(int free_to_walk); /* nonzero consumes the XD hero tick */
+    int (*update)(int free_to_walk); /* nonzero consumes the hero tick */
     void (*leave_floor)(void);
     void (*battle_return)(uint32_t encounter, uint32_t result);
     int (*render)(uint32_t layer, int pass); /* nonzero replaces the native pass */
@@ -29,7 +29,9 @@ typedef struct OrreGame {
     void (*mix)(int16_t *stereo, int frames);
 } OrreGame;
 
-/* Defined by src/game.c. Registration happens once before XD enters its DOL. */
+/* Defined by src/game.c. Registration happens once before the host enters its DOL.
+ * Colosseum supports the level registry, update and battle_return. Leave field_floor,
+ * leave_floor, render, hide_particles and mix zero for that target. */
 const OrreGame *orre_game(void);
 const OrreLevel *orre_level(const char *id);
 const OrreLevel *orre_current(void);

@@ -47,13 +47,13 @@ test('registration inspects only the exact public commit and preserves a disable
     await assert.rejects(register(first, project.repository, commit, () => response({ ...manifest, ...patch })), /Orre SDK/);
   const base = 'https://raw.githubusercontent.com/creator/my-quest/' + commit;
   assert.deepEqual(visited, [base + '/orre.json']);
-  assert.deepEqual(JSON.parse(JSON.stringify(next)), { revision: 5, projects: [{ ...old, commit }] });
+  assert.deepEqual(JSON.parse(JSON.stringify(next)), { revision: 5, projects: [{ ...old, commit, engine: 'xd' }] });
   await assert.rejects(register(first, project.repository, 'main', () => assert.fail('network')), /commit/);
   await assert.rejects(register(first, project.repository, commit, () => new Response(null, { status: 403 })), /403/);
 });
 
 test('invalid IDs, duplicates, credentials, unsupported releases and unsafe sources fail closed', () => {
-  for (const patch of [{ id: '../other' }, { id: 'xd' }, { id: 'con' }, { id: 'constructor' }, { enabled: 'false' },
+  for (const patch of [{ engine: 'other' }, { engine: null }, { id: '../other' }, { id: 'xd' }, { id: 'con' }, { id: 'constructor' }, { enabled: 'false' },
     { repository: 'file:///tmp/a.git' }, { repository: 'https://github.com@other.org/owner/project.git' },
     { repository: 'https://gitlab.com/x/../q.git' }, { repository: 'https://github.com/x/project.git?ref=main' },
     { commit: 'main' }, { sdkRelease: '2.0.0' }, { build: ['xd', 'xd'] }, { play: ['xd', 'ultra'] }]) {
@@ -131,4 +131,49 @@ test('optional paintings and logos resolve only to PNGs in the reviewed commit',
   assert.equal(images.background, null);
   for (const logo of ['https://elsewhere.org/image.png', '../private.png', 'x.svg'])
     assert.throws(() => catalog.validate({ revision: 1, projects: [{ ...project, logo }] }), /PNG/);
+});
+
+test('registered Colosseum campaigns require only GC6E01 and keep the engine fixed across updates', async t => {
+  const home = folder(t);
+  const { id, name, version, status, sdkRelease } = project;
+  const manifest = { id, name, version, status, sdkRelease, sdkVersion: 1, engine: 'colosseum', recipe: 'game',
+    inputs: { check: [], build: ['colosseum'], play: ['colosseum'] }, outputs: [] };
+  const add = current => register(current, project.repository, project.commit, () => response(manifest));
+  const { projects: [entry] } = await add({ revision: 1, projects: [] });
+  assert.equal(entry.engine, 'colosseum');
+  await assert.rejects(add(first), /changing engines/);
+  for (const patch of [{ build: ['colosseum', 'xd'] }, { play: ['xd'] }, { build: ['colosseum', 'ultra'] }])
+    assert.throws(() => catalog.validate({ revision: 2, projects: [{ ...entry, ...patch }] }), /image requirements/);
+
+  const campaign = expanded.create(entry);
+  const paths = campaign.folders(home);
+  const disc = path.join(home, 'Colosseum.iso');
+  const config = { game: 'colosseum', rom: disc, settings: {} };
+  fs.writeFileSync(disc, gcm('GC6E01', 1));
+  assert.equal(campaign.status(paths, config).canBuild, false);
+  fs.writeFileSync(disc, gcm());
+  const ready = campaign.status(paths, config);
+  assert.equal(ready.canBuild, true);
+  assert.deepEqual(Object.keys(ready.files), ['colosseum']);
+  const env = campaign.environment(paths, ready.files, true, 'linux', { ORRE_XD: 'unrelated', ORRE_ULTRA: 'private' });
+  assert.equal(env.ORRE_COLOSSEUM, disc);
+  assert.equal(env.ORRE_XD, undefined);
+  assert.equal(env.ORRE_ULTRA, undefined);
+
+  fs.mkdirSync(path.join(paths.root, '.git'), { recursive: true });
+  fs.writeFileSync(path.join(paths.root, '.git', 'HEAD'), entry.commit);
+  const file = path.join(paths.root, 'orre.json');
+  fs.writeFileSync(file, JSON.stringify(manifest));
+  const preview = path.join(paths.root, 'preview');
+  fs.mkdirSync(preview);
+  fs.writeFileSync(paths.marker, entry.commit);
+  const exe = host => path.join(preview, id + '-' + host + (process.platform === 'win32' ? '.exe' : ''));
+  fs.writeFileSync(exe('xd'), 'wrong game');
+  assert.equal(campaign.status(paths, config).installed, false);
+  fs.writeFileSync(exe('colosseum'), 'game');
+  assert.equal(campaign.status(paths, config).installed, true);
+  const update = expanded.create({ ...entry, commit: '2'.repeat(40) });
+  assert.equal(update.status(update.folders(home), config).needsUpdate, true);
+  fs.writeFileSync(file, JSON.stringify({ ...manifest, engine: 'xd' }));
+  assert.equal(campaign.status(paths, config).installed, false);
 });

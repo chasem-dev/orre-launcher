@@ -9,7 +9,7 @@ case ${1:-} in check|build|play) ;; *) exit 2 ;; esac
 orre_init "$1"
 if [[ $1 == play ]]; then
     orre_profile
-    disc=$(realpath "$ORRE_XD")
+    disc=$(realpath "$orre_disc")
     if [[ -n $ORRE_WINDOWS ]]; then disc=$(cygpath -m "$disc"); fi
     cd "$game"
     exec "./$exe" "$disc"
@@ -23,5 +23,6 @@ python3 -I -B "$sdk/sdk.py" overlay "$project" "$work"
 orre_sources
 if [[ $1 == check ]]; then exit 0; fi
 mkdir -p "$game"
-orre_python
+# C-only Colosseum campaigns on Windows use the bundled native tools directly.
+if [[ $orre_host != colosseum || -z $ORRE_WINDOWS ]]; then orre_python; fi
 orre_compile

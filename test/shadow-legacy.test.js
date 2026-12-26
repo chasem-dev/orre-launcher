@@ -156,7 +156,7 @@ test('Play requires every output but no project entry point', t => {
 });
 
 test('the first-party adapter cannot be assigned to a different revision or repository', () => {
-  for (const patch of [{ commit: 'f'.repeat(40) }, { repository: 'https://github.com/test/campaign.git' },
+  for (const patch of [{ engine: 'colosseum' }, { commit: 'f'.repeat(40) }, { repository: 'https://github.com/test/campaign.git' },
     { sdkRelease: '1.0.0-beta.1' }, { id: 'rogue' }])
     assert.throws(() => expanded.create({ ...shadow, ...patch }), /Invalid Orre Expanded/);
 });
@@ -191,4 +191,15 @@ test('the previous build prompts an upgrade across identical versions and never 
   assert.equal(status().installed, true);
   assert.equal(fs.readFileSync(save, 'utf8'), 'saved at Gateon');
   assert.equal(fs.readFileSync(marker, 'utf8'), old);
+});
+
+test('the bundled SDK starts Shadow Legacy with XD and its existing profile', { skip: process.platform === 'win32' }, t => {
+  const { config, paths, write } = fixture(t);
+  const exe = write(path.join(paths.root, 'preview', 'shadow-legacy-xd'),
+    '#!/bin/sh\nprintf "%s\\n" "$1" "$LEGACY_COLO_DISC" "$XDG_DATA_HOME"\n');
+  fs.chmodSync(exe, 0o755);
+  const env = legacy.environment(paths, legacy.status(paths, config).files, false);
+  const result = legacy.script(paths.root, env, 'play', (command, args, options) =>
+    require('node:child_process').execFileSync(command, args, { ...options, encoding: 'utf8' }));
+  assert.deepEqual(result.trimEnd().split('\n'), [config.rom, config.games.colosseum.rom, path.join(paths.profile, 'data')]);
 });

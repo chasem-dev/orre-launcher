@@ -18,11 +18,12 @@ async function register(current, repository, commit, fetch = globalThis.fetch) {
   }
   const manifest = JSON.parse(await read('orre.json'));
   const { id, name, version, status, sdkVersion, sdkRelease, engine, inputs } = manifest;
-  if (sdkVersion !== 1 || engine !== 'xd' || !sdkRelease)
-    throw new Error('Expected an XD campaign with a matching Orre SDK v1 release.');
+  if (sdkVersion !== 1 || !engine || !sdkRelease)
+    throw new Error('Expected an Orre SDK v1 game with an engine and SDK release.');
   const old = current.projects.find(entry => entry.id === id);
   if (old && old.repository !== repository) throw new Error('That ID is already assigned to another repository.');
-  const project = { id, repository, commit, enabled: old?.enabled ?? true, name, version, status, sdkRelease,
+  if (old && catalog.engineFor(old) !== engine) throw new Error('Use a new project ID when changing engines to keep saves separate.');
+  const project = { id, repository, commit, engine, enabled: old?.enabled ?? true, name, version, status, sdkRelease,
     build: inputs?.build, play: inputs?.play, description: old?.description,
     logo: old?.logo, background: old?.background };
   sdk.validate(manifest, project);

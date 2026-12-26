@@ -8,11 +8,17 @@ const url = 'https://raw.githubusercontent.com/chasem-dev/orre-launcher/main/pro
 const inputs = ['colosseum', 'xd', 'ultra'];
 const limit = 256 * 1024;
 const release = '1.0.0-beta.2';
+// Listings published before engine selection all use XD.
+function engineFor({ engine = 'xd' }) {
+  check(engine === 'xd' || engine === 'colosseum', 'unsupported engine');
+  return engine;
+}
+
 // This first-party adapter has executable generators. Extending it requires a
 // launcher change, even when someone approves a different revision in the catalog.
 function recipe(item) {
   if (item.id === 'shadow-legacy' || item.repository === 'https://git.softwareauralabs.com/chase/shadow-legacy.git') {
-    check(item.id === 'shadow-legacy' && item.repository === 'https://git.softwareauralabs.com/chase/shadow-legacy.git' &&
+    check(engineFor(item) === 'xd' && item.id === 'shadow-legacy' && item.repository === 'https://git.softwareauralabs.com/chase/shadow-legacy.git' &&
       item.commit === 'e6069c9bbfb9114682800ff7fb90115f5e1b1fe1' && item.sdkRelease === release,
       'Shadow Legacy needs a launcher-reviewed source revision');
     return 'shadow';
@@ -45,8 +51,10 @@ function rawBase(repository, commit) {
     : base + '/-/raw/' + commit;
 }
 
-function validInputs(keys) {
-  return Array.isArray(keys) && keys.length === new Set(keys).size && keys.includes('xd') &&
+function validInputs(keys, engine) {
+  if (!Array.isArray(keys)) return false;
+  if (engine === 'colosseum') return keys.length === 1 && keys[0] === engine;
+  return keys.length === new Set(keys).size && keys.includes(engine) &&
     keys.every(key => inputs.includes(key));
 }
 
@@ -64,7 +72,8 @@ function validate(catalog) {
     check(typeof item.version === 'string' && /^\d+\.\d+\.\d+$/.test(item.version), 'invalid campaign version');
     check(['development', 'early-access', 'stable'].includes(item.status), 'invalid status');
     recipe(item);
-    check(validInputs(item.build) && validInputs(item.play) && !item.play.includes('ultra') &&
+    const engine = engineFor(item);
+    check(validInputs(item.build, engine) && validInputs(item.play, engine) && !item.play.includes('ultra') &&
       item.play.every(key => item.build.includes(key)), 'invalid image requirements');
     check(item.description === undefined || (typeof item.description === 'string' && item.description.length <= 160),
       'invalid description');
@@ -133,4 +142,4 @@ async function refresh(file, current, fetch) {
   return next;
 }
 
-module.exports = { recipe, inputs, validId, rawBase, validate, cached, refresh, artwork };
+module.exports = { engineFor, recipe, inputs, validId, rawBase, validate, cached, refresh, artwork };

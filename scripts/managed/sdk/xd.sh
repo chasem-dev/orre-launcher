@@ -1,4 +1,4 @@
-# Orre SDK v1 XD engine, converter and toolchain pins. Sourced after orre_init.
+# Orre SDK v1 shared engine, converter and toolchain pins. Sourced after orre_init.
 ENGINE_REPO=${ORRE_ENGINE_REPO:-https://git.softwareauralabs.com/chase/pokemon-colosseum.git}
 ENGINE_REF=cc4466068cc5af88d174c65135f41f4985b2ac5a
 # 3DS converter, generation tables and CPKM writer matched to this engine.
@@ -7,6 +7,8 @@ LAUNCHER_REF=c8dae0cc97fa72fecd0a25bf5f603fc3a49719fb
 # The engine's patches/pkmn-xd-base.txt names this commit.
 XD_DECOMP_REPO=https://github.com/chasem-dev/Pokemon-XD-Decomp.git
 XD_DECOMP_REF=919b71308ac76bf788b5ad8b67c8f7830793eaf1
+COLO_DECOMP_REPO=https://github.com/chasem-dev/pkmn-colosseum.git
+COLO_DECOMP_REF=c2684d5dfc059603c7cb4c0063a9c383b5de8111
 NINJA_VERSION=1.13.2
 ZIG_VERSION=0.17.0.post0
 ART_PACKAGES=("numpy>=2,<3" "scipy>=1.13,<2" "pillow>=10.2,<13" "cairocffi>=1.7,<2")
@@ -68,15 +70,21 @@ orre_python() {
 
 # Sets COLO_GAME, DECOMP, COLO_CLANG, COLO_CLANG_INC and COLO_UNIT_CACHE for the engine's build.sh.
 orre_toolchain() {
-    [[ -n ${venv:-} ]] || orre_python
-    export COLO_GAME=xd
-    DECOMP=${XD_DECOMP:-}
+    [[ -n ${venv:-} || ( $orre_host == colosseum && -n $ORRE_WINDOWS ) ]] || orre_python
+    export COLO_GAME=$orre_host
+    if [[ $orre_host == colosseum ]]; then
+        DECOMP="$deps/pkmn-colosseum"
+        orre_fetch "$DECOMP" "$COLO_DECOMP_REPO" "$COLO_DECOMP_REF"
+        [[ -f "$DECOMP/build.ninja" ]] || (cd "$DECOMP" && python3 configure.py > /dev/null)
+    else
+        DECOMP=${XD_DECOMP:-}
+    fi
     if [[ -z $DECOMP ]]; then
         DECOMP="$deps/pkmn-xd"
         orre_fetch "$DECOMP" "$XD_DECOMP_REPO" "$XD_DECOMP_REF"
     fi
     # The engine reads the decomp's objdiff.json and build.ninja. Neither needs game files.
-    [[ -f "$DECOMP/objdiff.json" ]] || (cd "$DECOMP" && python3 configure.py > /dev/null)
+    [[ $orre_host != xd || -f "$DECOMP/objdiff.json" ]] || (cd "$DECOMP" && python3 configure.py > /dev/null)
     export DECOMP
     case "$(uname -s)" in
         MINGW*|MSYS*|CYGWIN*) ;;
@@ -111,7 +119,9 @@ orre_compile() {
     export JOBS=${JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
     exe_ext=
     if [[ -n $ORRE_WINDOWS ]]; then exe_ext=.exe; fi
-    engine_exe=xd$exe_ext
+    engine_exe=$orre_host$exe_ext
+    local host_objects='build/xd-game/host/*.o'
+    if [[ $orre_host == colosseum ]]; then host_objects='build/host/*.o'; fi
     target_exe=$exe
     # macOS: the engine's universal SDL2.framework and Apple's clang, as its own build.sh configures them.
     # Apple silicon also gets the Metal renderer, which XD draws with there (play.sh). Intel Macs keep OpenGL only, as on Linux.
@@ -136,7 +146,7 @@ orre_compile() {
         # One build at a time in the tree, from syncing the sources to installing the executable.
         orre_lock_fd 8
         # The engine's link step tracks only a few headers of the host code. Rebuild all of it (a few seconds) when any header changes.
-        step "sync build tree" python3 -B "$sdk/sync_tree.py" --invalidate 'build/xd-game/host/*.o' \
+        step "sync build tree" python3 -B "$sdk/sync_tree.py" --invalidate "$host_objects" \
             "$work" "$tree" "${engine_parts[@]}"
         if [[ $(uname) == Darwin ]]; then step "macOS libraries" env P="$tree" "$tree/tools/macos_deps.sh"; fi
         step "configure graphics" in_tree cmake -G Ninja -S ext/sms_gx -B build/sms_gx -DSMS_GX_VULKAN=OFF \

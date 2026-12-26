@@ -15,7 +15,13 @@ case $4 in
         here="$project/src"
         . "$sdk/campaign.sh"
         # The launcher has already validated the beta.2 manifest and exact pin.
-        orre_manifest() { echo shadow-legacy; }
+        orre_manifest() {
+            case $1 in
+                engine) echo xd ;;
+                build|play|verify) echo shadow-legacy ;;
+                *) return 2 ;;
+            esac
+        }
         orre_init "$1"
         LEGACY_WIN=$ORRE_WINDOWS
         winpath() { if [[ -n $LEGACY_WIN ]]; then cygpath -m "$1"; else echo "$1"; fi; }

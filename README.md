@@ -88,12 +88,12 @@ Maintainers choose the public campaigns and exact source revisions in [projects.
 From a launcher checkout with Node.js 22, run this command to register Shadow Legacy or refresh its entry. Substitute another public HTTPS clone URL and full commit for a different campaign.
 
 ```sh
-npm run register:project -- https://git.softwareauralabs.com/chase/shadow-legacy.git 3e73df0cc62b71a1b381134013dcffc53362536e
+npm run register:project -- https://git.softwareauralabs.com/chase/shadow-legacy.git e6069c9bbfb9114682800ff7fb90115f5e1b1fe1
 ```
 
-The command reads the public manifest at that commit without credentials. It updates the local catalog and increments its revision. It never runs project code or pushes changes. Supported hosts are GitHub, GitLab.com and git.softwareauralabs.com. New projects must use the Orre SDK 1.0.0-beta.2 `managed` XD recipe.
+The command reads the public manifest at that commit without credentials. It updates the local catalog and increments its revision. It never runs project code or pushes changes. Supported hosts are GitHub, GitLab.com and git.softwareauralabs.com. New projects use the Orre SDK 1.0.0-beta.2 `game` recipe. Set `engine` to `xd` or `colosseum` in the manifest. Colosseum campaigns require only the US revision 0 Colosseum disc for build and play. Older catalog entries default to XD. Keep the engine fixed for a given project ID so its save profile stays compatible.
 
-The launcher fetches the Git objects for the approved commit without checking out its files. The [bundled runner](scripts/managed/run.sh) stages only the [game registration](https://github.com/chasem-dev/orre-launcher-sdk/blob/ed7c0f77f3e0a1f5e46f9c73b4e0a73d7440b7af/docs/REGISTERING_GAMES.md) in `src/game.c`, headers and includes in `src/game/`, and supported assets in `src/assets/`. It ignores repository entry points, environment files and prebuilt games. The launcher supplies the SDK, build steps and play command. There is no manifest field for commands or startup hooks.
+The launcher fetches the Git objects for the approved commit without checking out its files. The [bundled runner](scripts/managed/run.sh) stages only the [game registration](https://github.com/chasem-dev/orre-launcher-sdk/blob/6a247ad9a61af564cb4f047caf3920c404d181c1/docs/REGISTERING_GAMES.md) in `src/game.c`, headers and includes in `src/game/`, and supported assets in `src/assets/`. It ignores repository entry points, environment files and prebuilt games. The launcher supplies the SDK, build steps and play command. There is no manifest field for commands or startup hooks.
 
 Shadow Legacy needs first-party asset generators and native checks. Its adapter accepts only the fixed repository, commit and source tree reviewed with this launcher. It uses those frozen Python, Node and native tools, skips all project shell scripts and the vendored SDK, and uses launcher-owned scripts for orchestration. Changing that source requires a launcher review and release. A catalog edit alone cannot authorize another project to run those tools.
 

@@ -4,7 +4,7 @@
 // and preview files, but the launcher owns the command, paths and environment.
 const fs = require('node:fs');
 const path = require('node:path');
-const { recipe } = require('./project-catalog');
+const { engineFor, recipe } = require('./project-catalog');
 
 function present(file) {
   const stat = fs.lstatSync(file, { throwIfNoEntry: false });
@@ -31,7 +31,7 @@ function validate(data, expected) {
       !Array.isArray(data.inputs?.check) || !data.inputs.check.every(key => expected.build.includes(key)) ||
       Object.keys(data.inputs).some(key => !['check', 'build', 'play'].includes(key)) ||
       data.id !== expected.id || data.name !== expected.name || data.version !== expected.version ||
-      data.status !== expected.status || data.engine !== 'xd' || data.recipe !== 'game' ||
+      data.status !== expected.status || data.engine !== engineFor(expected) || data.recipe !== 'game' ||
       !sameInputs(data.inputs?.build, expected.build) || !sameInputs(data.inputs?.play, expected.play) ||
       !Array.isArray(data.outputs) || new Set(data.outputs).size !== data.outputs.length ||
       !data.outputs.every(file => typeof file === 'string' && (shadow
@@ -42,7 +42,7 @@ function validate(data, expected) {
 }
 
 function complete(root, project) {
-  const exe = project.id + (process.platform === 'win32' ? '-xd.exe' : '-xd');
+  const exe = project.id + '-' + engineFor(project) + (process.platform === 'win32' ? '.exe' : '');
   return [exe, ...project.outputs].every(file => present(path.join(root, 'preview', file)));
 }
 

@@ -33,6 +33,13 @@ static int register_game(const OrreGame *game) {
     if (active_game || !game || game->api != ORRE_GAME_API || game->size < sizeof *game ||
         !game->id || strcmp(game->id, ORRE_GAME_ID) || !game->levels ||
         !game->count || game->count > 4096 || !game->start) return 0;
+#ifdef ORRE_COLOSSEUM_HOST
+    /* The first Colosseum target retains native scene, audio and rendering control. */
+    if (game->field_floor || game->leave_floor || game->render || game->hide_particles || game->mix) {
+        colo_log("Unsupported Colosseum callback. Use boot, field update and battle return only.\n");
+        return 0;
+    }
+#endif
     for (size_t i = 0; i < game->count; ++i) {
         const OrreLevel *level = &game->levels[i];
         if (!level->id || !*level->id || !level->load) return 0;
