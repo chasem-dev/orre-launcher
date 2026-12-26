@@ -10,11 +10,11 @@ button:focus-visible, select:focus-visible, .switch input:focus-visible + i { ou
 .topbar { flex: 0 0 62px; display: flex; align-items: center; gap: 38px; padding: 0 26px; background: #fffdf8; border-bottom: 1px solid #e8e3d8; }
 .brand { display: flex; align-items: center; gap: 9px; min-width: 180px; font-size: 15px; font-weight: 650; letter-spacing: -.02em; }
 .brand strong { font-weight: 800; }
-.brand-copy { display: grid; gap: 3px; }
+.brand-copy { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 3px; }
 .brand-name { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
-.version-summary { color: #eed3e7; font-size: 11px; font-weight: 500; letter-spacing: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.version-summary { overflow: hidden; text-overflow: ellipsis; color: #eed3e7; font-size: 11px; font-weight: 500; letter-spacing: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .version-line { display: flex; align-items: center; gap: 5px; }
-.copy-versions { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #eed3e7; opacity: .7; -webkit-app-region: no-drag; }
+.copy-versions { flex: none; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #eed3e7; opacity: .7; -webkit-app-region: no-drag; }
 .copy-versions:hover:enabled, .copy-versions:focus-visible { opacity: 1; background: #ffffff1f; }
 .copy-versions svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .copy-versions.copied { opacity: 1; color: #9be7a8; }

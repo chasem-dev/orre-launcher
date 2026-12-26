@@ -59,11 +59,39 @@ function create(campaign) {
     } catch { return false; }
   }
 
+  // Previous builds are display-only. An older marker can offer an update
+  // but never authorizes running a checkout outside the approved pin.
+  function previousBuild(paths) {
+    const managed = path.dirname(paths.root);
+    let entries;
+    try { entries = fs.readdirSync(managed, { withFileTypes: true }); } catch { return null; }
+    let last = null;
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name === source.commit || !/^[a-f0-9]{40}$/.test(entry.name)) continue;
+      const root = path.join(managed, entry.name);
+      const marker = path.join(root, 'preview', '.launcher-build');
+      try {
+        const time = fs.statSync(marker).mtimeMs;
+        if (last && time <= last.time) continue;
+        if (fs.readFileSync(marker, 'utf8') !== entry.name || game.gitRevision(root) !== entry.name) continue;
+        const manifest = JSON.parse(fs.readFileSync(path.join(root, 'orre.json'), 'utf8'));
+        if (manifest.id !== id || typeof manifest.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(manifest.version)) continue;
+        if (!sdk.complete(root, { id, outputs: [] })) continue;
+        last = { time, version: manifest.version, commit: entry.name };
+      } catch { /* Partial or removed installation. */ }
+    }
+    return last;
+  }
+
   function status(paths, config) {
+    const ready = installed(paths);
+    const previous = ready ? null : previousBuild(paths);
     const chosen = files(config);
     const discs = campaign.play.every(key => Boolean(chosen[key].file));
     return { id, name, title, hasArt: Boolean(campaign.logo || campaign.background), version: campaign.version, status: campaign.status, description: campaign.description,
-      files: chosen, installed: installed(paths), canBuild: campaign.build.every(key => Boolean(chosen[key].file)), discs };
+      installedVersion: ready ? campaign.version : previous?.version || null,
+      installedCommit: ready ? source.commit : previous?.commit || null, availableCommit: source.commit,
+      needsUpdate: Boolean(previous), files: chosen, installed: ready, canBuild: campaign.build.every(key => Boolean(chosen[key].file)), discs };
   }
 
   function environment(paths, selected, building, platform = process.platform, base = process.env) {

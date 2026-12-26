@@ -372,6 +372,10 @@ function loadConfig() {
     // Full screen, maximized or normal: the launcher's window opens the way it was left.
     launcherWindow: windowMode.normalize(saved.launcherWindow)
   };
+  // An installer downloaded directly from a preview starts on that channel.
+  // Always respect an explicit choice, including a switch back to Stable.
+  const preview = updateChannel.previewBuild(app.getVersion());
+  if (!portableRoot && preview && !saved.settings?.updateChannel) config.settings.updateChannel = preview.channel;
   if (config.installId !== saved.installId) {
     try { saveConfig(); } catch (error) { log(`Could not save preferences: ${error.message}`); }
   }
@@ -5427,8 +5431,8 @@ function requireProject() {
   return project;
 }
 
-// Resolve the catalog once before the first Play screen. Never swap a running
-// build's checkout, or fetch project code as part of a catalog refresh.
+// Check on startup and manual refresh. A running build keeps its exact
+// project and checkout even if a catalog download finishes in the meantime.
 async function loadProjects() {
   const file = path.join(app.getPath('userData'), 'expanded-catalog.json');
   let list = bundledProjects;
@@ -5437,6 +5441,7 @@ async function loadProjects() {
     try { list = await catalog.refresh(file, list, (...args) => net.fetch(...args)); }
     catch (error) { log(`Using the saved Orre Expanded catalog. ${error.message}`); }
   }
+  if (operation || active) return;
   projects = list.projects.filter(item => item.enabled).map(expanded.create);
   if (!projects.some(item => item.id === config.expandedId)) {
     config.legacySelected = false;
@@ -5643,33 +5648,40 @@ function markChangelogSeen() {
 function setupAppUpdater() {
   const url = process.env.COLO_LAUNCHER_UPDATE_URL;
   const bundledFeed = fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'));
-  const releasesPage = `https://github.com/${updateChannel.REPOSITORY}/releases/latest`;
+  const releasesPage = portable.releasesPage(portableRoot ? app.getVersion() : '');
+  function registerCheck(check) {
+    ipcMain.handle('check-app-update', async () => {
+      if (!operation && !active) projectsReady = projectsReady.then(loadProjects);
+      const [result] = await Promise.all([check(), projectsReady]);
+      return result;
+    });
+  }
   ipcMain.handle('open-releases-page', () => shell.openExternal(releasesPage));
   // The updater would replace a portable launcher with the installer build.
   if (portableRoot) {
-    appUpdate = { ...portable.updateNotice(app.getVersion(), null), kind: 'portable' };
     const check = async () => {
       try {
-        const response = await net.fetch(`https://api.github.com/repos/${updateChannel.REPOSITORY}/releases/latest`,
-          { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) });
-        if (response.ok) {
-          const before = appUpdate.state;
-          const notice = portable.updateNotice(app.getVersion(), (await response.json())?.tag_name);
-          appUpdate = { ...notice, kind: 'portable', version: notice.latest || null };
-          broadcast('app-update', appUpdate);
-          if (appUpdate.state === 'available' && before !== 'available') log(appUpdate.message);
-        }
-      } catch (_) { /* offline, or GitHub's hourly limit: keep the last notice */ }
+        const notice = await portable.checkUpdate(app.getVersion(), (...args) => net.fetch(...args));
+        appUpdate = { ...notice, kind: 'portable', version: notice.latest || null };
+      } catch (error) {
+        if (appUpdate.state !== 'available')
+          appUpdate = { state: 'error', kind: 'portable', message: 'Could not check for portable launcher updates.' };
+        log(`Portable update check failed: ${error.message}`);
+      }
+      broadcast('app-update', appUpdate);
       return appUpdate;
     };
-    if (app.isPackaged) check();
-    ipcMain.handle('check-app-update', check);
+    if (app.isPackaged) {
+      check();
+      setInterval(check, 30 * 60 * 1000);
+    }
+    registerCheck(check);
     ipcMain.handle('download-app-update', () => shell.openExternal(releasesPage));
     return;
   }
   if (!app.isPackaged || (!url && !bundledFeed) || (process.platform === 'linux' && !process.env.APPIMAGE)) {
     appUpdate = { state: 'unconfigured', kind: 'none', message: app.isPackaged ? 'Launcher updates are unavailable for this install.' : 'Launcher updates come with new releases.' };
-    ipcMain.handle('check-app-update', () => appUpdate);
+    registerCheck(() => appUpdate);
     ipcMain.handle('download-app-update', () => { throw new Error('This launcher doesn\'t update itself. Download a new one from the releases page.'); });
     return;
   }
@@ -5704,7 +5716,7 @@ function setupAppUpdater() {
   // At once: the window reads appUpdate as it loads, and is sent each change after.
   check();
   setInterval(check, 30 * 60 * 1000);
-  ipcMain.handle('check-app-update', () => checkAppUpdate());
+  registerCheck(checkAppUpdate);
   ipcMain.handle('download-app-update', async () => {
     if (appUpdate.state === 'ready' || appUpdate.state === 'downloading') return appUpdate;
     if (appUpdate.state !== 'available') throw new Error('No launcher update is waiting to download. Check for updates first.');

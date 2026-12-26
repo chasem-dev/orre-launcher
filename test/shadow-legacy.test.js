@@ -160,3 +160,35 @@ test('the first-party adapter cannot be assigned to a different revision or repo
     { sdkRelease: '1.0.0-beta.1' }, { id: 'rogue' }])
     assert.throws(() => expanded.create({ ...shadow, ...patch }), /Invalid Orre Expanded/);
 });
+
+test('the previous build prompts an upgrade across identical versions and never authorizes play', async t => {
+  const { config, paths, outputs, write, manifest } = fixture(t);
+  const old = '0e0b76b312c8f805a52ff1cd90deeca795eca3ea';
+  const previous = path.join(path.dirname(paths.root), old);
+  const save = write(path.join(paths.profile, 'data', 'campaign.sav'), 'saved at Gateon');
+  const status = () => legacy.status(paths, config);
+  write(path.join(previous, '.git', 'HEAD'), old);
+  write(path.join(previous, 'orre.json'), JSON.stringify(manifest));
+  write(path.join(previous, 'preview', process.platform === 'win32' ? 'shadow-legacy-xd.exe' : 'shadow-legacy-xd'), 'old');
+  assert.equal(status().needsUpdate, false, 'unfinished checkout');
+  const marker = write(path.join(previous, 'preview', '.launcher-build'), old);
+  assert.equal(status().installedCommit, old);
+  assert.equal(status().availableCommit, shadow.commit);
+  assert.equal(status().installedVersion, status().version);
+  assert.equal(status().needsUpdate, true);
+  assert.equal(status().installed, false);
+  await assert.rejects(legacy.play(paths, config, {}), /Build/);
+  t.mock.method(require('../src/usum-rom'), 'validate', file => ({ file, ultra: true }));
+  config.usumRom = path.join(paths.root, 'Ultra Moon.3ds');
+  await assert.rejects(legacy.build(paths, config, { run: async () => { throw new Error('Interrupted'); } }), /Interrupted/);
+  assert.equal(status().needsUpdate, true);
+  await legacy.build(paths, config, { run: async (_command, args) => {
+    assert.equal(args.at(-2), shadow.commit);
+    outputs();
+  } });
+  assert.equal(status().installedCommit, shadow.commit);
+  assert.equal(status().needsUpdate, false);
+  assert.equal(status().installed, true);
+  assert.equal(fs.readFileSync(save, 'utf8'), 'saved at Gateon');
+  assert.equal(fs.readFileSync(marker, 'utf8'), old);
+});

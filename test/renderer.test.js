@@ -2245,3 +2245,71 @@ test('Expanded arrows switch registered projects and only request the selected p
   assert.equal(get('legacy-ultra-row').hidden, true);
   assert.equal(get('game-art').dataset.active, 'legacy');
 });
+
+function expandedUpdate() {
+  const data = state();
+  data.config.legacySelected = true;
+  data.repoReady = false;
+  data.shadowLegacy = { files: { colosseum: {}, xd: {}, ultra: {} }, installed: false, discs: true,
+    needsUpdate: true, canBuild: true, installedVersion: '0.1.0', installedCommit: '0e0b76b', availableCommit: '3e73df0' };
+  return data;
+}
+
+test('Expanded offers the approved game update on Play and Settings without updating a Classic', async () => {
+  const data = expandedUpdate(), ui = await renderer(data);
+  await tick();
+  const el = id => ui.elements.get(id);
+  assert.match(el('version-summary').textContent, /Shadow Legacy v0.1.0 · 0e0b76b/);
+  assert.match(el('installed-game-version').textContent, /0e0b76b/);
+  assert.match(el('available-game-version').textContent, /3e73df0/);
+  assert.match(el('play').textContent, /Update & play/);
+  assert.equal(el('update-chip').hidden, false);
+  await ui.click('update-chip');
+  assert.equal(el('legacy-setup').open, true);
+  assert.equal(el('legacy-build').textContent, 'Update only');
+  assert.equal(el('legacy-play').textContent, 'Update & play');
+  el('legacy-setup').close();
+  let plays = 0, builds = 0;
+  ui.window.colo.playShadowLegacy = async () => { plays++; };
+  ui.window.colo.buildShadowLegacy = async () => {
+    builds++;
+    Object.assign(data.shadowLegacy, { installed: true, needsUpdate: false, installedCommit: '3e73df0' });
+  };
+  await ui.click('play');
+  assert.equal(plays, 1);
+  await ui.click('update-port');
+  await tick();
+  assert.equal(builds, 1);
+  assert.ok(ui.calls.includes('checkAppUpdate'));
+  assert.equal(el('update-chip').hidden, true);
+  assert.match(el('version-summary').textContent, /3e73df0/);
+  assert.equal(el('available-game-version-row').hidden, true);
+  assert.equal(ui.calls.some(call => call[0] === 'updatePort'), false);
+});
+
+test('refresh discovers a campaign update, asks for missing images and offers the right portable download', async () => {
+  const data = expandedUpdate();
+  data.portable = true;
+  Object.assign(data.shadowLegacy, { needsUpdate: false, installed: true, canBuild: false });
+  const ui = await renderer(data);
+  await tick();
+  const el = id => ui.elements.get(id);
+  assert.equal(el('update-chip').hidden, true);
+  ui.window.colo.checkAppUpdate = async () => Object.assign(data.shadowLegacy, { needsUpdate: true, installed: false });
+  await ui.click('check-updates');
+  await tick();
+  assert.match(el('update-chip').title, /Shadow Legacy update available/);
+  await ui.click('play');
+  assert.equal(el('legacy-setup').open, true);
+  assert.equal(el('legacy-play').disabled, true);
+  el('legacy-setup').close();
+  data.appUpdate = { state: 'available', kind: 'portable', version: '0.7.1-pr764.1090', message: 'New preview' };
+  await ui.click('update-port');
+  await tick();
+  assert.equal(el('update-modal').open, true);
+  assert.equal(el('update-modal-title').textContent, 'Update the launcher');
+  assert.equal(el('update-both-row').hidden, true);
+  assert.match(el('update-note').textContent, /portable .exe/);
+  await ui.click('update-primary');
+  assert.ok(ui.calls.includes('openReleasesPage'));
+});

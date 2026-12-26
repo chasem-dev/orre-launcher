@@ -77,6 +77,10 @@ On **Play**, choose **Orre Expanded** for the fan-made Shadow Legacy campaign, t
 
 The launcher builds a [pinned Shadow Legacy revision](projects.json) with its own copy of the [Orre Launcher SDK](https://github.com/chasem-dev/orre-launcher-sdk) and verifies the executable and declared assets before enabling Play. Players coming from an earlier preview need to build once in the new location. The campaign lives in `shadow-legacy/profile/data/campaign.sav` in the launcher's data folder. Back it up separately from the two GameCube memory cards, especially before updating early access builds. A rebuild leaves the profile in place.
 
+The launcher checks approved projects when it opens and when you press the refresh button. If the selected campaign has a different approved build, choose **Update & play** or open **•••** for **Update only**. Settings shows the installed and available revisions even when the version numbers match. Updates use your existing profile. A new Shadow Legacy revision requires the corresponding launcher update first.
+
+Windows portable previews follow their own pull request or Beta channel. Choose **Update ready**, download the new portable executable, close the launcher and open the new file beside your existing `Colosseum-Launcher-Portable` folder. Earlier portable builds need that first download by hand.
+
 ### Maintaining Orre Expanded
 
 Maintainers choose the public campaigns and exact source revisions in [projects.json](projects.json). An SDK project never lists itself. Players cannot add a URL. The launcher uses the approved commit until a maintainer changes it.

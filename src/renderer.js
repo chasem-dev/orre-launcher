@@ -851,7 +851,7 @@ function showWizardStep(data) {
   $('home-title').classList.toggle('visually-hidden', ready);
   const story = chosenGame(data).id === 'xd'
     ? 'Return to Orre and uncover the mystery of Shadow Lugia.' : 'Take on Cipher and rescue the Shadow Pokémon.';
-  $('home-description').textContent = legacySelected ? data.shadowLegacy.description || 'An Orre Expanded campaign.'
+  $('home-description').textContent = legacySelected ? data.shadowLegacy.needsUpdate ? campaignUpdate(data.shadowLegacy) : data.shadowLegacy.description || 'An Orre Expanded campaign.'
     : ready
     ? downloadTextures ? 'Set up HD visuals to finish setup.'
       : !data.binaryReady ? `This version of the game is not set up yet. Prepare & play gets it ready and starts it, or ▾ Prepare only gets it ready for later.`
@@ -883,7 +883,8 @@ function showWizardStep(data) {
   $('choose-repo-settings').hidden = data.portable;
   for (let step = 1; step <= 3; step++)
     $(`setup-step-${step}`).hidden = ready || step !== wizardStep;
-  if (legacySelected) $('play').textContent = legacyPlayable(data) ? '▶  Play' : 'Set up ' + data.shadowLegacy.name;
+  if (legacySelected) $('play').textContent = data.shadowLegacy.needsUpdate ? '↻  Update & play'
+    : legacyPlayable(data) ? '▶  Play' : 'Set up ' + data.shadowLegacy.name;
   else if (ready) $('play').textContent = downloadTextures
     ? setupPending || data.active?.label === 'Install HD textures' ? 'Setting up…' : 'Finish HD setup'
     : !data.binaryReady ? '▶  Prepare & play'
@@ -900,6 +901,16 @@ function showWizardStep(data) {
         : data.repoReady ? 'Download build tools' : 'Download setup files'
         : wizardStep === 2 ? data.romReady ? 'Continue' : 'Choose disc image' : 'Begin setup';
   }
+}
+
+function campaignVersion(version, commit) {
+  return version ? 'v' + version + (commit ? ' · ' + commit.slice(0, 7) : '') : 'Not installed';
+}
+
+function campaignUpdate(legacy) {
+  const from = campaignVersion(legacy.installedVersion, legacy.installedCommit);
+  const to = campaignVersion(legacy.version, legacy.availableCommit);
+  return `${legacy.name} update available. ${from} → ${to}. Your saves carry over.`;
 }
 
 function legacyPlayable(data) {
@@ -930,16 +941,17 @@ function campaignArtwork(legacy) {
 function renderLegacy(data) {
   const legacy = data.shadowLegacy;
   $('game-legacy').disabled = !legacy || Boolean(data.active) || setupPending;
-  if (legacySelected && legacyPlayable(data)) $('play').setAttribute('aria-label', 'Play ' + legacy.name);
+  if (legacySelected && legacy.needsUpdate) $('play').setAttribute('aria-label', 'Update and play ' + legacy.name);
+  else if (legacySelected && legacyPlayable(data)) $('play').setAttribute('aria-label', 'Play ' + legacy.name);
   else $('play').removeAttribute('aria-label');
-  $('legacy-manage').hidden = !legacySelected || !legacyPlayable(data);
+  $('legacy-manage').hidden = !legacySelected || !(legacyPlayable(data) || legacy.needsUpdate);
   $('legacy-manage').disabled = $('game-legacy').disabled;
   if (!legacy) return;
   const shadow = legacy.id === 'shadow-legacy';
   const stage = { 'early-access': 'Early access', development: 'In development', stable: 'Stable' }[legacy.status];
   $('legacy-badge').textContent = 'Fan-made campaign · ' + stage;
-  $('expanded-state').textContent = stage.toUpperCase();
-  $('expanded-description').textContent = legacy.description || '';
+  $('expanded-state').textContent = legacy.needsUpdate ? 'UPDATE AVAILABLE' : stage.toUpperCase();
+  $('expanded-description').textContent = legacy.needsUpdate ? campaignUpdate(legacy) : legacy.description || '';
   $('legacy-title').textContent = legacy.title;
   $('expanded-name').textContent = $('expanded-mark').textContent = legacy.name;
   $('game-legacy').setAttribute('aria-label', legacy.name + ' · ' + stage);
@@ -957,16 +969,23 @@ function renderLegacy(data) {
     $(`legacy-${id}`).textContent = file ? 'Change' : 'Choose';
     $(`legacy-${id}`).disabled = Boolean(data.active);
   }
-  $('legacy-build').textContent = legacy.installed ? 'Rebuild' : 'Build only';
-  $('legacy-play').textContent = legacy.installed ? 'Play ' + legacy.name : 'Build & play';
+  $('legacy-build').textContent = legacy.needsUpdate ? 'Update only' : legacy.installed ? 'Rebuild' : 'Build only';
+  $('legacy-play').textContent = legacy.needsUpdate ? 'Update & play' : legacy.installed ? 'Play ' + legacy.name : 'Build & play';
   $('legacy-build').disabled = Boolean(data.active) || !legacy.canBuild;
   $('legacy-play').disabled = Boolean(data.active) || !(legacy.installed ? legacy.discs : legacy.canBuild);
-  $('legacy-note').textContent = !shadow
+  $('legacy-note').textContent = legacy.needsUpdate
+    ? legacy.canBuild ? 'Updating builds the approved revision on this computer.' : 'Choose the required images above to update.'
+    : !shadow
     ? legacy.installed ? legacy.discs ? 'Ready to play.' : 'Choose the required GameCube disc images to play.'
       : 'The first build downloads the tools and approved campaign source. You can stop and resume the build.'
     : legacy.installed
     ? legacy.discs ? 'Ready to play. Press A or Space at the title to begin, or X or V to resume.' : 'Choose both GameCube discs to play.'
     : 'The first build downloads the tools and game source, then prepares all 807 Pokémon and the scenery. Plan for about 15 GB of free space. You can stop and resume the build.';
+}
+
+function showCampaignFiles() {
+  showPage('play');
+  return openLegacySetup();
 }
 
 async function openLegacySetup() {
@@ -1057,7 +1076,7 @@ function renderActivity(active) {
   if (usumNote) $('usum-note').textContent = usumNote;
   if (current) { renderPbrBanner({ ...current, active }); renderUsumBanner({ ...current, active }); }
   $('task-status').textContent = active ? taskName(active.label)
-    : legacySelected ? legacyPlayable(current) ? 'Ready to play' : 'Finish setup to play'
+    : legacySelected ? current.shadowLegacy.needsUpdate ? 'Update ready' : legacyPlayable(current) ? 'Ready to play' : 'Finish setup to play'
     : current?.binaryReady && needsTextureDownload(current) ? 'HD setup needed'
     : current?.game.needsUpdate && current.config.completedSetup ? 'Update ready'
     : $('page-home').classList.contains('ready-mode') ? 'Ready to play' : 'Finish setup to play';
@@ -1352,7 +1371,8 @@ function refresh(data) {
   $('settings-repo-path').textContent = config.repo;
   $('settings-repo-path').title = config.repo;
   $('choose-location').disabled = Boolean(data.active);
-  $('update-port').disabled = !data.repoReady || Boolean(data.active);
+  $('update-port').disabled = (!legacySelected && !data.repoReady) || Boolean(data.active) || checkingUpdates;
+  $('update-port').textContent = legacySelected ? 'Update ' + data.shadowLegacy.name : 'Update game';
   $('rom-path').textContent = data.romError || config.rom || 'No file selected';
   $('rom-path').title = data.romError || config.rom;
   $('rom-path').classList.toggle('rom-error', Boolean(data.romError));
@@ -1364,7 +1384,7 @@ function refresh(data) {
   $('play').disabled = Boolean(data.active) || setupPending;
   renderPlayMenu(data);
   for (const button of document.querySelectorAll('[data-setup-back]')) button.disabled = Boolean(data.active) || setupPending;
-  $('build').hidden = !data.binaryReady || !data.romReady;
+  $('build').hidden = legacySelected || !data.binaryReady || !data.romReady;
   $('rebuild-note').hidden = $('build').hidden;
   $('build').disabled = Boolean(data.active);
   const gb = bytes => (Math.ceil(bytes / 1e8) / 10).toFixed(1);
@@ -1390,26 +1410,33 @@ function refresh(data) {
   renderAppUpdate(data.appUpdate);
   renderUpdateUi();
   const installedVersion = data.binaryReady ? data.game.installedVersion : null;
-  const gameVersion = installedVersion || (data.binaryReady ? 'Version unavailable' : 'Not installed');
-  const versionLabel = legacySelected ? data.shadowLegacy.name + ' v' + data.shadowLegacy.version
+  const campaign = legacySelected ? data.shadowLegacy : null;
+  const gameVersion = campaign ? campaignVersion(campaign.installedVersion, campaign.installedCommit)
+    : installedVersion || (data.binaryReady ? 'Version unavailable' : 'Not installed');
+  const available = campaign ? campaignVersion(campaign.version, campaign.availableCommit) : data.game.availableVersion;
+  const versionLabel = campaign ? campaign.name + ' ' + gameVersion
     : `Game ${installedVersion || (data.binaryReady ? 'version unavailable' : 'not installed')}`;
   $('version-summary').textContent = `Launcher v${data.game.launcherVersion} · ${versionLabel}`;
+  $('version-summary').title = $('version-summary').textContent;
   $('copy-versions').disabled = false;
   $('launcher-version').textContent = `v${data.game.launcherVersion}`;
   $('installed-game-version').textContent = gameVersion;
-  $('available-game-version-row').hidden = installedVersion === data.game.availableVersion;
-  $('available-game-version').textContent = data.game.availableVersion;
+  $('available-game-version-row').hidden = gameVersion === available;
+  $('available-game-version').textContent = available;
   $('tool-version').textContent = data.game.toolVersion;
   $('tool-version-note').textContent = [data.tools.mode === 'own' ? 'Your MSYS2' : data.tools.ready || data.tools.privateInstalled ? 'Downloaded' : 'Not downloaded',
     data.game.installedToolVersion && data.game.installedToolVersion !== data.game.toolVersion
       ? `Game built with ${data.game.installedToolVersion}` : ''].filter(Boolean).join(' · ');
-  $('game-update-note').textContent = !data.binaryReady
+  $('game-update-note').textContent = campaign
+    ? campaign.needsUpdate ? campaignUpdate(campaign)
+      : campaign.installed ? `${campaign.name} ${gameVersion} is installed.` : `Set up ${campaign.name} ${available} to play.`
+    : !data.binaryReady
     ? `Game ${data.game.availableVersion} will be installed during setup.` : data.game.needsUpdate
     ? `Game ${data.game.availableVersion} is ready to set up. Your current version stays available until setup succeeds.`
     : 'Your game is up to date.';
-  $('play-installed').hidden = !data.binaryReady || (!data.game.needsUpdate && !needsTextureDownload(data));
+  $('play-installed').hidden = legacySelected || !data.binaryReady || (!data.game.needsUpdate && !needsTextureDownload(data));
   $('play-installed').disabled = Boolean(data.active) || !data.romReady || setupPending;
-  $('play-previous').hidden = !data.game.previousReady;
+  $('play-previous').hidden = legacySelected || !data.game.previousReady;
   $('play-previous').disabled = Boolean(data.active);
   for (const part of document.querySelectorAll('.save-slots-part')) part.hidden = !data.saveSlotsSupported;
   renderSaveSlots(data.saveSlots || [], Boolean(data.active));
@@ -2268,6 +2295,25 @@ for (const [id, method] of Object.entries({
 })) $(id).addEventListener('click', () => action(method));
 // Update game (Settings) builds the new game and stays in the launcher.
 async function updateOnly() {
+  if (legacySelected) {
+    if (checkingUpdates) return;
+    const id = current.shadowLegacy.id;
+    if (!await checkForUpdates()) return;
+    if (!legacySelected || current.shadowLegacy.id !== id || current.active) return;
+    const campaign = current.shadowLegacy;
+    if (updatePlan().launcher) return openUpdateModal();
+    if (!campaign.installed) {
+      if (!campaign.needsUpdate || !campaign.canBuild) return showCampaignFiles();
+      setConsoleFollowing(true);
+      await action('buildShadowLegacy');
+      if (current.shadowLegacy?.id === id && current.shadowLegacy.installed)
+        setMessage(`Updated ${campaign.name} to ${campaignVersion(campaign.version, campaign.availableCommit)}. Your saves carry over.`);
+    } else {
+      setMessage(current.appUpdate?.state === 'error' ? current.appUpdate.message
+        : `${campaign.name} matches this launcher's approved build (${campaignVersion(campaign.version, campaign.availableCommit)}).`);
+    }
+    return;
+  }
   await action('updatePort');
   if (current.binaryReady && !current.game.needsUpdate && !current.active)
     setMessage(`Updated to game ${current.game.installedVersion || current.game.availableVersion}. Play whenever you're ready.`);
@@ -3111,7 +3157,10 @@ $('open-setup-guide').addEventListener('click', () => openSetupGuide());
 
 $('play').addEventListener('click', () => {
   if (choosingGame) return;
-  if (legacySelected) return legacyPlayable(current) ? playLegacy() : openLegacySetup();
+  if (legacySelected) {
+    const update = current.shadowLegacy.needsUpdate && current.shadowLegacy.canBuild;
+    return legacyPlayable(current) || update ? playLegacy() : openLegacySetup();
+  }
   if (wizardStep === 0) {
     if (current.setupGuideDue) openSetupGuide('play');
     else if (!askBeforePlay() && !offerSteam()) runWizardAction('launchGame');
@@ -3476,15 +3525,18 @@ async function checkForUpdates() {
   if (checkingUpdates) return;
   checkingUpdates = true;
   $('check-updates').disabled = true;
+  $('update-port').disabled = true;
   $('check-updates').classList.add('checking');
   try {
     await window.colo.checkAppUpdate();
     await Promise.all([sync(), loadUpdateChannels()]);
+    return true;
   } catch (error) { showError(error); }
   finally {
     checkingUpdates = false;
     $('check-updates').classList.remove('checking');
     $('check-updates').disabled = false;
+    $('update-port').disabled = !current || (!legacySelected && !current.repoReady) || Boolean(current.active);
   }
 }
 
@@ -3531,7 +3583,7 @@ function renderUpdateUi() {
   resumeUpdate();
   const plan = updatePlan();
   const item = U().chip(current, plan, updateFlow);
-  $('update-chip').hidden = !item || (legacySelected && !plan.launcher && !updateFlow);
+  $('update-chip').hidden = !item;
   if (item) {
     $('update-chip-label').textContent = item.label;
     $('update-chip').title = item.title;
@@ -3539,10 +3591,11 @@ function renderUpdateUi() {
   }
   if ($('update-modal').open) drawUpdateModal();
   // the card: once a launch, when an update is there, updates aren't automatic and nothing else is showing
-  const quiet = !legacySelected && !document.querySelectorAll('.launcher-modal[open]').length && !current.active && !setupPending && wizardStep === 0;
-  if (!updateCardShown && !updateSnoozed && !updateFlow && U().hasUpdate(plan) && !current.config.settings.autoUpdate && current.config.completedSetup && quiet)
+  const quiet = !document.querySelectorAll('.launcher-modal[open]').length && !current.active && !setupPending && (legacySelected || wizardStep === 0);
+  if (!updateCardShown && !updateSnoozed && !updateFlow && U().hasUpdate(plan) &&
+      (legacySelected ? plan.launcher?.kind === 'portable' : !current.config.settings.autoUpdate && current.config.completedSetup) && quiet)
     showUpdateCard(plan);
-  else if (updateCardOpen() && (updateFlow || !U().hasUpdate(plan))) $('update-card').hidePopover();
+  else if (updateCardOpen() && (updateFlow || !U().hasUpdate(plan) || $('update-card-title').textContent !== U().summary(plan))) $('update-card').hidePopover();
 }
 
 // A popover has no open property: it matches :popover-open.
@@ -3578,6 +3631,8 @@ $('update-card-now').addEventListener('click', () => { $('update-card').hidePopo
 
 // The window: an offer when nothing is under way (context: null, 'play', or the Online page's words), else the steps.
 function openUpdateModal(context = null) {
+  const plan = updatePlan();
+  if (!updateFlow && plan.campaign && !plan.launcher) return showCampaignFiles();
   updateModal = { mode: null, context };
   if (updateCardOpen()) $('update-card').hidePopover();
   drawUpdateModal();
@@ -3686,14 +3741,17 @@ async function startUpdate() {
   const plan = updatePlan();
   if (!U().hasUpdate(plan)) { closeUpdateModal(false); return; }
   if (plan.launcher?.kind === 'portable') { closeUpdateModal(false); await window.colo.openReleasesPage(); return; }
-  const other = updateBoth.get() && current.otherGame ? { id: current.otherGame.id, name: current.otherGame.name } : null;
-  updateFlow = { phase: plan.launcher ? 'launcher' : 'game', launcher: plan.launcher && { from: plan.launcher.from, to: plan.launcher.to },
+  if (plan.campaign && !plan.launcher) return showCampaignFiles();
+  const other = !plan.expanded && updateBoth.get() && current.otherGame ? { id: current.otherGame.id, name: current.otherGame.name } : null;
+  updateFlow = { expanded: plan.expanded, phase: plan.launcher ? 'launcher' : 'game', launcher: plan.launcher && { from: plan.launcher.from, to: plan.launcher.to },
     game: plan.game && { to: plan.game.to }, laterGame: plan.laterGame, resumed: false, waiting: false, started: false, other };
   updateModal.context = null;
   if (!$('update-modal').open) openUpdateModal();
   renderUpdateUi();
   if (!plan.launcher) { await updateGameNow(); return; }
-  updateStore.set({ from: plan.launcher.from, to: plan.launcher.to, game: plan.game?.to || null, laterGame: plan.laterGame, ...(other ? { other } : {}) });
+  // On restart the selected campaign rechecks the catalog and offers
+  // its own build. The Classics continuation would build the wrong game.
+  if (!plan.expanded) updateStore.set({ from: plan.launcher.from, to: plan.launcher.to, game: plan.game?.to || null, laterGame: plan.laterGame, ...(other ? { other } : {}) });
   if (current.appUpdate?.state === 'available') {
     const value = await window.colo.downloadAppUpdate();
     if (value?.state) { current.appUpdate = value; renderAppUpdate(value); }
@@ -3782,6 +3840,7 @@ function resumeUpdate() {
   const saved = updateStore.get();
   if (!saved) return;
   updateStore.clear();
+  if (legacySelected) return;
   const flow = { phase: 'game', launcher: { from: saved.from, to: saved.to }, game: saved.game ? { to: saved.game } : null,
     laterGame: Boolean(saved.laterGame), resumed: true, waiting: false,
     other: saved.other?.id && saved.other?.name ? { id: String(saved.other.id), name: String(saved.other.name) } : null };

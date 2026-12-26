@@ -1,6 +1,9 @@
 {
   "beta": {
     "launcher": [
+      "Orre Expanded shows updates for the selected campaign, with installed and available builds in Settings and Update & play on the title screen.",
+      "Windows portable previews now check their own release channel and take you to the correct download when an update is ready.",
+      "A fresh installation of a preview follows its own update channel unless you already chose another one.",
       "Rebuild Shadow Legacy to fix a Windows crash when loading certain rooms and battle arenas.",
       "Shadow Legacy early access ends after Chapter 3, and you can keep exploring and save for the next chapter.",
       "Rebuild Shadow Legacy to prevent a crash during Lux’s battle in the Overhang concert.",
