@@ -21,7 +21,7 @@ let state = null;          // { game, data, versions, active, takesEdits }
 let visible = false, loading = null, view = 'places';
 let room = null, openAreas = new Set(), shadowId = null, addedShadow = null, shopId = null;
 const fieldSelection = { spots: 0, tms: 1, chests: 1 };
-const fieldView = () => Object.hasOwn(fieldSelection, view);
+const fieldView = () => view === 'rewards' || Object.hasOwn(fieldSelection, view);
 let open = null;           // the member whose fields are shown: { card, key, k }
 let showing = 'disc';      // the teams shown: 'disc' (the disc's, as the version changes them) or 'run' (the save's run, read-only)
 const cardStates = new Map(), unlinked = new Set();
@@ -38,6 +38,7 @@ const fields = member => member && { species: member.species, level: member.leve
 // (two paired teams match whether or not one has a Pokémon made a Shadow Pokémon: the team after it's snagged hasn't)
 const matchFields = member => member && { ...fields(member), shadowMoves: member.addShadow ? undefined : member.shadowMoves, addShadow: undefined };
 const clone = value => JSON.parse(JSON.stringify(value));
+const clamp = (value, low, high) => Math.max(low, Math.min(high, Math.round(Number(value) || 0)));
 const newId = () => `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const selectedKey = () => `orre-story-editor-${state?.game}`;
 const roomKey = () => `orre-story-room-${state?.game}`;
@@ -56,11 +57,12 @@ function baseStatus() {
   if (!state) return '';
   const version = current();
   if (!state.takesEdits) return 'This version of the game can\'t play story edits yet. Update the game (Play page) to play with them.';
+  if (state.data.later?.rewards === false && version?.summary?.rewards) return 'Update XD on the Play page to use your saved Mt. Battle rewards.';
   if (state.data.later?.extras === false) return 'Update the game on the Play page to use battle quotes, shiny opponents, chests, TMs and Poké Spots. Your edits are still saved.';
   if (!version) return 'Your first change starts a version of your own. Until then, the game plays as it does on the disc.';
   const { trainers, shadows, shops, prices } = version.summary || { trainers: 0, shadows: 0, shops: 0, prices: 0 };
   const parts = [plural(trainers, 'trainer'), `${shadows} Shadow Pokémon`, plural(shops, 'shop'), ...(prices ? [plural(prices, 'price')] : [])];
-  for (const [field, label] of [['quotes', 'trainer with quotes'], ['chests', 'chest'], ['tms', 'TM'], ['spots', 'Poké Spot']]) {
+  for (const [field, label] of [['quotes', 'trainer with quotes'], ['chests', 'chest'], ['tms', 'TM'], ['spots', 'Poké Spot'], ['rewards', 'Mt. Battle reward']]) {
     const n = version.summary?.[field];
     if (n) parts.push(field === 'quotes' ? `${plural(n, 'trainer')} with quotes` : plural(n, label));
   }
@@ -79,7 +81,7 @@ async function load() {
       const next = await window.colo.storyEditor();
       const sameDisc = state && state.game === next.game && state.data.trainers.length === next.data.trainers.length;
       state = next;
-      if (view === 'spots' && !state.data.spots.length) view = 'places';
+      if (fieldView() && !state.data[view]?.length) view = 'places';
       prepare();   // The same disc can have different packs, moves and items after a settings change.
       if (!sameDisc) { cardStates.clear(); unlinked.clear(); open = null; shadowId = null; addedShadow = null; shopId = null; room = null; }
       const remembered = localStorage.getItem(selectedKey());
@@ -166,7 +168,7 @@ function prepare() {
       ? `<optgroup label="${state.data.game === 'xd' ? 'XD' : 'Colosseum'}'s Pokémon">${speciesOptions(state.data.species)}</optgroup>`
         + laterGroups.map(([label, list]) => `<optgroup label="${escape(label)}">${speciesOptions(list)}</optgroup>`).join('')
       : speciesOptions(state.data.species),
-    visitors: speciesOptions(listed(species).filter(each => each.id !== 413 && each.id !== 414)),
+    fieldSpecies: speciesOptions(listed(species).filter(each => each.id !== 413 && each.id !== 414)),
     chestItems: itemOptions(state.data.items.filter(item => [1, 2, 3, 4, 6].includes(item.kind)), later.items, true),
     moves: '<option value="0">—</option>' + sorted(listed(moves).filter(move => !move.shadow)).map(move => `<option value="${move.id}">${escape(move.name)}</option>`).join(''),
     shadowMoves: '<option value="0">—</option>' + sorted(moves.filter(move => move.shadow)).map(move => `<option value="${move.id}">${escape(move.name)}</option>`).join(''),
@@ -308,12 +310,17 @@ const shadowEdited = id => Boolean(current()?.shadows[id]) && !same(fields(state
 function editable() {
   let version = current();
   if (version) return version;
-  version = { id: newId(), name: uniqueName(NEW_NAME), created: Date.now(), updated: Date.now(), trainers: {}, shadows: {}, shops: {}, prices: {}, quotes: {}, chests: {}, tms: {}, spots: {} };
+  version = newVersion();
   state.versions.push(version);
   currentId = version.id;
   if (!state.active) state.active = version.id;   // a first version is the one played
   renderBar();
   return version;
+}
+
+function newVersion() {
+  return { id: newId(), name: uniqueName(NEW_NAME), created: Date.now(), updated: Date.now(),
+    trainers: {}, shadows: {}, shops: {}, prices: {}, quotes: {}, chests: {}, tms: {}, spots: {}, rewards: {} };
 }
 
 function uniqueName(base) {
@@ -404,15 +411,15 @@ function teamsNote() {
 
 function renderViews() {
   for (const button of document.querySelectorAll('#story-views [data-view]')) {
-    if (button.dataset.view === 'spots') button.hidden = !state.data.spots.length;
+    if (['spots', 'rewards'].includes(button.dataset.view)) button.hidden = !state.data[button.dataset.view].length;
     const on = button.dataset.view === view;
     button.setAttribute('aria-selected', String(on));
     button.classList.toggle('on', on);
   }
-  const counts = { chests: state.data.chests.length, spots: state.data.spots.length, tms: state.data.tms.length, places: state.data.places?.reduce((n, area) => n + area.rooms.reduce((m, place) => m + place.cards.length, 0), 0) || 0,
+  const counts = { chests: state.data.chests.length, spots: state.data.spots.length, rewards: state.data.rewards.length, tms: state.data.tms.length, places: state.data.places?.reduce((n, area) => n + area.rooms.reduce((m, place) => m + place.cards.length, 0), 0) || 0,
     shadows: Object.keys(state.data.shadows).length + (runOn() ? runExtraShadows().length : addedShadows().length), shops: state.data.shops.filter(shop => !shop.locked).length };
   for (const [name, count] of Object.entries(counts)) { const small = document.querySelector(`#story-views [data-view="${name}"] small`); if (small) small.textContent = count; }
-  $('story-search').placeholder = fieldView() ? { chests: 'Search places or items', tms: 'Search TMs or moves', spots: 'Search spots or Pokémon' }[view] : view === 'places' ? 'Search trainers or Pokémon' : view === 'shadows' ? 'Search Shadow Pokémon' : 'Search shops or items';
+  $('story-search').placeholder = fieldView() ? { chests: 'Search places or items', tms: 'Search TMs or moves', spots: 'Search spots or Pokémon', rewards: 'Search rewards or Pokémon' }[view] : view === 'places' ? 'Search trainers or Pokémon' : view === 'shadows' ? 'Search Shadow Pokémon' : 'Search shops or items';
 }
 
 const speciesName = id => lookup.species.get(id)?.name || '?';
@@ -429,7 +436,7 @@ function renderList() {
   const list = $('story-list'), scroll = list.scrollTop, q = query();
   if (view === 'places') list.innerHTML = q ? searchHtml(q) : treeHtml();
   else if (view === 'shadows') list.innerHTML = shadowListHtml(q);
-  else if (fieldView()) list.innerHTML = fieldListHtml(q);
+  else if (fieldView()) list.innerHTML = (view === 'rewards' ? '<h3 class="se-group">On the disc</h3>' : '') + fieldListHtml(q);
   else list.innerHTML = shopListHtml(q);
   list.scrollTop = scroll;
 }
@@ -522,13 +529,16 @@ function shopListHtml(q) {
   }).join('')}`).join('');
 }
 
-// The three field lists use the same navigation and reset. A spot without an edit uses
+// The field lists use the same reset. A spot without an edit uses
 // the player's normal draw, which may include more than the disc's three visitors.
 const fieldOriginal = entry => view === 'spots' ? entry.species.map(species => ({ species }))
+  : view === 'rewards' ? { species: entry.species, level: entry.level }
   : view === 'chests' ? { item: entry.item, count: entry.count } : entry.move;
-const visitorName = pick => pick.pack && lookup.species.get(pick.species)?.pack !== pick.pack ? 'Missing pack' : speciesName(pick.species);
+const missingPack = pick => pick.pack && lookup.species.get(pick.species)?.pack !== pick.pack;
+const pickName = pick => missingPack(pick) ? 'Missing pack' : speciesName(pick.species);
 function fieldLabel(value) {
-  if (view === 'spots') return value.map(visitorName).join(', ');
+  if (view === 'spots') return value.map(pickName).join(', ');
+  if (view === 'rewards') return `${pickName(value)} · Lv. ${value.level}`;
   if (view === 'chests') return `${lookup.items.get(value.item)?.name || 'Unavailable item'} × ${value.count}`;
   return lookup.moves.get(value)?.name || 'Unavailable move';
 }
@@ -539,11 +549,41 @@ function fieldListHtml(q) {
     const edit = current()?.[view]?.[entry.id], original = fieldLabel(fieldOriginal(entry));
     const title = fieldTitle(entry), label = edit ? fieldLabel(edit) : view === 'spots' ? 'Usual visitors' : original;
     if (q && !`${title} ${original} ${label}`.toLowerCase().includes(q)) return '';
+    if (view === 'rewards') return `<button class="pokedex-entry se-entry" type="button" data-field-entry="${entry.id}">
+      ${sprite(entry.species)}<span class="pokedex-entry-label"><span>${escape(entry.name)}</span>
+      <small>${escape(original)}</small></span></button>`;
     const on = entry.id === fieldSelection[view];
     return `<button class="pokedex-entry se-entry${on ? ' selected' : ''}" type="button" data-field-entry="${entry.id}" aria-selected="${on}">
       <span class="pokedex-entry-label"><span>${escape(title)}${edit ? '<i class="se-dot" title="Edited"></i>' : ''}</span>
       <small>${escape(label)}</small></span></button>`;
   }).join('') || '<p class="helper pokedex-empty">No matches.</p>';
+}
+
+function rewardHtml(entry) {
+  const edit = current()?.rewards?.[entry.id], value = edit || entry;
+  const enabled = !missingPack(value) && lookup.species.has(value.species) && speciesAvailable(value.species);
+  const name = escape(entry.name);
+  return `<article class="se-member se-reward" data-reward="${entry.id}" aria-label="${name}">
+    <header><strong>${name}</strong>
+      <button class="subtle se-small" type="button" data-field-action="reset" aria-label="Reset ${name}"${edit ? '' : ' disabled'}>Reset</button>
+    </header>
+    <div class="se-reward-sprite">${missingPack(value) ? '' : sprite(value.species, ' big')}</div>
+    <label><span class="se-label">Reward Pokémon</span>
+      <select data-field-change="species" aria-label="${name} Pokémon">
+        ${enabled ? '' : `<option disabled value="">${escape(pickName(value))} (off)</option>`}${options.fieldSpecies}
+      </select><!--value:${enabled ? value.species : ''}--></label>
+    <label><span class="se-label">Level</span>
+      <input type="number" min="1" max="100" data-field-change="level" aria-label="${name} level" value="${value.level}"></label>
+    ${enabled ? '' : '<p class="helper">Your usual reward applies until you enable this Pokémon’s generation or pack.</p>'}
+  </article>`;
+}
+
+function rewardsHtml() {
+  return fillValues(`<div class="se-room-head"><h2>Mt. Battle rewards</h2></div>
+    <p class="helper se-intro">After clearing all 100 battles, you can pick one of these three Pokémon.</p>
+    <div class="se-rewards">${state.data.rewards.map(rewardHtml).join('')}</div>
+    <p class="helper">Changing only the level keeps your run’s usual Pokémon. A replacement overrides randomized gifts and knows its own moves at the chosen level.</p>
+    ${state.data.later?.rewards === false ? '<p class="helper">Update XD on the Play page to play with these rewards.</p>' : ''}`);
 }
 
 function fieldHtml() {
@@ -558,9 +598,9 @@ function fieldHtml() {
     const picks = edit || [];
     body = `<p class="helper">Each Pokémon you add has an equal chance to visit, even with More Poké Spot Pokémon off. Bonsly and Munchlax keep their special visits. Changes apply to the next draw.</p>
       <ul class="se-shop">${picks.map((pick, i) => `<li class="se-shop-item">${sprite(pick.species)}
-        <span class="se-shop-name">${escape(visitorName(pick))}${speciesAvailable(pick.species) ? '' : ' (off)'}</span>
+        <span class="se-shop-name">${escape(pickName(pick))}${speciesAvailable(pick.species) ? '' : ' (off)'}</span>
         <button type="button" class="subtle se-small" data-field-action="remove" data-index="${i}">Remove</button></li>`).join('')}</ul>
-      <div class="se-shop-add"><select aria-label="Visitor to add" data-visitor>${options.visitors}</select>
+      <div class="se-shop-add"><select aria-label="Visitor to add" data-visitor>${options.fieldSpecies}</select>
         <button type="button" data-field-action="add"${picks.length >= 32 ? ' disabled' : ''}>Add visitor</button></div>
       <p class="helper">${picks.length} of 32 visitors selected. Without an enabled visitor, this spot uses your usual settings.</p>`;
   } else if (view === 'chests') {
@@ -582,11 +622,21 @@ function fieldHtml() {
 }
 
 function changeField(target) {
-  const id = fieldSelection[view], entry = state.data[view].find(each => each.id === id);
+  const card = target.closest('[data-reward]');
+  const id = card ? Number(card.dataset.reward) : fieldSelection[view];
+  const entry = state.data[view].find(each => each.id === id);
   const action = target.dataset.fieldAction, original = fieldOriginal(entry);
   let value = current()?.[view]?.[id];
   if (action === 'reset') value = null;
-  else if (view === 'spots') {
+  else if (view === 'rewards') {
+    if (target.dataset.fieldChange === 'level') {
+      value = { ...(value || original), level: clamp(target.value, 1, 100) };
+    } else {
+      const species = Number(target.value), pack = lookup.species.get(species)?.pack;
+      if (!species) return;
+      value = { species, ...(pack ? { pack } : {}), level: (value || original).level };
+    }
+  } else if (view === 'spots') {
     value = [...(value || [])];
     if (action === 'add') {
       const species = Number($('story-detail').querySelector('[data-visitor]').value), pack = lookup.species.get(species)?.pack;
@@ -605,8 +655,19 @@ function changeField(target) {
   const entries = editable()[view];
   if (!value || (view !== 'spots' && same(value, original))) delete entries[id];
   else entries[id] = value;
-  renderDetail();
+  if (card && target.dataset.fieldChange === 'level') {
+    // A blur commits the level. Keep the other controls in place for the next click or Tab.
+    target.value = value.level;
+    card.querySelector('[data-field-action="reset"]').disabled = !entries[id];
+  } else if (card) {
+    card.outerHTML = fillValues(rewardHtml(entry));
+    focusReward(id);
+  } else renderDetail();
   changed();
+}
+
+function focusReward(id) {
+  $('story-detail').querySelector(`[data-reward="${id}"] select`)?.focus();
 }
 
 function renderDetail() {
@@ -614,6 +675,7 @@ function renderDetail() {
   const detail = $('story-detail');
   if (view === 'places') detail.innerHTML = roomHtml(lookup.rooms.get(room));
   else if (view === 'shadows') detail.innerHTML = addedShadow && !runOn() ? addedShadowHtml(addedShadow) : shadowHtml(shadowId);
+  else if (view === 'rewards') detail.innerHTML = rewardsHtml();
   else if (fieldView()) detail.innerHTML = fieldHtml();
   else detail.innerHTML = shopId === null ? `<div class="se-empty"><p>Choose a shop to change what it sells and what each item costs.</p><p class="helper">${escape(PRICE_NOTE)}</p></div>`
     : shopHtml(state.data.shops.find(shop => shop.id === shopId), true);
@@ -1075,7 +1137,6 @@ function onTrainerChange(event) {
   const partner = linkedPartner(trainer, k), member = memberToChange(trainer, k);
   if (!member) return;
   const number = value => value === '' ? null : Number(value);
-  const clamp = (value, low, high) => Math.max(low, Math.min(high, Math.round(Number(value) || 0)));
   let redraw = false;
   switch (field) {
     case 'species': {
@@ -1371,6 +1432,7 @@ function wire() {
     const shadow = target.closest('[data-shadow]'), addedBtn = target.closest('[data-added-shadow]'), shop = target.closest('[data-shop-entry]');
     const entry = target.closest('[data-field-entry]');
     if (entry) {
+      if (view === 'rewards') { focusReward(entry.dataset.fieldEntry); return; }
       fieldSelection[view] = Number(entry.dataset.fieldEntry);
       renderList();
       renderDetail();
@@ -1450,7 +1512,7 @@ function wire() {
   });
   $('story-name').addEventListener('change', () => renderBar());
   $('story-new').addEventListener('click', () => {
-    const version = { id: newId(), name: uniqueName(NEW_NAME), created: Date.now(), updated: Date.now(), trainers: {}, shadows: {}, shops: {}, prices: {}, quotes: {}, chests: {}, tms: {}, spots: {} };
+    const version = newVersion();
     state.versions.push(version);
     selectVersion(version.id);
     changed();

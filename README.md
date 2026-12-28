@@ -175,6 +175,8 @@ Expand **Battle quotes** on a trainer to edit their opening, victory and defeat 
 
 In XD, **Poké Spots** lets you pick up to 32 equally likely visitors per spot. This overrides the usual pool for new visits. Munchlax and Bonsly keep their special visits. Reset a spot to use your normal settings again.
 
+In XD, **Mt. Battle rewards** shows all three choices side by side. Set each Pokémon’s species and level (1–100) independently. After clearing all 100 battles, you still pick one Pokémon. Changing only the level keeps the original starter’s special moves or your run’s randomized species. Replacing the species overrides randomized gifts for that choice and gives it its own moves at the chosen level. **Reset** restores your run’s usual choice at level 5. If a required generation or pack is off, the edit stays saved and the usual choice applies until you enable it.
+
 Every change is saved as you make it, in a version: keep as many as you like, and turn on **Play with this version** for the one the story plays with. With none chosen, the game plays as the disc has it. **Export** saves a version as a file to share, and **Import** (or dropping a file on the page) adds one someone shared. Your edits take the place of a randomized run's choices, and online battles don't use them.
 
 ### Online battles
