@@ -64,6 +64,8 @@
       "Fixed a crash report on Linux and the Steam Deck when you closed the game with Stop in Steam, which 0.3.0 still showed. The launcher now runs from its own copy of about 300 MB in your cache folder, made the first time it opens after each update."
     ],
     "game": [
+      "Game Corner menus and idle slot machines use less processing time in Colosseum and XD.",
+      "In XD, Duking now names the Pokémon you’ll actually receive when gifts are randomized.",
       "Fixed More Shadow Pokémon giving Wakin an extra Shadow Pokémon before you can get Poké Balls in Phenac City.",
       "When the game freezes, Send logs now shows if OpenGL was waiting to display a frame.",
       "All 18 Shadow moves can use attack and hit effects from your XD disc, independently of the damage setting.",
