@@ -78,7 +78,7 @@ try {
       for (const [id, data] of files) {
         fs.writeFileSync(path.join(temporary, `${id}.dat`), heroField.buildFieldModel(data, people, { more }));
         try {
-          fs.writeFileSync(path.join(temporary, `${id}.pkx`), heroSnag.buildSnagModel(data, snag, { throwXd, cameraScale: heroSnag.CAMERA_SCALE[id] }));
+          fs.writeFileSync(path.join(temporary, `${id}.pkx`), heroSnag.buildSnagModel(data, snag, { throwXd, cameraScale: heroSnag.CAMERA_SCALE[id], keepReadyStance: id === 'wes' }));
           snags.push(id);
         } catch (error) { failed[id] = String(error?.message || error); }
       }
