@@ -75,6 +75,7 @@
       "Fixed a crash report on Linux and the Steam Deck when you closed the game with Stop in Steam, which 0.3.0 still showed. The launcher now runs from its own copy of about 300 MB in your cache folder, made the first time it opens after each update."
     ],
     "game": [
+      "Fixed Rui wearing a different outfit in the overworld than in cutscenes with HD models on in Colosseum.",
       "Make Battle Revolution assets now keeps finished Pokémon and retries unfinished ones with fewer workers if a conversion stops unexpectedly.",
       "Fixed mixed capitalization in battle and summary screens when using XD Shadow moves in Colosseum.",
       "Fixed More Shadow Pokémon giving Wakin an extra Shadow Pokémon before you can get Poké Balls in Phenac City.",
