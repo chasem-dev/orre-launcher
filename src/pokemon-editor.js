@@ -36,7 +36,7 @@
   function speciesInfo(id) {
     if (!session) return { abilities: [], gender: T.GENDER.none, learnset: [] };
     const pack = session.packById.get(id);
-    if (pack) return { gender: pack.gender, abilities: pack.abilities, learnset: [] };
+    if (pack) return { gender: pack.gender, abilities: pack.abilities, learnset: pack.learnset || [] };
     const b = battle(), gen6 = b.generations?.[6]?.species?.[id], gen4 = b.generations?.[4]?.species?.[id], own = b.species?.[id];
     const gen7 = b.generations?.[7]?.species?.[id];
     if (id >= 792 && id <= 887) return gen7 || { abilities: [], gender: T.GENDER.none, learnset: [] };
@@ -49,6 +49,11 @@
   }
 
   function movesOf() {
+    const moves = generationMoves();
+    return receiver().gen89 ? [...moves, ...(battle().editorMoves || [])] : moves;
+  }
+
+  function generationMoves() {
     const b = battle(), r = receiver();
     if (r.gen7Moves) return b.generations?.[7]?.moves || b.generations?.[6]?.moves || b.generations?.[4]?.moves || b.moves || [];
     if (r.gen6Moves) return b.generations?.[6]?.moves || b.generations?.[4]?.moves || b.moves || [];
@@ -102,7 +107,7 @@
 
   const speciesName = id => session?.byId.get(id)?.name || `#${id}`;
   const learnset = id => new Map([...(speciesInfo(id)?.learnset || []), ...(receiver().fairyType ? (battle().fairy?.learnsets?.[id] || []) : [])]);
-  const moveGen = () => (receiver().gen6Moves || rules() >= 6 ? 6 : receiver().laterMoves || rules() >= 4 ? 4 : 3);
+  const moveGen = () => (receiver().gen7Moves || rules() >= 7 ? 7 : receiver().gen6Moves || rules() >= 6 ? 6 : receiver().laterMoves || rules() >= 4 ? 4 : 3);
   const maxPpOf = (move, ppUps) => (move?.pp ? Math.floor(move.pp * (5 + ppUps) / 5) : null);
 
   function updateFooter() {
@@ -833,7 +838,7 @@
       : (r.gen6Moves || catalog.battleRules >= 6) ? (b.generations?.[6]?.moves || b.generations?.[4]?.moves || b.moves || [])
       : (r.laterMoves || catalog.battleRules >= 4) ? (b.generations?.[4]?.moves || b.moves || [])
         : (b.moves || []);
-    const moveById = new Map(primaryMoves.map(m => [m.id, m]));
+    const moveById = new Map([...primaryMoves, ...(b.editorMoves || [])].map(m => [m.id, m]));
     for (const list of [b.generations?.[7]?.moves, b.generations?.[6]?.moves, b.generations?.[4]?.moves, b.fairy?.moves, b.moves]) {
       for (const m of list || []) if (!moveById.has(m.id)) moveById.set(m.id, m);
     }

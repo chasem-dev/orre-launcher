@@ -157,7 +157,29 @@ function defaultSpeciesInfo(colosseumId, { gen6Stats = false } = {}) {
   };
 }
 
+const editorMoves = new Map(generations.editorMoves.map(move => [move.id, move]));
+
+// The disc catalog is cached and shared with the team builder. Keep these
+// changes local to the editor and keep saved moves readable when disabled.
+function editorBattleData(battle, enabled) {
+  const result = { ...battle, editorMoves: generations.editorMoves };
+  if (!enabled) return result;
+  const current = battle.generations?.[7] || battle.generations?.[6] || battle.generations?.[4] || battle;
+  const moves = (current.moves || []).map(move => {
+    switch (move.id) {
+      case 100: return { ...move, priority: -6, doc: 'Switches the user out late in the turn.' };
+      case 229: return { ...move, power: 50, doc: 'Clears hazards, binding and Leech Seed. Raises Speed by 1 on a hit.' };
+      case 336: return { ...move, sound: true, doc: "Raises the Attack of the user and its ally by 1." };
+      case generations.colosseumMove(718): return { ...move, power: 120 }; // Multi-Attack
+      default: return move;
+    }
+  });
+  result.generations = { ...battle.generations, 7: { ...current, moves } };
+  return result;
+}
+
 function defaultMovePp(colosseumId) {
+  if (editorMoves.has(colosseumId)) return editorMoves.get(colosseumId).pp;
   const national = colosseumId >= 358 ? colosseumId - 3 : colosseumId;
   if (colosseumId >= GEN7_MOVES[0]) return gen7.moves[national]?.pp || 0;
   if (colosseumId >= GEN6_MOVES[0]) return gen6.moves[national]?.pp || fairy.newMoves[national]?.pp || 0;
@@ -319,6 +341,7 @@ function moveAllowed(colosseumId, { receiver = {}, originalMoves = new Set() } =
   if (within(LATER_MOVES, colosseumId)) return Boolean(receiver.laterMoves || receiver.gen6Moves);
   if (FAIRY_MOVES.includes(colosseumId)) return Boolean(receiver.gen6Moves || receiver.fairyType);
   if (within(GEN6_MOVES, colosseumId)) return Boolean(receiver.gen6Moves);
+  if (editorMoves.has(colosseumId)) return Boolean(receiver.gen89);
   if (within(GEN7_MOVES, colosseumId)) return Boolean(receiver.gen7Moves);
   return false;
 }
@@ -424,7 +447,8 @@ function applyEdit(ctx, place, identity, changes, options = {}) {
     const id = typeof item === 'number' ? item : Number(item.id);
     if (!id) continue;
     if (!moveAllowed(id, { receiver, originalMoves: origNormalIds }))
-      throw new Error(FAIRY_MOVES.includes(id)
+      throw new Error(editorMoves.has(id) ? 'Turn on Gen 8/9 moves, items, and move changes under Settings → Later generations to teach that move.'
+        : FAIRY_MOVES.includes(id)
         ? 'Turn on Gen 6 types, Generation 5 and 6 Pokémon, or X and Y battle rules under Settings → Later generations to teach that move.'
         : within(GEN7_MOVES, id)
           ? 'Turn on Generation 7 Pokémon or Sun and Moon battle rules under Settings → Later generations to teach that move.'
@@ -729,5 +753,5 @@ module.exports = {
   variantOf, writeVariant, VARIANT_AT,
   BALLS, GROWTH, SHADOW_MOVES, SHADOW_MOVE_NAMES, XD_BONSLY_COLO,
   isShadowMove, shadowMoveName, isShiny, statsOf, genderRatioOf, defaultSpeciesInfo, defaultMovePp,
-  personalityFor, readSlot, applyEdit, fallbackBattleData
+  personalityFor, readSlot, applyEdit, fallbackBattleData, editorBattleData
 };

@@ -111,6 +111,7 @@ const ITEM_GROUPS = [
   ['balls', 'Game Corner Poké Balls', 'an updated game'],
   ['mega', 'Mega Stones', 'X and Y (Gen 6) battle rules or later, or the Mega Evolution rule'],
   ['z', 'Z-Crystals', 'Sun and Moon (Gen 7) battle rules, or the Z-Moves rule'],
+  ['gen9', 'Gen 8/9 held items', 'the Gen 8/9 moves, items, and move changes setting'],
   ['gen7', 'Generation 7 items', 'Sun and Moon (Gen 7) battle rules, or the Gen 7 items rule'],
   ['mints', 'Nature mints', 'the Nature mints switch (Settings → Gameplay)']
 ];

@@ -4,6 +4,7 @@
 // Both games use Colosseum's numbers here. XD's later items are shifted at the save boundary.
 const { baseNames, items, otherItems } = require('./generations/gen4-items.json');
 const gen6 = require('./generations/gen6-items.json');
+const competitive = require('./generations/gen9-items.json').items;
 const gen7 = require('./generations/gen7-items.json');
 const { itemGeneration } = require('./team-sets');
 
@@ -14,7 +15,7 @@ const BALLS = require('./balls').BALLS.slice(0, 12);
 const ABILITY_CAPSULE = 0x310, ABILITY_PATCH = 0x311;
 const all = [
   ...BALLS, ...Object.entries(baseNames).map(([id, name]) => ({ id: Number(id), name })),
-  ...items, ...otherItems, ...gen6.items.filter(item => itemGeneration(item.id) > 4), ...gen7.items,
+  ...items, ...otherItems, ...gen6.items.filter(item => itemGeneration(item.id) > 4), ...gen7.items, ...competitive,
   { id: ABILITY_CAPSULE, name: 'Ability Capsule', doc: 'Use from the Bag to switch between a Pokémon’s two regular Abilities.' },
   { id: ABILITY_PATCH, name: 'Ability Patch', doc: 'Use from the Bag to switch between a Pokémon’s regular and Hidden Ability.' }
 ];
@@ -27,6 +28,8 @@ function list(disc = new Map()) {
 
 function problem(id, receiver) {
   if (!valid.has(id)) return 'Invalid held item.';
+  if (competitive.some(item => item.id === id))
+    return receiver.gen89 ? null : 'Turn on Gen 8/9 moves, items, and move changes under Settings → Later generations to hold this item.';
   const generation = itemGeneration(id);
   if (generation === 4 && !receiver.laterItems)
     return 'Turn on Generation 4 battle rules under Settings → Later generations to hold a Generation 4 item.';

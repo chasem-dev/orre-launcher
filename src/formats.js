@@ -92,6 +92,9 @@
   const GEN7_SPECIES = [792, 887], GEN7_MOVES = [625, 745], GEN7_ITEMS = [0x2EC, 0x30F], GEN7_HELD_ITEMS = [0x2F8, 0x30F];
   const gen7Species = id => id >= GEN7_SPECIES[0] && id <= GEN7_SPECIES[1];
   const gen7Move = id => id >= GEN7_MOVES[0] && id <= GEN7_MOVES[1];
+  const gen89Item = id => id >= 0x327 && id <= 0x32e;
+  // These slots are local to the optional rule. Leave the XD Shadow move slots alone.
+  const localMove = id => (id >= 754 && id < 800) || (id >= 818 && id <= 877);
   const gen7Item = id => id >= GEN7_ITEMS[0] && id <= GEN7_ITEMS[1];
   const gen7ItemPlays = (id, chosen) => (zItem(id) ? chosen.includes('zMoves') : chosen.includes('gen7Items'));
 
@@ -117,7 +120,7 @@
   const LATER_SPECIES = [413, 519], LATER_MOVES = [358, 470], LATER_ITEMS = [0x224, 0x289], ENIGMA_BERRY = 175;
   const laterSpecies = id => id >= LATER_SPECIES[0] && id <= LATER_SPECIES[1];
   const laterMove = id => id >= LATER_MOVES[0] && id <= LATER_MOVES[1];
-  const laterItem = id => id === ENIGMA_BERRY || (id >= LATER_ITEMS[0] && id <= LATER_ITEMS[1]) || gen6Item(id) || gen7Item(id);
+  const laterItem = id => id === ENIGMA_BERRY || (id >= LATER_ITEMS[0] && id <= LATER_ITEMS[1]) || gen6Item(id) || gen7Item(id) || gen89Item(id);
   // Smogon's third-generation Ubers (Showdown's data/mods/gen3/formats-data.ts)
   const UBERS = [150, 151, 249, 250, 404, 405, 406, 407, 408, 410, 202, 360, 748, 749, 750];   // ... Latias, Latios, Deoxys, Wobbuffet, Wynaut
   const POOL_BANS = { any: [], restricted: [...RESTRICTED, ...MYTHICAL], legends: [...RESTRICTED, ...MYTHICAL, ...LEGENDARY], ou: UBERS };
@@ -234,6 +237,7 @@
     // the mechanics changed from the rules' preset (Gen 6 types are `fairy`'s), only when there are any
     const changed = mechanics.changesFrom(rules.battleRules, mechanics.choose(rules.battleRules, input?.mechanics));
     delete changed.gen6Types;
+    delete changed.gen89;   // Local rule. Rooms don't negotiate support for these rows.
     if (Object.keys(changed).length) rules.mechanics = changed;
     rules.stage = Number.isInteger(input?.stage) && input.stage >= 0 ? input.stage : 0;
     return rules;
@@ -396,7 +400,7 @@
       const moves = [wire[7], wire[9], wire[11], wire[13]].filter(move => move);
       const seen = new Set();
       for (const move of moves) {
-        if (!known(move)) { if (!laterMove(move) && !fairyMove(move) && !gen6Move(move) && !gen7Move(move)) out.push(`${name} knows a move this game doesn't have as a Pokémon's own (#${move}).`); }
+        if (!known(move)) { if (!laterMove(move) && !fairyMove(move) && !gen6Move(move) && !gen7Move(move) && !localMove(move)) out.push(`${name} knows a move this game doesn't have as a Pokémon's own (#${move}).`); }
         else if (seen.has(move)) out.push(`${name} knows ${moveName(move)} twice.`);
         else if (!learnset.learns(each.species, move))
           out.push(fairyMove(move) ? `${name} can't learn ${moveName(move)} in generation 6.` : `${name} can't learn ${moveName(move)} in the ${GENERATION_WORDS[generation]} generation.`);
@@ -723,6 +727,10 @@
     for (const each of team) {
       if (gen6Item(each.item) && !gen6ItemPlays(each.item, chosen))
         out.push(`${species(each.species)} holds ${itemName(each.item)}, a Generation 6 item, which plays only in a room with Gen 6 items.`);
+      for (const move of each.moves.filter(localMove))
+        out.push(`${species(each.species)} knows ${moveName(move)}, which can't be used in online battles.`);
+      if (gen89Item(each.item))
+        out.push(`${species(each.species)} holds ${itemName(each.item)}, a Gen 8/9 item that can't be used in online battles.`);
       if (gen7Item(each.item) && !gen7ItemPlays(each.item, chosen))
         out.push(`${species(each.species)} holds ${itemName(each.item)}, a Generation 7 item, which plays only in a room with ${zItem(each.item) ? 'Z-Moves' : 'Gen 7 items'}.`);
       if (each.wire?.[4] === 2 && !(chosen.includes('hiddenAbilities') && learnsets[rules.battleRules >= 7 ? 7 : 6].hasHidden(each.species)))
@@ -747,7 +755,7 @@
     for (const each of team) {
       if (laterSpecies(each.species)) out.push(`${species(each.species)} is a Generation 4 Pokémon, ${why}.`);
       for (const move of each.moves.filter(laterMove)) out.push(`${species(each.species)} knows ${moveName(move)}, a Generation 4 move, ${why}.`);
-      if (laterItem(each.item) && !gen6Item(each.item) && !gen7Item(each.item)) out.push(`${species(each.species)} holds ${itemName(each.item)}, a Generation 4 item, ${why}.`);
+      if (laterItem(each.item) && !gen6Item(each.item) && !gen7Item(each.item) && !gen89Item(each.item)) out.push(`${species(each.species)} holds ${itemName(each.item)}, a Generation 4 item, ${why}.`);
     }
     return out;
   }

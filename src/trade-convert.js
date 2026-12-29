@@ -2,6 +2,7 @@
 
 const { BALLS } = require('./balls');
 const pokemonSize = require('./pokemon-size');
+const gen89Moves = new Set(require('./generations').editorMoves.map(move => move.id));
 // Online Trades: a traded Pokémon made the receiver's game's (shadowtrade-work/research-trade-conversion.md). Colosseum
 // keeps a Pokémon in 0x138 bytes and XD in 0xC4, the same fields laid out apart (as each game's own GBA trade moves
 // them). read() takes either into one form, in Colosseum's numbering; problems() says what would keep the receiver's
@@ -133,10 +134,16 @@ function problems(p, receiver = {}) {
     say('later-move', 'It knows a Generation 5 or 6 move the other player\'s game doesn\'t have turned on.');
   else if (kept.some(m => within(GEN7_MOVES, m.id)) && !receiver.gen7Moves)
     say('later-move', 'It knows a Generation 7 move the other player\'s game doesn\'t have turned on.');
-  else if (kept.some(m => m.id > GEN7_MOVES[1] || m.id < 1)) say('move', 'It knows a move the other game doesn\'t have.');
+  else if (kept.some(m => m.id < 1 || (m.id > GEN7_MOVES[1] && !gen89Moves.has(m.id))))
+    say('move', 'It knows a move the other game doesn\'t have.');
+  else if (!receiver.gen89 && kept.some(m => gen89Moves.has(m.id)))
+    say('later-move', 'The receiving game needs Gen 8/9 moves, items, and move changes enabled. Forget the move first.');
   if (!kept.length) say('no-moves', 'It knows only Shadow moves: teach it another move first.');
   if (p.item < 0) say('key-item', 'It holds an item that can\'t be traded: take it off first.');
   else if (p.item && within(LATER_ITEMS, p.item)) { if (!receiver.laterItems) say('later-item', 'It holds a Generation 4 item the other player\'s game can\'t have: take it off first.'); }
+  else if (within([0x327, 0x32e], p.item)) {
+    if (!receiver.gen89) say('later-item', 'The receiving game needs Gen 8/9 moves, items, and move changes enabled. Remove the item first.');
+  }
   else if (p.item && within(GEN7_ITEMS, p.item)) { if (!receiver.gen7Items) say('later-item', 'It holds a Generation 7 item the other player\'s game can\'t have: take it off first.'); }
   else if (p.item && within(GEN6_ITEMS, p.item)) { if (!receiver.gen6Items) say('later-item', 'It holds a Generation 5 or 6 item the other player\'s game can\'t have: take it off first.'); }
   else if (p.item && !holdable(p.item)) say('item', 'It holds an item the other game doesn\'t have: take it off first.');

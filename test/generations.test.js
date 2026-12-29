@@ -138,6 +138,73 @@ test("Acupressure is aimed at the user, as the move it plays as is (the game's t
   assert.equal(acupressure.row.readUInt16BE(0x1a), 244);
 });
 
+test('Gen 8/9 writes the optional moves and changes only the power of Multi-Attack', () => {
+  const game = tables();
+  for (const generation of [4, 6, 7]) {
+    for (const how of Object.values(generations.load(generation).colosseum.moves).filter(Boolean))
+      for (const name of [how.as, how.effectAs]) if (name) game.moves.set(key(name), 33);
+  }
+  game.moveRows[38].writeUInt16BE(198, 0x1a); // stand-in for the disc's Double-Edge effect
+  {
+    const build = gen89 => generations.build(game, { battleRules: 7, mechanicChanges: { gen89 } });
+    const off = build(false), on = build(true);
+    assert.ok(!off.moves.some(m => m.id === 837 || m.id === 841));
+    assert.equal(on.moves.length, off.moves.length + 36);
+    const multi = built => built.moves.find(m => m.number === 718).row;
+    const expected = Buffer.from(multi(off));
+    assert.equal(expected.readUInt16BE(0x16), 90);
+    expected.writeUInt16BE(120, 0x16);
+    assert.deepEqual(multi(on), expected);
+    assert.deepEqual(multi(build(false)), multi(off));
+    const enabled = generations.laterNames(on), disabled = generations.laterNames(off);
+    for (const [number, name, power, pp, chance] of [
+      [803, 'Grassy Glide', 55, 20, 0], [817, 'Wicked Blow', 75, 5, 0],
+      [827, 'Dire Claw', 60, 15, 50], [831, 'Springtide Storm', 100, 5, 30],
+      [840, 'Esper Wing', 80, 10, 100], [846, 'Bleakwind Storm', 100, 10, 30],
+      [847, 'Wildbolt Storm', 100, 10, 20], [848, 'Sandsear Storm', 100, 10, 20]
+    ]) {
+      const { id, row } = on.moves.find(m => m.number === number);
+      assert.deepEqual(enabled.move(name), { name, id, loaded: true });
+      assert.equal(enabled.move(number).id, id);
+      assert.equal(disabled.move(name).loaded, false);
+      assert.equal(row.readUInt16BE(0x16), power);
+      assert.deepEqual([row[1], row[4], row[5]], [pp, name.endsWith(' Storm') ? 80 : 100, chance]);
+      if (number >= 827) {
+        assert.equal(row.readUInt16BE(0x1a), number - 200);
+        assert.equal(row[generations.FLAGS.metronome], number === 831 ? 0 : 1);
+      }
+    }
+    const metronome = id => on.moves.find(m => m.id === id).row[generations.FLAGS.metronome];
+    assert.equal(metronome(866), 1); // Grassy Glide
+    assert.equal(metronome(820), 0); // Wicked Blow
+    assert.equal(metronome(828), 0); // Astral Barrage
+    assert.equal(on.rules.changed.find(m => m.id === 336).row[generations.FLAGS.sound], 1);
+    assert.deepEqual(on.ownSpecies, off.ownSpecies);
+    for (const [id, type, pp, animation, effect] of [[837, 'water', 10, 127, 198], [841, 'ground', 5, 276, 221]]) {
+      const { row } = on.moves.find(m => m.id === id);
+      assert.equal(on.rules.categories[id], 1);
+      assert.equal(row.readUInt16BE(0x16), 120);
+      assert.equal(row.readUInt16BE(0x1a), effect);
+      assert.deepEqual([row[1], row[2], row[4], row[6], row[0x18]], [pp, game.types.indexOf(type), 100, 1, animation & 255]);
+    }
+  }
+});
+
+test('Gen 8/9 raises Rapid Spin to 50 power and preserves its cleanup effect', () => {
+  for (const generation of [4, 6, 7]) {
+    const game = tables(), data = generations.load(generation);
+    game.moveRows[229].writeUInt16BE(20, 0x16);
+    game.moveRows[229].writeUInt16BE(129, 0x1a);
+    const spin = chosen => generations.rules(game, data, [], chosen).changed.find(change => change.id === 229)?.row || game.moveRows[229];
+    const normal = spin([]), boosted = spin(['gen89']);
+    assert.equal(normal.readUInt16BE(0x16), 20);
+    const expected = Buffer.from(normal);
+    if (generation === 7) expected.writeUInt16BE(50, 0x16);
+    assert.deepEqual(boosted, expected);
+    assert.deepEqual(spin([]), normal);
+  }
+});
+
 test("Colosseum's own moves become Platinum's in every number and flag, but effects stay theirs", () => {
   const game = tables(), data = generations.load(4);
   game.moveRows[20][5] = 100;   // Bind traps, always
@@ -460,4 +527,40 @@ test('Egg Moves follow learnsets and evolution families, with only playable move
   assert.ok(!later.get(133).includes(485 + generations.MOVE_OFFSET));
   const fallback = generations.eggMoves(3, [], [{ number: 470, generation: 4 }]);
   assert.ok(fallback.get(470).includes(174));
+});
+
+test('built-in Gen 8/9 moves require Gen 7 and do not overwrite Shadow moves', () => {
+  const game = tables();
+  for (const generation of [4, 6, 7])
+    for (const how of Object.values(generations.load(generation).colosseum.moves).filter(Boolean))
+      for (const name of [how.as, how.effectAs]) if (name) game.moves.set(key(name), 33);
+  const settings = { mechanicChanges: { gen89: true } };
+  const catalog = generations.editorMoves;
+  assert.equal(new Set(catalog.map(m => m.id)).size, 36);
+  const sands = catalog.find(m => m.number === 815);
+  assert.equal(generations.load(7).moves[sands.animation].name, 'Sand Attack');
+  assert.deepEqual([sands.effect, sands.effectChance, sands.category, sands.power, sands.accuracy],
+    [615, 30, 'Special', 70, 100]);
+  for (const battleRules of [4, 6, 7]) {
+    const built = generations.build(game, { ...settings, battleRules });
+    const names = generations.laterNames(built);
+    assert.equal(Boolean(built.rules.features & (1 << 25)), battleRules === 7);
+    if (battleRules < 7) {
+      for (const move of catalog) assert.equal(names.move(move.number).loaded, false);
+      continue;
+    }
+    assert.equal(built.moves.find(m => m.number === 678).name, 'PSYCHIC TERRAIN');
+    for (const move of catalog) {
+      assert.ok(move.id < 800 || move.id > 817);
+      assert.equal(names.move(move.name).id, move.id);
+      assert.equal(names.move(move.number).loaded, true);
+      const packed = built.moves.find(m => m.id === move.id);
+      assert.equal(packed.name, move.name.toUpperCase());
+      assert.ok(packed.name.length <= 32);
+      const row = packed.row;
+      assert.equal(row[1], move.pp);
+      assert.equal(row.readUInt16BE(0x16), move.power);
+      assert.equal(built.rules.categories[move.id], { Status: 0, Physical: 1, Special: 2 }[move.category]);
+    }
+  }
 });

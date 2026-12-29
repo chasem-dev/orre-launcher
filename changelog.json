@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "With Sun and Moon rules, find Gen 8/9 moves, items, and move changes under Settings → Later generations → Customize rules, just below Mega Evolution speed at once. The editors and local trades check the selected game build. Back up your save before disabling this option or switching rules. Saving without it can permanently remove the new moves.",
       "The Pokémon tab and Edit Pokémon open faster and pick up changes to custom sprites when you reopen them.",
       "Refreshing the Pokémon tab picks up changes to your save and custom Pokémon.",
       "Fixed missing base stats when comparing Pokémon in trades and imports.",
@@ -72,6 +73,7 @@
       "Fixed a crash report on Linux and the Steam Deck when you closed the game with Stop in Steam, which 0.3.0 still showed. The launcher now runs from its own copy of about 300 MB in your cache folder, made the first time it opens after each update."
     ],
     "game": [
+      "An optional setting for offline Sun and Moon battles adds 36 moves and eight held items. Multi-Attack has 120 power, Howl boosts the user and allies that can hear it, Rapid Spin raises Speed and Teleport switches the user out late in the turn.",
       "Fixed More Shadow Pokémon giving Wakin an extra Shadow Pokémon before you can get Poké Balls in Phenac City.",
       "When the game freezes, Send logs now shows if OpenGL was waiting to display a frame.",
       "All 18 Shadow moves can use attack and hit effects from your XD disc, independently of the damage setting.",

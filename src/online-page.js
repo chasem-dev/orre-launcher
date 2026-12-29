@@ -282,7 +282,7 @@
     const panel = $('online-mechanics');
     panel.hidden = !state.mechanicsSupported && !state.fairySupported;
     $('online-mechanics-list').hidden = !state.mechanicsSupported;
-    const rows = M.MECHANICS.filter(each => each.id !== 'gen6Types' && !(each.engine && rules.battleRules < 4)).map(each => {
+    const rows = M.MECHANICS.filter(each => each.id !== 'gen6Types' && each.id !== 'gen89' && !(each.engine && rules.battleRules < 4)).map(each => {
       const label = document.createElement('label'), input = document.createElement('input'), text = document.createElement('span');
       const note = document.createElement('small');
       input.type = 'checkbox';

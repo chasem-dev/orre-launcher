@@ -27,6 +27,25 @@ function colosseum({ species = 64, item = 0, moves = [93, 50, 60, 248], shadow =
 
 const anyReceiver = game => ({ game, laterPokemon: true, laterMoves: true, laterItems: true });
 
+test('Gen 8/9 trades require a compatible receiver and translate only assigned moves', () => {
+  const original = colosseum({ moves: [866, 818, 841], item: 0x327 });
+  const receiver = { ...anyReceiver('xd'), gen7Moves: true, gen7Items: true };
+  const codes = (bytes, options) => tc.convert('colosseum', bytes, options).problems.map(p => p.code);
+  assert.deepEqual(codes(original, receiver), ['later-move', 'later-item']);
+  const enabled = { ...receiver, gen89: true };
+  for (const id of [746, 800, 817, 861, 878])
+    assert.deepEqual(codes(colosseum({ moves: [id] }), enabled), ['move']);
+  const xd = tc.convert('colosseum', original, enabled);
+  assert.deepEqual(xd.problems, []);
+  assert.equal(xd.bytes.readUInt16BE(0x80), 866 + 17);
+  assert.equal(xd.bytes.readUInt16BE(0x02), 0x327 + 0x2e);
+  const back = tc.convert('xd', xd.bytes, { ...enabled, game: 'colosseum' });
+  assert.deepEqual(back.problems, []);
+  const mon = tc.read('colosseum', back.bytes);
+  assert.deepEqual(mon.moves.map(m => m.id), [866, 818, 841]);
+  assert.equal(mon.item, 0x327);
+});
+
 test('a Colosseum Pokémon made XD\'s and back keeps every field, and leaves leftover memory behind', () => {
   const original = colosseum();
   const xd = tc.convert('colosseum', original, anyReceiver('xd'));

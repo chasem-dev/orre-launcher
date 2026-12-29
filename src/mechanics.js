@@ -69,7 +69,9 @@
     { id: 'gen7Items', bit: 23, generation: 7, engine: true, name: 'Gen 7 items',
       note: 'The held items of generation 7 can be held, in the team builder and online: the Terrain Seeds, Terrain Extender, Protective Pads, Adrenaline Orb and Silvally\'s Memories. Figy, Wiki, Mago, Aguav and Iapapa Berries restore half the HP at a quarter, and Soul Dew boosts Latias and Latios\' Psychic and Dragon moves.' },
     { id: 'megaSpeed', bit: 24, generation: 7, engine: true, name: 'Mega Evolution speed at once',
-      note: 'A Pokémon that Mega Evolves moves at its new Speed in the same turn, as in generation 7.' }
+      note: 'A Pokémon that Mega Evolves moves at its new Speed in the same turn, as in generation 7.' },
+    { id: 'gen89', bit: 25, generation: 8, engine: true, name: 'Gen 8/9 moves, items, and move changes',
+      note: 'Adds 36 moves and 8 held items. Updates Howl, Rapid Spin and Teleport. Raises Multi-Attack to 120 power. Enables Fairy types. Back up your save before turning this off or changing rules. Saving in-game without this option can permanently remove the new moves from your Pokémon.' }
   ];
   const byId = new Map(MECHANICS.map(each => [each.id, each]));
   // The generations whose battle rules there are: Colosseum's own (3), Pokémon Platinum's (4), X and Y's (6), Sun and Moon's (7)
@@ -86,6 +88,9 @@
       if (!byId.has(id) || typeof value !== 'boolean') continue;
       if (value) on.add(id); else on.delete(id);
     }
+    // Only Sun and Moon rules support these moves. The Fairy moves need the type chart.
+    if (generation !== 7) on.delete('gen89');
+    if (on.has('gen89')) on.add('gen6Types');
     return MECHANICS.filter(each => on.has(each.id) && (!each.engine || generation >= 4)).map(each => each.id);
   }
 

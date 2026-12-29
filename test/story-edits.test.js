@@ -526,3 +526,22 @@ test('Game Corner TMs and balls keep their Bag numbers in either game, independe
     assert.equal(se.cornerItems(data, [{ ...laterMoves[0], available: false }], true)[0].available, false);
   }
 });
+
+test('Story editor compiles Grassy Glide for a pack trainer in both games', () => {
+  const g = require('../src/generations');
+  const glide = g.editorMoves.find(m => m.name === 'Grassy Glide');
+  for (const game of ['colosseum', 'xd']) {
+    const xd = game === 'xd', key = xd ? '1:12' : 't20', data = withLater(coloData());
+    if (xd) Object.assign(data, { game, abilityRandom: false, ivRandom: false, raw: new Map([['1:7', Buffer.alloc(0x20)]]),
+      trainers: [{ key, deck: 1, index: 12, group: 'Story', name: 'Cyle', team: [{ row: 7, ...member() }, null, null, null, null, null] }],
+      decks: { 1: { kind: 1, count: 823 } }, shadows: {} });
+    const id = require('../src/trade-convert').moveFromColosseum(game, glide.id);
+    data.later.species.push({ id: xd ? 1102 : 1100, name: 'Rillaboom', pack: 'grass/rillaboom', available: true });
+    data.later.moves.push({ id, name: glide.name, available: true });
+    const version = se.normalizeVersion({ name: 'Modern', trainers: { [key]: [member({ pack: 'grass/rillaboom', moves: [id, 0, 0, 0] }), null, xd ? null : { shadow: 5 }, null, null, null] } }, data);
+    const line = se.compileEdits(data, version).text.split('\n').find(l => l.startsWith(xd ? 'row 1 7 ' : 'row 0 100 '));
+    const row = Buffer.from(line.split(' ')[3], 'hex');
+    assert.equal(row.readUInt16BE(xd ? 0 : 10), xd ? 1102 : 1100);
+    assert.equal(row.readUInt16BE(xd ? 0x14 : 0x36), xd ? 883 : 866);
+  }
+});

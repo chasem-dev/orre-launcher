@@ -1,0 +1,46 @@
+{
+  "generation": 9,
+  "source": "Selected Gen 8 and 9 items from host/gen6_items.h",
+  "items": [
+    {
+      "id": 807,
+      "name": "Clear Amulet",
+      "doc": "Prevents other Pokémon from lowering the holder’s stats."
+    },
+    {
+      "id": 808,
+      "name": "Mirror Herb",
+      "doc": "Copies a foe’s stat increases once."
+    },
+    {
+      "id": 809,
+      "name": "Covert Cloak",
+      "doc": "Blocks additional effects of damaging moves."
+    },
+    {
+      "id": 810,
+      "name": "Loaded Dice",
+      "doc": "Moves that normally hit two to five times hit four or five times."
+    },
+    {
+      "id": 811,
+      "name": "Heavy-Duty Boots",
+      "doc": "Protects against entry hazards."
+    },
+    {
+      "id": 812,
+      "name": "Eject Pack",
+      "doc": "Switches the holder out once when a stat falls."
+    },
+    {
+      "id": 813,
+      "name": "Blunder Policy",
+      "doc": "Sharply raises Speed once after a move misses due to accuracy."
+    },
+    {
+      "id": 814,
+      "name": "Throat Spray",
+      "doc": "Raises Sp. Atk once after a successful sound move."
+    }
+  ]
+}

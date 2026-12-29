@@ -1759,6 +1759,7 @@ function renderExclusiveResolutions(chosen) {
 
 // Choices that only matter with another one on are dimmed until then.
 function renderDependents(busy = false) {
+  $('fairyType').disabled = busy || Boolean(current?.config?.settings?.mechanics?.includes('gen89'));
   const english = $('language').value === 'en';
   $('pronouns').disabled = busy || !english;
   $('pronouns-note').textContent = english
@@ -1796,11 +1797,12 @@ function renderDependents(busy = false) {
 // mechanic the generation 4 engine plays isn't listed under Colosseum's rules. Changing the rules starts again from
 // their preset.
 const MECHANICS = window.coloMechanics;
-const GENERATION_NAMES = { 4: 'Gen 4', 5: 'Gen 5', 6: 'Gen 6' };
+const GENERATION_NAMES = { 4: 'Gen 4', 5: 'Gen 5', 6: 'Gen 6', 8: 'Gen 8/9' };
 function renderMechanics(settings) {
   const rules = Number(settings.battleRules) || 3, chosen = new Set(settings.mechanics || []);
   renderRulesNote(rules);
-  const rows = MECHANICS.MECHANICS.filter(each => each.id !== 'gen6Types' && !(each.engine && rules < 4)).map(each => {
+  const rows = MECHANICS.MECHANICS.filter(each => each.id !== 'gen6Types' && !(each.engine && rules < 4) &&
+    (each.id !== 'gen89' || rules === 7)).map(each => {
     const label = document.createElement('label'), span = document.createElement('span'), strong = document.createElement('strong');
     const small = document.createElement('small'), input = document.createElement('input'), mark = document.createElement('i');
     label.className = 'switch';
@@ -1825,8 +1827,10 @@ function mechanicsValue(rules) {
   // new rules: their preset, with Gen 6 types as they come with them (or as they were, leaving rules of neither)
   if (rules !== before) return { mechanicChanges: {}, fairyType: rules >= 6 || (before < 6 && $('fairyType').checked) };
   const chosen = [...document.querySelectorAll('#mechanics-list input[data-mechanic]')].filter(input => input.checked).map(input => input.dataset.mechanic);
-  if ($('fairyType').checked) chosen.push('gen6Types');
-  return { mechanicChanges: MECHANICS.changesFrom(rules, chosen), fairyType: $('fairyType').checked };
+  const prior = current?.config?.settings?.mechanicChanges;
+  const fairyType = prior?.gen89 && prior.gen6Types === false ? false : $('fairyType').checked;
+  if (fairyType) chosen.push('gen6Types');
+  return { mechanicChanges: MECHANICS.changesFrom(rules, chosen), fairyType };
 }
 
 function settingsValue() {

@@ -267,6 +267,17 @@ test('Generation 4 held items play only under Diamond and Pearl battle rules, an
   assert.match(four([0x2f8])[0], /item #760, a Generation 7 item, which plays only in a room with Gen 7 items/);   // Electric Seed
   assert.deepEqual(formats.problems({ format: 'hoenn', battleRules: 4, mechanics: { zMoves: true } }, ids, party([0x2ec, 0x2f7]), names), []);
   assert.deepEqual(formats.problems({ format: 'hoenn', battleRules: 4, mechanics: { gen7Items: true } }, ids, party([0x2f8, 0x30f]), names), []);
+  const room = { format: 'hoenn', battleRules: 7, fairy: false, mechanics: { gen89: true } };
+  assert.equal(formats.normalize(room).mechanics, undefined);
+  assert.equal(formats.chosenMechanics(room).includes('gen89'), false);
+  assert.equal(formats.chosenMechanics(room).includes('gen6Types'), false);
+  assert.match(formats.problems(room, ids, party([0x327]), names)[0], /Gen 8\/9 item/);
+  const casual = { ...room, format: 'casual' };
+  for (const { id } of require('../src/generations').editorMoves) {
+    const members = party([]);
+    members[0] = wire(ids[0], { moves: [id] });
+    assert.match(formats.problems(casual, ids, members, names)[0], /can't be used in online battles/);
+  }
   assert.equal(formats.problems({ format: 'hoenn', battleRules: 7 }, ids, party([0x2f7, 0x30f]), names).length, 0);   // Sun and Moon's have both
   assert.match(four([0x310])[0], /item #784, which a Pokémon can't hold/);                         // past Water Memory
   assert.match(four([289])[0], /which a Pokémon can't hold/);                                      // TM01

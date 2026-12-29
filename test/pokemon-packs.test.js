@@ -1247,3 +1247,14 @@ test('EGGS carries National numbers and full move IDs in both games', () => {
   assert.equal(file.readUInt32BE(20), 14);
   assert.deepEqual(Array.from({ length: 7 }, (_, i) => file.readUInt16BE(24 + i * 2)), [133, 2, 174, 503, 470, 1, 174]);
 });
+
+test('Rillaboom pack accepts Grassy Glide by name and by national move number', () => {
+  const g = require('../src/generations');
+  for (const on of [true, false]) {
+    const game = { ...tables(), later: g.laterNames({ moves: on ? g.editorMoves : [] }) };
+    for (const move of ['Grassy Glide', 803]) {
+      const { row } = packs.buildRow({ base: 'Umbreon', name: 'Rillaboom', moves: [[1, 'Tackle'], [12, move]] }, game, noTarget);
+      assert.equal(row.readUInt16BE(0xc0), on ? 866 : 0);
+    }
+  }
+});

@@ -1917,11 +1917,33 @@ test('Customize rules lists only the mechanics the battle rules can play, and sa
   assert.equal(ui.elements.get('battle-rules-note').textContent, 'Colosseum\'s own battle rules. Online battles use the room\'s rules.');
   data.config.settings = { ...data.config.settings, battleRules: 6, mechanicChanges: { gen6Types: false, criticalHits: false }, mechanics: M.choose(6, { gen6Types: false, criticalHits: false }) };
   await ui.refresh();
-  assert.deepEqual(listed(), M.MECHANICS.filter(each => each.id !== 'gen6Types').map(each => each.id));
+  assert.deepEqual(listed(), M.MECHANICS.filter(each => !['gen6Types', 'gen89'].includes(each.id)).map(each => each.id));
   assert.equal(ui.elements.get('mechanics-changed').textContent, '· 2 changed');
   assert.match(ui.elements.get('battle-rules-note').textContent, /^X and Y's damage, critical hits and status, hidden abilities and the Fairy type\./);
   const html = fs.readFileSync(path.resolve(__dirname, '../src/index.html'), 'utf8');
   assert.match(html, /<details\b[^>]*\bid="mechanics-panel"[^>]*\bopen\b/, 'Customize rules in Settings is open by default');
+});
+
+test('Gen 8/9 follows Mega Evolution speed at once in Customize rules only for Gen 7', async () => {
+  const data = state(), M = require('../src/mechanics');
+  const ui = await renderer(data);
+  for (const [battleRules, on] of [[4, false], [6, false], [7, false], [7, true], [3, false]]) {
+    const mechanicChanges = on ? { gen89: true } : {};
+    data.config.settings = { ...data.config.settings, battleRules, mechanicChanges, mechanics: M.choose(battleRules, mechanicChanges) };
+    await ui.refresh();
+    const rows = ui.elements.get('mechanics-list').replaced;
+    const ids = rows.map(row => row.children[1].dataset.mechanic);
+    assert.equal(ids.filter(id => id === 'gen89').length, battleRules === 7 ? 1 : 0);
+    assert.equal(ui.elements.get('mechanics-changed').textContent, on ? '· 1 changed' : '');
+    assert.equal(ui.elements.get('fairyType').disabled, on);
+    if (battleRules !== 7) continue;
+    assert.deepEqual(ids.slice(-2), ['megaSpeed', 'gen89']);
+    const [span, input] = rows.at(-1).children;
+    assert.equal(span.children[0].textContent, 'Gen 8/9 moves, items, and move changes');
+    assert.match(span.children[1].textContent, /Back up your save.*permanently remove/);
+    assert.equal(input.checked, on);
+    assert.equal(input.disabled, false);
+  }
 });
 
 test('index.html loads mechanics.js and every helper script renderer.js reads before renderer.js', () => {
