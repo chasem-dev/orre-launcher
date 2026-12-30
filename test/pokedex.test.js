@@ -823,3 +823,28 @@ test('the Pokédex: Choose starters gives every Pokémon, and a randomized run t
   assert.ok([...all.species, ...all.packs].every(entry => !entry.status.locked));
   assert.match(all.packs[1].status.note, /unless it's a legendary one \(No legendaries is on\)\.$/);
 });
+
+test('a looping glow keeps scrolling beyond the end of the body motion', () => {
+  const clip = hsd.parseClip(pkx((data, pointer) => {
+    const root = texturedModel(data, pointer);
+    const SET = 0x1a0, LIST = 0x240, JOINT = 0x248, MAT = 0x258, TEX = 0x268, AOBJ = 0x278, FOBJ = 0x390, KEYS = 0x3b0;
+    pointer(SET + 8, LIST);
+    pointer(LIST, JOINT);
+    pointer(JOINT + 8, MAT);
+    pointer(MAT + 8, TEX);
+    pointer(TEX + 8, AOBJ);
+    data.writeUInt32BE(0x20000000, AOBJ);
+    data.writeFloatBE(6, AOBJ + 4);
+    pointer(AOBJ + 8, FOBJ);
+    data.writeUInt32BE(11, FOBJ + 4);
+    data[FOBJ + 0x0c] = 3;
+    pointer(FOBJ + 0x10, KEYS);
+    data[KEYS] = 0x12;
+    data.writeFloatLE(0, KEYS + 1);
+    data[KEYS + 5] = 5;
+    data.writeFloatLE(5, KEYS + 6);
+    return root;
+  }), 0);
+  assert.equal(clip.frames, 3);
+  assert.deepEqual([...clip.materials[0].values].filter((_, i) => i % 4 === 1), [0, 1, 2, 3, 4, 5]);
+});

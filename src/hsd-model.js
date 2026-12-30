@@ -667,9 +667,13 @@ function bakeClip(dat, joints, firstJoint, root, textureRoot) {
     keyFrame = frame;
     for (const track of tracks) track.advance(frame ? 1 : 0);
     values.set(current, frame * jointCount * 9);
+  }
+  // A looping texture can outlast the skeleton (Zygarde's glow lasts 180 frames to the body's 40).
+  const duration = textures.materials.reduce((n, m) => Math.max(n, m.values.length / 4), frames);
+  for (let frame = 0; frame < duration; frame++) {
     for (const track of textures.tracks) track.advance(frame ? 1 : 0);
-    for (const material of textures.materials) material.values.set(material.current, frame * 4);
-    for (const alpha of textures.alphas) alpha.values[frame] = alpha.current[0];
+    for (const material of textures.materials) if (frame * 4 < material.values.length) material.values.set(material.current, frame * 4);
+    if (frame < frames) for (const alpha of textures.alphas) alpha.values[frame] = alpha.current[0];
   }
   return { frames, fps: FRAME_RATE, values, particleKeys, materials: textures.materials.map(({ material, layer, values: tracked }) => ({ material, layer, values: tracked })),
     alphas: textures.alphas.map(({ material, values: tracked }) => ({ material, values: tracked })) };
@@ -688,7 +692,9 @@ function bakeTextureTracks(dat, joints, firstJoint, root, frames) {
     const layers = layerObjects(dat, known.at), index = layers.findIndex(at => dat.u32(at + 8) === dat.u32(textureAnimation + 4));
     if (index < 0) return;
     const layer = layers[index], key = `${known.index}:${index}`;
-    if (!materials.has(key)) materials.set(key, { material: known.index, layer: index, values: new Float32Array(frames * 4),
+    const end = dat.f32(aobj + 4);
+    const length = (dat.u32(aobj) & 0x20000000) && end > frames ? Math.min(MAX_FRAMES, Math.ceil(end)) : frames;
+    if (!materials.has(key)) materials.set(key, { material: known.index, layer: index, values: new Float32Array(length * 4),
       current: Float32Array.of(dat.f32(layer + 0x28), dat.f32(layer + 0x2c), dat.f32(layer + 0x1c), dat.f32(layer + 0x20)) });
     const { current } = materials.get(key);
     for (let at = dat.pointer(aobj + 8); at; at = dat.pointer(at)) {
