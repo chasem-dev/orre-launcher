@@ -78,6 +78,7 @@
       "Fixed a crash report on Linux and the Steam Deck when you closed the game with Stop in Steam, which 0.3.0 still showed. The launcher now runs from its own copy of about 300 MB in your cache folder, made the first time it opens after each update."
     ],
     "game": [
+      "In Colosseum, Shadow Pokémon no longer flash through the Bag as it closes with Shadow aura on.",
       "With Historical TM compatibility on, both games check the move each TM teaches, including moves changed in the Story editor.",
       "Randomized item boxes keep their quantities and respect Story editor rewards, key items, Master Balls and Time Flutes.",
       "When you choose a move’s target, each Pokémon’s current types appear below its HP bar in both games.",
