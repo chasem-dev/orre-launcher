@@ -69,8 +69,9 @@ export function createViewer(canvas, { onFrame = null, portrait = false } = {}) 
   }
 
   // The texture tracks of a clip at a frame: each moves one layer of one material
-  function placeLayers(clip, index) {
+  function placeLayers(clip, tick) {
     for (const { material, layer, values } of clip.materials) {
+      const index = tick % (values.length / 4);
       const source = shown.sources[material].layers[layer];
       for (const each of shown.materials[material]) {
         const xform = each.uniforms[`xform${layer}`]?.value;
@@ -79,13 +80,13 @@ export function createViewer(canvas, { onFrame = null, portrait = false } = {}) 
     }
   }
 
-  function showFrame(index) {
+  function showFrame(index, tick = index) {
     if (!shown) return;
     const { rig, clip, jointCount } = shown;
     if (clip) {
       const at = index * jointCount * 9;
       shown.values = clip.values.subarray(at, at + jointCount * 9);
-      placeLayers(clip, index);
+      placeLayers(clip, tick);
       // A material's alpha track: Battle Revolution models show one mesh of two this way (Honchkrow's folded or open
       // wings), and Gastly's gas is see-through but for its texture's
       for (const { material, values } of clip.alphas || [])
@@ -187,7 +188,8 @@ export function createViewer(canvas, { onFrame = null, portrait = false } = {}) 
     shown.center = center;
     view.home = 0;
     standBack(radius);
-    frame = 0;
+    elapsed = frame = 0;
+    started = performance.now();
     wake();
     redraw();
   }
@@ -212,7 +214,8 @@ export function createViewer(canvas, { onFrame = null, portrait = false } = {}) 
     layGround(walks && clip ? clip : null);
     shown.blinks = blinks;
     shown.blinking = null;
-    frame = 0;
+    elapsed = frame = 0;
+    started = performance.now();
     // the new motion's keys from its first frame, which say what each effect does in it
     if (shown.particles) {
       shown.particles.reset();
@@ -307,7 +310,7 @@ export function createViewer(canvas, { onFrame = null, portrait = false } = {}) 
   const observer = new ResizeObserver(resize);
   observer.observe(canvas.parentElement);
 
-  let paused = false, running = false, started = 0, frame = 0, lastDraw = -Infinity, lastActive = performance.now(), background = document.hidden, redrawQueued = false;
+  let paused = false, running = false, started = 0, elapsed = 0, frame = 0, lastDraw = -Infinity, lastActive = performance.now(), background = document.hidden, redrawQueued = false;
   const listening = new AbortController();
   const rate = () => (shown?.particles ? PARTICLE_RATE : shown?.clip?.fps || 30);
   const clipRate = () => shown?.clip?.fps || 30;
@@ -315,8 +318,11 @@ export function createViewer(canvas, { onFrame = null, portrait = false } = {}) 
     const { clip } = shown || {};
     place();
     const blinked = stepBlink(now);
-    if (clip && !paused) frame = Math.floor(((now - started) / 1000 * clip.fps) % clip.frames + clip.frames) % clip.frames;
-    if (shown && (clip || blinked || !shown.posed)) showFrame(frame);
+    if (clip && !paused) {
+      elapsed = Math.max(0, Math.floor((now - started) / 1000 * clip.fps));
+      frame = elapsed % clip.frames;
+    }
+    if (shown && (clip || blinked || !shown.posed)) showFrame(frame, elapsed);
     if (shown?.particles) {
       if (clip && frame !== shown.keyFrame) {
         playKeys(shown.keyFrame, frame);
@@ -340,7 +346,7 @@ export function createViewer(canvas, { onFrame = null, portrait = false } = {}) 
     lastActive = performance.now();
     if (running || background || disposed) return;
     running = true;
-    started = performance.now() - frame / clipRate() * 1000;
+    started = performance.now() - elapsed / clipRate() * 1000;
     requestAnimationFrame(tick);
   }
   // One frame for a change made while the model holds still.
@@ -351,7 +357,7 @@ export function createViewer(canvas, { onFrame = null, portrait = false } = {}) 
     redrawQueued = true;
     requestAnimationFrame(now => {
       redrawQueued = false;
-      if (!disposed) { started = now - frame / clipRate() * 1000; draw(now); }
+      if (!disposed) { started = now - elapsed / clipRate() * 1000; draw(now); }
     });
   }
   for (const type of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'dblclick']) canvas.addEventListener(type, wake, { passive: true });
@@ -365,14 +371,14 @@ export function createViewer(canvas, { onFrame = null, portrait = false } = {}) 
     // Holds the motion at its frame (true), or plays it on from there.
     setPaused(on) {
       paused = Boolean(on);
-      started = performance.now() - frame / clipRate() * 1000;
+      started = performance.now() - elapsed / clipRate() * 1000;
       redraw();
     },
     // Shows one frame of the motion (and plays on from it, unless paused).
     setFrame(index) {
       const frames = shown?.clip?.frames || 1;
-      frame = Math.max(0, Math.min(frames - 1, Math.round(index)));
-      started = performance.now() - frame / clipRate() * 1000;
+      elapsed = frame = Math.max(0, Math.min(frames - 1, Math.round(index)));
+      started = performance.now() - elapsed / clipRate() * 1000;
       if (shown) shown.posed = false;
       redraw();
     },
@@ -399,7 +405,7 @@ export function createViewer(canvas, { onFrame = null, portrait = false } = {}) 
       Object.assign(view, { yaw, pitch, distance: view.home * zoom });
       turntable.position.y = -lift * shown.radius;
       place();
-      showFrame(frame);
+      showFrame(frame, elapsed);
       renderer.render(scene, camera);
       const png = canvas.toDataURL('image/png');
       turntable.position.y = 0;
@@ -415,7 +421,7 @@ export function createViewer(canvas, { onFrame = null, portrait = false } = {}) 
     portraitPicture() {
       if (!shown || disposed) return null;
       place();
-      showFrame(frame);
+      showFrame(frame, elapsed);
       const gl = renderer.getContext(), width = gl.drawingBufferWidth, height = gl.drawingBufferHeight;
       const drawnOver = color => {
         renderer.setClearColor(color, 1);

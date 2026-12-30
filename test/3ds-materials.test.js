@@ -517,3 +517,13 @@ assert combined.texture_uv_tracks == [1,2] and combined.diffuse_r and combined.a
 assert not base.diffuse_r and base.texture_uv_tracks == [1]
 `);
 });
+
+test('Zygarde keeps the marking mask on the skin and leaves the scrolling texture for the second layer', { skip: !python }, () => {
+  const unit = run(`${SETUP}
+units = [{'name': 'BodyBMask.tga'}, {'name': 'BodyBScl.tga'}]
+m = material(shader='PDC_pm0769_Y_EffA_Multi100GRE', tex_coords=units)
+textures = {u['name'].lower(): {} for u in units}
+print(scope['_pick_diffuse_texcoord'](m, textures, geometry=True)[0]['name'])
+`);
+  assert.equal(unit, 'BodyBMask.tga');
+});

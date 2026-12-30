@@ -478,10 +478,15 @@ def _make_ir_image(tex, image_id, max_size):
     return IRImage(name=tex['name'], width=w, height=h, pixels=px, image_id=image_id, palette_id=0, gx_format_override=fmt)
 
 
-def _pick_diffuse_texcoord(gf_mat, tex_dict):
+def _pick_diffuse_texcoord(gf_mat, tex_dict, *, geometry=False):
     """Pick the primary albedo texture coordinate unit on a GFMaterial."""
     if not gf_mat or not gf_mat.get('tex_coords'):
         return None, None
+    # Match _special_material: EffA's first mask fixes the markings to the
+    # skin. Only its second texture scrolls, on its own UVs (Zygarde).
+    if geometry and 'pm0769_y_effa' in gf_mat.get('shader', '').lower():
+        tc = gf_mat['tex_coords'][0]
+        return tc, tex_dict.get(tc['name'].lower())
     # Prefer the first unit whose texture exists in tex_dict and isn't a normal/mask/LUT map
     for tc in gf_mat['tex_coords']:
         nm = tc['name'].lower()
@@ -3525,7 +3530,7 @@ def build(model_data, tex_blobs, battle_blobs, name, max_texture=256, log=print,
                                         [parsed_motions[i] for i in used_indices] + ([effect] if effect else []))):
                     continue
                 gf_mat = gf_mats.get(sm['name'])
-                tc, _ = _pick_diffuse_texcoord(gf_mat, tex_dict)
+                tc, _ = _pick_diffuse_texcoord(gf_mat, tex_dict, geometry=True)
                 mask = _iris_mask(gf_mat, tex_dict) or _chandela_fire_mask(gf_mat, tex_dict)
                 glow = fire.get((mi, si))
                 if glow:   # a flame's core: its second texture's coordinates, and its colours (no normals: unlit)

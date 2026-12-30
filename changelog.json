@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "Fixed shimmering markings on Zygarde’s 10% Forme and long glow animations restarting early in the Pokédex preview.",
       "On Linux, choose Add to app menu under the arrow beside Play to start each game from Games in KDE or another desktop.",
       "The app and downloads are now called Orre Launcher, and updates keep using your existing settings, games, saves and backups.",
       "Look for Orre Launcher’s new sunset icon on your desktop, in the launcher and on Discord.",
