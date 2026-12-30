@@ -1924,6 +1924,28 @@ test('Customize rules lists only the mechanics the battle rules can play, and sa
   assert.match(html, /<details\b[^>]*\bid="mechanics-panel"[^>]*\bopen\b/, 'Customize rules in Settings is open by default');
 });
 
+test('Customize rules offers Dynamic Speed only under later battle rules and reads its saved state', async () => {
+  const data = state(), M = require('../src/mechanics');
+  const ui = await renderer(data);
+  for (const [battleRules, on] of [[3, true], [4, true], [6, true], [7, false], [7, true]]) {
+    const mechanics = M.choose(battleRules, { dynamicSpeed: on });
+    data.config.settings = { ...data.config.settings, battleRules, mechanics, mechanicChanges: M.changesFrom(battleRules, mechanics) };
+    await ui.refresh();
+    const row = ui.elements.get('mechanics-list').replaced.find(row => row.children[1].dataset.mechanic === 'dynamicSpeed');
+    assert.equal(Boolean(row), battleRules >= 4);
+    if (battleRules < 4) continue;
+    const [label, input] = row.children;
+    assert.equal(label.children[0].textContent, 'Dynamic Speed');
+    assert.match(label.children[1].textContent, /Gen 8\+.*Tailwind/);
+    assert.equal(input.checked, on);
+    assert.equal(input.disabled, false);
+    const mega = ui.elements.get('mechanics-list').replaced.find(row => row.children[1].dataset.mechanic === 'megaSpeed');
+    assert.equal(mega.children[1].checked, on || battleRules === 7);
+    assert.equal(mega.children[1].disabled, on);
+    if (on) assert.match(mega.children[0].children[1].textContent, /Included with Dynamic Speed/);
+  }
+});
+
 test('index.html loads mechanics.js and every helper script renderer.js reads before renderer.js', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../src/index.html'), 'utf8');
   const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map(match => match[1]);

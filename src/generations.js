@@ -118,7 +118,7 @@ function normalize(input = {}) {
   if (input.fairyType === true && !('gen6Types' in changes) && !mechanics.preset(rules).includes('gen6Types')) changes.gen6Types = true;
   const chosen = mechanics.choose(rules, changes);
   const learnsets = [COLOSSEUM_RULES, ...known].includes(Number(input.learnsets)) ? Number(input.learnsets) : 'auto';
-  return { battleRules: rules, generationPokemon: pokemon, mechanics: chosen, mechanicChanges: mechanics.changesFrom(rules, chosen),
+  return { battleRules: rules, generationPokemon: pokemon, mechanics: chosen, mechanicChanges: mechanics.changesFrom(rules, chosen, changes),
     learnsets, fairyType: chosen.includes('gen6Types') };
 }
 

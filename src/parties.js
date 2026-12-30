@@ -12,6 +12,7 @@
 // Platinum's battle rules (src/team-sets.js); a party from before is the third's.
 const teamSets = require('./team-sets');
 const formats = require('./formats');
+const mechanics = require('./mechanics');
 
 const PARTY_SIZE = 6;
 const MAX_PARTIES = 32;
@@ -56,6 +57,9 @@ function normalize(input) {
   const chosen = parties.find(party => party.id === input?.selected);
   // The Story party stays chosen while the save changes: whether it can battle is the main process's to say.
   const selected = input?.selected === STORY ? STORY : (chosen && ready(chosen) ? chosen : parties.find(ready))?.id ?? null;
+  const battleRules = formats.BATTLE_RULES.includes(input?.battleRules) ? input.battleRules : formats.BATTLE_RULES[0];
+  const preferences = mechanics.changesFrom(battleRules, mechanics.choose(battleRules, input?.mechanics), input?.mechanics);
+  delete preferences.gen6Types;  // saved separately as fairy
   return { trainer: trainerName(input?.trainer), parties, selected,
     level: LEVELS.includes(input?.level) ? input.level : LEVELS[0],
     size: SIZES.includes(input?.size) ? input.size : SIZES[1],
@@ -68,11 +72,11 @@ function normalize(input) {
     crossplay: input?.crossplayChosen === true ? input.crossplay !== false : true,
     crossplayChosen: input?.crossplayChosen === true,
     // whose battle rules the room plays by: Colosseum's (3), Pokémon Platinum's (4) or X and Y's (6), with any format
-    battleRules: formats.BATTLE_RULES.includes(input?.battleRules) ? input.battleRules : formats.BATTLE_RULES[0],
+    battleRules,
     // whether the room has the Fairy type (src/generations.js), under any battle rules
     fairy: input?.fairy === true,
     // the mechanics the room turns on or off on top of its battle rules' (src/mechanics.js), as formats.js keeps them
-    mechanics: formats.normalize({ battleRules: formats.BATTLE_RULES.includes(input?.battleRules) ? input.battleRules : 3, mechanics: input?.mechanics }).mechanics || {},
+    mechanics: preferences,
     // the room's format (src/formats.js), its changes for each format the player has changed, and how many games
     format: formats.FORMAT_IDS.includes(input?.format) ? input.format : 'casual',
     custom: cleanCustom(input?.custom),

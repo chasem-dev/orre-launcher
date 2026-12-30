@@ -10,8 +10,7 @@ test('each generation\'s rules are a preset of the mechanics up to it; Colosseum
   const six = mechanics.preset(6);
   assert.equal(six.length, mechanics.MECHANICS.filter(each => each.generation <= 6).length);
   assert.ok(!six.includes('zMoves') && six.includes('megaEvolution'));
-  // Sun and Moon's: every mechanic, Z-Moves and generation 7's changes among them
-  assert.equal(mechanics.preset(7).length, mechanics.MECHANICS.length);
+  assert.equal(mechanics.preset(7).length, mechanics.MECHANICS.filter(each => each.generation <= 7).length);
   assert.ok(mechanics.preset(7).includes('zMoves') && mechanics.preset(7).includes('burn'));
   assert.ok(six.includes('gen6Types') && six.includes('damage') && six.includes('hiddenAbilities'));
 });
@@ -33,7 +32,42 @@ test('the game\'s features are a bit for each of its mechanics, as host/mechanic
   assert.equal(new Set(bits).size, bits.length);
 });
 
-test('the game\'s bits run 0 to 24 with none missing (host/mechanics.h numbers them the same)', () => {
-  const bits = mechanics.MECHANICS.filter(each => each.bit !== undefined).sort((a, b) => a.bit - b.bit).map(each => each.bit);
-  assert.deepEqual(bits, [...Array(25).keys()]);
+test('Dynamic Speed uses its own bit and leaves all existing presets unchanged', () => {
+  const settings = require('../src/port').normalizeSettings;
+  const formats = require('../src/formats');
+  assert.equal(mechanics.features(mechanics.preset(7)), 0x1ffffff);
+  assert.equal(mechanics.features(['dynamicSpeed']), 1 << 27);
+  for (const battleRules of mechanics.GENERATIONS) {
+    const changes = { dynamicSpeed: true };
+    const chosen = settings({ battleRules, mechanicChanges: changes });
+    const base = mechanics.preset(battleRules);
+    assert.ok(!base.includes('dynamicSpeed'));
+    const linked = battleRules >= 4 ? (1 << 27) | (1 << 24) : 0;
+    assert.equal(mechanics.features(chosen.mechanics), mechanics.features(base) | linked);
+    assert.deepEqual(chosen.mechanicChanges, battleRules >= 4 ? changes : {});
+    assert.deepEqual(settings(JSON.parse(JSON.stringify(chosen))).mechanics, chosen.mechanics);
+    assert.deepEqual(formats.chosenMechanics({ battleRules, mechanics: changes }), chosen.mechanics);
+  }
+});
+
+test('Dynamic Speed uses immediate Mega Speed and restores the standalone setting after a reload', () => {
+  const settings = require('../src/port').normalizeSettings;
+  const parties = require('../src/parties'), formats = require('../src/formats');
+  for (const battleRules of [4, 6, 7]) for (const megaSpeed of [false, true]) {
+    const changes = { megaSpeed, dynamicSpeed: true };
+    const story = settings({ battleRules, mechanicChanges: changes });
+    const room = parties.normalize({ battleRules, mechanics: changes, fairy: battleRules >= 6 });
+    const active = formats.chosenMechanics(parties.roomRules(room));
+    assert.deepEqual(active, story.mechanics);
+    assert.ok(active.includes('megaSpeed') && active.includes('dynamicSpeed'));
+    assert.equal(active.includes('megaEvolution'), battleRules >= 6);
+    for (const saved of [story.mechanicChanges, room.mechanics]) {
+      const reloaded = JSON.parse(JSON.stringify(saved));
+      // Turning off Dynamic Speed leaves the disabled Mega Speed box checked until the next render.
+      const next = mechanics.changesFrom(battleRules, active.filter(id => id !== 'dynamicSpeed'), reloaded);
+      const restored = mechanics.choose(battleRules, next);
+      assert.equal(restored.includes('megaSpeed'), megaSpeed);
+      assert.ok(!restored.includes('dynamicSpeed'));
+    }
+  }
 });

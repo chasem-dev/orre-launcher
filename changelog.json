@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "With Gen 4, 6 or 7 battle rules, turn on Dynamic Speed under Settings → Later generations → Customize rules or in a room’s rules to include immediate Mega Evolution Speed.",
       "Turn on Historical TM compatibility under Settings → Gameplay to include moves a Pokémon learned by TM or Move Tutor in other generations.",
       "Choose which generations of items to shuffle into item boxes under Settings → Randomizer.",
       "Turn Show Pokémon types on or off under Settings → Battles for Colosseum and XD.",
@@ -78,6 +79,7 @@
       "Fixed a crash report on Linux and the Steam Deck when you closed the game with Stop in Steam, which 0.3.0 still showed. The launcher now runs from its own copy of about 300 MB in your cache folder, made the first time it opens after each update."
     ],
     "game": [
+      "With Dynamic Speed on, Mega Evolution can change who moves first and Tailwind can change who moves next on the same turn in Colosseum and XD.",
       "With Historical TM compatibility on, both games check the move each TM teaches, including moves changed in the Story editor.",
       "Randomized item boxes keep their quantities and respect Story editor rewards, key items, Master Balls and Time Flutes.",
       "When you choose a move’s target, each Pokémon’s current types appear below its HP bar in both games.",

@@ -2119,7 +2119,11 @@ function prepareGenerations(rom, folder, settings = config.settings) {
 // The disc a game's packs and later generations are made from: Colosseum's own, or for another game Colosseum's disc,
 // whose rows its game turns into its own (XD: host/xd/packs.c).
 function packsDisc(rom, what) { return config.game === games.DEFAULT ? rom : teamDisc(what); }
-function preparePlayPacks(rom, folder, battle = null, settings = config.settings) {
+function preparePlayPacks(rom, folder, battle = null, settings = config.settings, root = config.repo) {
+  const chosen = battle ? formats.chosenMechanics(battle.rules) : generations.normalize(settings).mechanics;
+  const dynamicSpeed = chosen.includes('dynamicSpeed');
+  if (dynamicSpeed && !onlineFeatures(root).dynamicSpeed)
+    throw new Error('Update the game to use Dynamic Speed.');
   if (battle) {
     if ((battle.rules?.battleRules > generations.COLOSSEUM_RULES || battle.rules?.fairy || battle.rules?.mechanics) && supports('generations'))
       return { file: prepareBattleRules(packsDisc(rom, 'The room\'s battle rules are made'), folder, battle.rules.battleRules, Boolean(battle.rules.fairy),
@@ -2131,7 +2135,7 @@ function preparePlayPacks(rom, folder, battle = null, settings = config.settings
   if (supports('pokemonPacks')) {
     try { return preparePokemonPacks(packsDisc(rom, `${activeGame().shortName}'s Pokémon packs and later generations are made`), folder, settings); }
     catch (error) {
-      if (error.stopsPlay) throw error;
+      if (dynamicSpeed || error.stopsPlay) throw error;
       log(`Pokémon packs weren't loaded: ${error.message}`);
       // XD can teach Gen 3 Egg Moves even without a Colosseum disc.
       if (config.game === 'xd') {
@@ -2144,7 +2148,7 @@ function preparePlayPacks(rom, folder, battle = null, settings = config.settings
   }
   if (!supports('generations')) return { file: null, own: 0 };
   try { return { file: prepareGenerations(teamDisc(`${activeGame().shortName}'s later generations are made`), folder, settings), own: 0 }; }
-  catch (error) { if (error.stopsPlay) throw error; log(`Later generations weren't loaded: ${error.message}`); return { file: null, own: 0 }; }
+  catch (error) { if (dynamicSpeed || error.stopsPlay) throw error; log(`Later generations weren't loaded: ${error.message}`); return { file: null, own: 0 }; }
 }
 
 // The player can add or remove sprites inside an existing folder while the launcher is running.
@@ -3232,7 +3236,7 @@ async function playGame(installation = null, battle = null, { restarted = false 
     ? await languagePacks.playEnvironment(settings, languageFolder(), { rom, game: chosen.id, cacheFolder, battle: Boolean(battle) }) : {};
   const shadowAnimations = !battle && chosen.id === 'colosseum' && settings.xdShadowMoves && settings.xdShadowAnimations
     ? require('./xd-shadow-animations').prepare(games.allFields(config).xd?.rom, cacheFolder, log) : null;
-  const { file: packsFile, own: packPokemon } = preparePlayPacks(rom, cacheFolder, battle, settings);
+  const { file: packsFile, own: packPokemon } = preparePlayPacks(rom, cacheFolder, battle, settings, root);
   // its Pokémon's faces and sprites in HD, with the HD textures on
   const spriteFolder = packsFile && settings.textures && supports('hdTextures') ? await makeHdSprites(packsFile, path.join(cacheFolder, `hd-sprites-${chosen.id}`), chosen.id) : null;
   // what a co-op room hosted from this story tells the other player's launcher (hostPokemon)
@@ -4741,6 +4745,7 @@ function onlineFeatures(root, id = config.game) {
         // generation 6's mechanics, each its own choice (host/mechanics.h, host/species.c, both games): X and Y's rules,
         // and the mechanics a player or a room turns on or off
         mechanics: bytes.includes('Pokemon have later base stats, %u a hidden ability'),
+        dynamicSpeed: bytes.includes('mechanics: dynamic speed enabled'),
         // the player's own song in their online battles (host/onlinemusic.c, both games: COLO_ONLINE_MUSIC)
         music: bytes.includes('online: battle music '),
         // which games this one battles alike (host/battleversion.h, both games): rooms pair games by it (online.buildId)
@@ -4759,7 +4764,7 @@ function onlineFeatures(root, id = config.game) {
   } catch (_) {
     return { online: false, story: false, members: false, rules: false, timers: false, picks: false, platinum: false, crossPlatinum: false, crossGen6: false, crossplay: false, spectate: false, replays: false,
       looks: false, storyEdits: false, storyLater: false, storyExtras: false, storyPrices: false, storyHidden: false, storyTeams: false, randomizer: false, randomizerGenerations: false, randomizerGen6: false, randomizerGen7: false, randomizerPacks: false, randomizerNoRepeats: false, randomizerBaseForms: false,
-      randomizerItems: false, randomizerSpread: false, randomizerFullBand: false, mints: false, fairy: false, mechanics: false, music: false, battle: null };
+      randomizerItems: false, randomizerSpread: false, randomizerFullBand: false, mints: false, fairy: false, mechanics: false, dynamicSpeed: false, music: false, battle: null };
   }
 }
 
@@ -4947,6 +4952,8 @@ function crossLater(rules) {
 // The party to battle with by a room's rules: what battleParty gives, once it can play by them.
 function partyFor(rules, { cross = false } = {}) {
   const features = onlineFeatures(config.repo);
+  if (rules.mechanics?.dynamicSpeed && !features.dynamicSpeed)
+    throw Object.assign(new Error('Update the game to use Dynamic Speed in this room.'), { problems: ['Dynamic Speed'] });
   if (rules.format !== 'casual' && !features.rules)
     throw new Error(`This room plays ${formats.describe(rules).name.replace(/\*$/, '')}, which needs the newest game. Update it from the Play page.`);
   // X and Y's rules, or any mechanic turned on or off, need a game with generation 6's mechanics (host/mechanics.h)

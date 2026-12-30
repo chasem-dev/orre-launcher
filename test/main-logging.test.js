@@ -316,6 +316,24 @@ test('XD gets the later generations the settings ask for, and its packs, made fr
   assert.equal(runtime.teamDiscReady(), false);
 });
 
+test('Dynamic Speed checks the selected build and never silently drops the rule', t => {
+  const runtime = main(t);
+  const port = require('../src/port');
+  const settings = { battleRules: 7, mechanicChanges: { dynamicSpeed: true } };
+  const repo = path.join(runtime.root, 'current'), previous = path.join(runtime.root, 'previous');
+  const binary = port.binaryPath(repo, process.platform, 'xd');
+  fs.mkdirSync(path.dirname(binary), { recursive: true });
+  fs.writeFileSync(binary, 'mechanics: dynamic speed enabled');
+  runtime.setConfig({ game: 'xd', repo, settings, games: {} });
+  const play = (battle, root) => runtime.preparePlayPacks('xd.iso', runtime.root, battle, settings, root);
+  assert.throws(() => play(null, previous), /Update the game to use Dynamic Speed/);
+  assert.throws(() => play(null, repo), /made from Pokémon Colosseum's disc/);
+  // A room uses its own rules even when the player's story uses Dynamic Speed.
+  assert.equal(play({ rules: { battleRules: 3 } }, previous).file, null);
+  const rules = { battleRules: 7, mechanics: { dynamicSpeed: true } };
+  assert.throws(() => play({ rules }, previous), /Update the game to use Dynamic Speed/);
+});
+
 // A file of Pokémon that can't be written (issue: "no space left on device") stops the game: it had played without the
 // file, and the save's later-generation Pokémon left blank places in the party and forgot their later moves.
 test('a file of Pokémon the drive has no room for stops the game, and what was written of it goes', t => {

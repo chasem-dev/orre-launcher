@@ -1796,7 +1796,7 @@ function renderDependents(busy = false) {
 // mechanic the generation 4 engine plays isn't listed under Colosseum's rules. Changing the rules starts again from
 // their preset.
 const MECHANICS = window.coloMechanics;
-const GENERATION_NAMES = { 4: 'Gen 4', 5: 'Gen 5', 6: 'Gen 6' };
+const GENERATION_NAMES = { 4: 'Gen 4', 5: 'Gen 5', 6: 'Gen 6', 8: 'Gen 8+' };
 function renderMechanics(settings) {
   const rules = Number(settings.battleRules) || 3, chosen = new Set(settings.mechanics || []);
   renderRulesNote(rules);
@@ -1809,7 +1809,9 @@ function renderMechanics(settings) {
     input.type = 'checkbox';
     input.dataset.mechanic = each.id;
     input.checked = chosen.has(each.id);
-    input.disabled = Boolean(current?.active);
+    const linked = each.id === 'megaSpeed' && chosen.has('dynamicSpeed');
+    input.disabled = Boolean(current?.active) || linked;
+    if (linked) small.textContent = 'Included with Dynamic Speed. Turn it off to choose Mega Evolution Speed separately.';
     input.addEventListener('change', saveSettings);
     span.append(strong, small);
     label.append(span, input, mark);
@@ -1826,7 +1828,7 @@ function mechanicsValue(rules) {
   if (rules !== before) return { mechanicChanges: {}, fairyType: rules >= 6 || (before < 6 && $('fairyType').checked) };
   const chosen = [...document.querySelectorAll('#mechanics-list input[data-mechanic]')].filter(input => input.checked).map(input => input.dataset.mechanic);
   if ($('fairyType').checked) chosen.push('gen6Types');
-  return { mechanicChanges: MECHANICS.changesFrom(rules, chosen), fairyType: $('fairyType').checked };
+  return { mechanicChanges: MECHANICS.changesFrom(rules, chosen, current?.config?.settings?.mechanicChanges), fairyType: $('fairyType').checked };
 }
 
 function settingsValue() {

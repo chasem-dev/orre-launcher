@@ -288,9 +288,10 @@
       input.type = 'checkbox';
       input.dataset.mechanic = each.id;
       input.checked = chosen.has(each.id);
-      input.disabled = Boolean(state.ready) || Boolean(state.battle);
+      const linked = each.id === 'megaSpeed' && chosen.has('dynamicSpeed');
+      input.disabled = Boolean(state.ready) || Boolean(state.battle) || linked;
       input.addEventListener('change', changeMechanics);
-      note.textContent = each.note;
+      note.textContent = linked ? 'Included with Dynamic Speed. Turn it off to choose Mega Evolution Speed separately.' : each.note;
       text.append(document.createTextNode(`${each.name} (Gen ${each.generation})`), note);
       label.append(input, text);
       return label;
@@ -302,7 +303,7 @@
   function changeMechanics() {
     const M = window.coloMechanics, rules = setup.battleRules || 3;
     const chosen = [...$('online-mechanics-list').querySelectorAll('input[data-mechanic]')].filter(input => input.checked).map(input => input.dataset.mechanic);
-    const changes = M.changesFrom(rules, chosen);
+    const changes = M.changesFrom(rules, chosen, setup.mechanics);
     delete changes.gen6Types;
     setup.mechanics = changes;
     save();
