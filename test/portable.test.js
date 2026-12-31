@@ -31,8 +31,10 @@ test('portable saves and backups stay in the portable folder', () => {
 test('paths inside the portable folder are saved relative and follow it when moved', () => {
   const outside = path.resolve('/discs/sms.iso');
   const config = { repo: path.join(root, 'game'), rom: outside, installRoot: null, saveDirectory: root,
+    expandedLocations: { quest: path.join(root, 'Adventures'), other: path.dirname(outside) },
     settings: { arch: '64' }, previousInstall: { repo: path.join(root, 'old'), rom: path.join(root, 'sms.iso') } };
   const stored = portable.storedPaths(config, root);
+  assert.deepEqual(stored.expandedLocations, { quest: 'Adventures', other: path.dirname(outside) });
   assert.equal(stored.repo, 'game');
   assert.equal(stored.rom, outside);
   assert.equal(stored.installRoot, null);
@@ -43,6 +45,7 @@ test('paths inside the portable folder are saved relative and follow it when mov
 
   const moved = path.resolve('/other/Colosseum-Launcher-Portable');
   const loaded = portable.resolvedPaths(JSON.parse(JSON.stringify(stored)), moved);
+  assert.deepEqual(loaded.expandedLocations, { quest: path.join(moved, 'Adventures'), other: path.dirname(outside) });
   assert.equal(loaded.repo, path.join(moved, 'game'));
   assert.equal(loaded.rom, outside);
   assert.equal(loaded.saveDirectory, moved);

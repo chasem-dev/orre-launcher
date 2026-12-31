@@ -33,12 +33,24 @@ function create(campaign, personalKey) {
   const title = isShadow ? `Pokémon ${name}` : name;
   const playLabel = 'Play ' + title;
 
-  function folders(userData) {
-    // Preserve existing Shadow Legacy saves, tools and model caches.
-    const home = isShadow ? path.join(userData, id) : path.join(userData, personalKey ? 'personal' : 'expanded', id);
-    const root = path.join(home, 'managed', source.commit);
-    return { root, marker: path.join(root, 'preview', '.launcher-build'), profile: path.join(home, 'profile'),
-      deps: path.join(home, 'deps'), tools: path.join(home, 'tools-' + tools.platformId()) };
+  function folders(userData, parent) {
+    // Saves stay in the original profile even when the build and tools change drives.
+    const original = isShadow ? path.join(userData, id) : path.join(userData, personalKey ? 'personal' : 'expanded', id);
+    const install = parent ? path.join(parent, id) : original;
+    const root = path.join(install, 'managed', source.commit);
+    return { install, root, marker: path.join(root, 'preview', '.launcher-build'), profile: path.join(original, 'profile'),
+      deps: path.join(install, 'deps'), tools: path.join(install, 'tools-' + tools.platformId()) };
+  }
+
+  // Tool setup replaces directories. Only reuse a custom folder we created for this adventure.
+  function prepareInstall(install) {
+    const marker = path.join(install, '.orre-adventure');
+    if (!fs.existsSync(install)) fs.mkdirSync(install, { mode: 0o700 });
+    if (!fs.lstatSync(install).isDirectory()) throw new Error('Choose a different install folder.');
+    if (!fs.readdirSync(install).length) fs.writeFileSync(marker, id, { flag: 'wx' });
+    else if (!fs.lstatSync(marker, { throwIfNoEntry: false })?.isFile() || fs.readFileSync(marker, 'utf8') !== id)
+      throw new Error(`The folder ${install} already contains other files. Choose another location.`);
+    fs.accessSync(install, fs.constants.W_OK);
   }
 
   function selections(config) {
@@ -139,6 +151,7 @@ function create(campaign, personalKey) {
     if (!canBuild) throw new Error(campaign.build.includes('ultra')
       ? 'Choose the required US discs and a decrypted Ultra Sun or Ultra Moon ROM first.'
       : 'Choose the required US disc images first.');
+    if (config.expandedLocations?.[id]) prepareInstall(paths.install);
     if (!(process.platform === 'win32' && process.env.COLO_MSYS2_ROOT) &&
         !fs.existsSync(path.join(paths.tools, 'ready.json')))
       await prepareFromUpstream(null, { legacyRoot: paths.tools, run, stopped, progress });
@@ -187,7 +200,7 @@ function create(campaign, personalKey) {
     while ((await script(paths.root, env, 'play', run))?.softReset) { /* restart after B+X+Start */ }
   }
 
-  return { id, name, title, source, artwork: fetch => artwork(campaign, fetch), inputs: campaign.build, playLabel, folders, validate, status, environment, script, build, play };
+  return { id, name, title, source, artwork: fetch => artwork(campaign, fetch), inputs: campaign.build, playLabel, folders, prepareInstall, validate, status, environment, script, build, play };
 }
 
 module.exports = { create, validate };

@@ -30,6 +30,9 @@ function mapPaths(saved, convert) {
   if (mapped.legacyFiles && typeof mapped.legacyFiles === 'object')
     mapped.legacyFiles = Object.fromEntries(Object.entries(mapped.legacyFiles).map(([key, value]) =>
       [key, typeof value === 'string' && value ? convert(value) : value]));
+  if (mapped.expandedLocations && typeof mapped.expandedLocations === 'object')
+    mapped.expandedLocations = Object.fromEntries(Object.entries(mapped.expandedLocations).map(([id, folder]) =>
+      [id, typeof folder === 'string' && folder ? convert(folder) : folder]));
   if (mapped.expandedFiles && typeof mapped.expandedFiles === 'object')
     mapped.expandedFiles = Object.fromEntries(Object.entries(mapped.expandedFiles).map(([id, files]) =>
       [id, Object.fromEntries(Object.entries(files || {}).map(([key, file]) =>

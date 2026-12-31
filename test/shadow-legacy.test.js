@@ -61,6 +61,20 @@ test('Shadow Legacy can use either active game and keeps its own file selections
   assert.throws(() => legacy.validate('other', config.rom), /Unknown/);
 });
 
+test('Shadow Legacy uses the selected drive for tools, dependencies and game files while keeping the original save', t => {
+  const { home, paths, config } = fixture(t);
+  const parent = path.join(home, 'Second drive');
+  const custom = legacy.folders(home, parent);
+  const install = path.join(parent, shadow.id);
+  assert.equal(custom.root, path.join(install, 'managed', shadow.commit));
+  assert.equal(custom.deps, path.join(install, 'deps'));
+  assert.equal(custom.tools, path.join(install, path.basename(paths.tools)));
+  assert.equal(custom.profile, path.join(home, shadow.id, 'profile'));
+  const env = legacy.environment(custom, legacy.status(paths, config).files, true, 'linux', {});
+  assert.equal(env.ORRE_DEPS, custom.deps);
+  assert.equal(env.ORRE_PROFILE, paths.profile);
+});
+
 test('builds validate all inputs and publish only a complete build at the requested pin', async t => {
   const { config, paths, outputs, write } = fixture(t);
   await assert.rejects(legacy.build(paths, config, {}), /Ultra Sun/);

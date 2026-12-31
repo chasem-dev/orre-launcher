@@ -339,6 +339,8 @@ function loadConfig() {
     legacySelected: saved.legacySelected === true,
     expandedId: typeof saved.expandedId === 'string' ? saved.expandedId : 'shadow-legacy',
     personalAdventures: personal.saved(saved.personalAdventures),
+    expandedLocations: Object.fromEntries(Object.entries(saved.expandedLocations || {}).filter(([id, folder]) =>
+      catalog.validId(id) && typeof folder === 'string' && path.isAbsolute(folder))),
     expandedChannels: Object.fromEntries(Object.entries(saved.expandedChannels || {}).filter(([id, channel]) =>
       catalog.validId(id) && (channel === 'stable' || channel === 'beta'))),
     expandedFiles: Object.fromEntries(Object.entries(saved.expandedFiles || {}).filter(([id]) => catalog.validId(id))
@@ -5664,6 +5666,7 @@ async function removeAdventure(key) {
   delete config.personalAdventures[key];
   delete config.expandedChannels[key];
   delete config.expandedFiles[key];
+  delete config.expandedLocations[key];
   projectChannels.delete(key);
   projects = projects.filter(project => project.id !== key);
   if (config.expandedId === key) {
@@ -5727,10 +5730,15 @@ async function loadProjects() {
   }
 }
 
+function adventureFolders(project) {
+  return project.folders(app.getPath('userData'), config.expandedLocations[project.id]);
+}
+
 function expandedState() {
   const project = selectedProject();
   if (!project) return null;
-  return { ...project.status(project.folders(app.getPath('userData')), config),
+  const paths = adventureFolders(project);
+  return { ...project.status(paths, config), installLocation: paths.install,
     channels: [...projectChannels.get(project.id).keys()], projects: projects.map(item => item.id) };
 }
 
@@ -5740,7 +5748,7 @@ async function buildLegacy() {
     const found = await checkTools(true);
     if (!found.appleReady) throw new Error(found.message);
   }
-  return legacy.build(legacy.folders(app.getPath('userData')), config, { run: launch, capture, stopped: wasStopped,
+  return legacy.build(adventureFolders(legacy), config, { run: launch, capture, stopped: wasStopped,
     progress(percent, detail = `Downloading ${legacy.name} build tools…`) {
       Object.assign(operation, { detail, percent });
       broadcast('activity', activityState());
@@ -5749,7 +5757,7 @@ async function buildLegacy() {
 
 async function playLegacy() {
   const legacy = requireProject();
-  const paths = legacy.folders(app.getPath('userData'));
+  const paths = adventureFolders(legacy);
   if (!legacy.status(paths, config).installed) await buildLegacy();
   const settingsFile = path.join(paths.profile, 'game-settings.json');
   const started = Date.now();
@@ -6586,6 +6594,31 @@ function registerHandlers() {
     const project = requireProject();
     if (project.id !== id) throw new Error('Choose the campaign first.');
     return project.artwork((...args) => net.fetch(...args));
+  });
+  ipcMain.handle('adventure-location', async (_event, id, reset) => {
+    checkAdventureChange();
+    const project = requireProject();
+    if (project.id !== id) throw new Error('Choose the adventure first.');
+    const original = project.folders(app.getPath('userData')).install;
+    let parent;
+    if (!reset) {
+      const chosen = await dialog.showOpenDialog(window, {
+        title: `Choose where to create the ${id} folder`, properties: ['openDirectory', 'createDirectory'],
+        defaultPath: config.expandedLocations[id] || app.getPath('home')
+      });
+      if (chosen.canceled) return state();
+      checkAdventureChange();
+      if (requireProject().id !== id) throw new Error('Choose the adventure again.');
+      const selected = chosen.filePaths[0];
+      parent = path.basename(selected) === id ? path.dirname(selected) : selected;
+      const install = project.folders(app.getPath('userData'), parent).install;
+      if (!path.relative(original, install)) parent = null;
+      else project.prepareInstall(install);
+    }
+    if (parent) config.expandedLocations[id] = parent;
+    else delete config.expandedLocations[id];
+    saveConfig();
+    return state();
   });
   ipcMain.handle('choose-legacy-file', async (_event, id) => {
     const legacy = requireProject();
