@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "When you use your own MSYS2 on Windows, setup now installs missing packages for Shadow Legacy and other XD adventures so you don’t need a Fortran compiler.",
       "On Windows, the launcher now reinstalls its build tools once if Python keeps crashing while preparing XD.",
       "Choose where to install each Orre Expanded adventure and its build tools under Install location during setup.",
       "Open Play → Orre Expanded to start Shadow Legacy, a new fan-made Pokémon adventure.",
