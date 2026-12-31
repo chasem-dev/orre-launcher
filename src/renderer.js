@@ -2175,15 +2175,15 @@ function renderPbrBanner(data) {
   // with Replace all models, the game's own Pokémon are among them
   const who = pbr.replaceAll && pbr.ownModels ? 'Pokémon' : 'Generation 4 Pokémon';
   $('pbr-banner-title').textContent = pbr.discProblem ? 'Your Battle Revolution disc can\'t be used'
-    : pbr.outdated ? 'Your Battle Revolution assets need making again'
+    : pbr.outdated ? 'Battle Revolution model update'
     : !missing && pbr.noCry ? 'Your Generation 4 Pokémon can have their own cries' : 'Some Battle Revolution assets aren\'t made yet';
   $('pbr-banner-detail').textContent = (pbr.discProblem && pbr.discFound
     ? `${pbr.discProblem} Choose it under Settings → Later generations.`
     : !pbr.discFound ? `Your Battle Revolution disc isn't where it was. Choose it again under Settings → Later generations, then make them.`
-    : pbr.outdated ? `A fix changed ${count(pbr.outdated, `${who}'s model`, `${who}'s models`)}. Until they're made again, they look as they did before the fix.`
+    : pbr.outdated ? `Fixes are available for ${pbr.outdated} Pokémon.`
       : !missing && pbr.noCry ? `${count(pbr.noCry, 'Generation 4 Pokémon cries', 'Generation 4 Pokémon cry')} with a Colosseum Pokémon's voice. Battle Revolution's own is on your disc.`
         : `${count(missing, `${who} has`, `${who} have`)} no ${who === 'Pokémon' ? 'Battle Revolution model' : 'model of its own'} yet.`);
-  $('pbr-banner-make').textContent = pbrDiscUsable(pbr) ? 'Make now' : 'Open Settings';
+  $('pbr-banner-make').textContent = !pbrDiscUsable(pbr) ? 'Open Settings' : pbr.outdated ? 'Rebuild now' : 'Make now';
   $('pbr-banner-make').disabled = Boolean(data.active);
 }
 
@@ -2257,15 +2257,15 @@ function renderUsumBanner(data) {
   if (!show) return;
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   $('usum-banner-title').textContent = usum.romProblem ? 'Your 3DS Pokémon ROM can\'t be used'
-    : usum.outdated ? 'Your 3DS Pokémon assets need making again'
+    : usum.outdated ? '3DS model update'
     : !missing && usum.noCry ? 'Your 3DS Pokémon can have their own cries' : 'Some 3DS Pokémon assets aren\'t made yet';
   $('usum-banner-detail').textContent = usum.romProblem && usum.romFound
     ? `${usum.romProblem} Choose it under Settings → Later generations.`
     : !usum.romFound ? 'Your 3DS Pokémon ROM isn\'t where it was. Choose it again under Settings → Later generations, then make them.'
-    : usum.outdated ? `A fix changed ${count(usum.outdated, 'Pokémon\'s model', 'Pokémon\'s models')}. Until they're made again, they look as they did before the fix.`
+    : usum.outdated ? `Fixes are available for ${usum.outdated} Pokémon.`
     : !missing && usum.noCry ? `${count(usum.noCry, 'Pokémon cries', 'Pokémon cry')} with a stand-in voice.`
     : `${count(missing, 'Pokémon has', 'Pokémon have')} no 3DS model made yet.`;
-  $('usum-banner-make').textContent = usumRomUsable(usum) ? 'Make now' : 'Open Settings';
+  $('usum-banner-make').textContent = !usumRomUsable(usum) ? 'Open Settings' : usum.outdated ? 'Rebuild now' : 'Make now';
   $('usum-banner-make').disabled = Boolean(data.active);
 }
 function renderUsum(data) {

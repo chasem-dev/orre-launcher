@@ -1012,6 +1012,25 @@ test('turning on Generation 5 and 6 Pokémon asks for a 3DS Pokémon ROM, and ch
   assert.equal(ui.elements.get('usum-check-title').textContent, '3DS Pokémon ROM found');
 });
 
+test('Play shows compact model updates with the affected count and the correct rebuild action', async () => {
+  const data = gen6State({ rom: '/games/UltraMoon.3ds', romFound: true, wanted: 807, outdated: 807 });
+  data.pbr = gen4State({ disc: '/games/pbr.iso', discFound: true, made: 106, outdated: 1 }).pbr;
+  const ui = await renderer(data);
+  const el = id => ui.elements.get(id);
+  for (const [id, source, count, method] of [
+    ['usum', '3DS', 807, 'makeUsumModels'], ['pbr', 'Battle Revolution', 1, 'makePbrModels']
+  ]) {
+    assert.equal(el(id + '-banner').hidden, false);
+    assert.equal(el(id + '-banner-title').textContent, source + ' model update');
+    assert.equal(el(id + '-banner-detail').textContent, 'Fixes are available for ' + count + ' Pokémon.');
+    assert.equal(el(id + '-banner-make').textContent, 'Rebuild now');
+    let calls = 0;
+    ui.window.colo[method] = async () => { calls++; };
+    await ui.click(id + '-banner-make');
+    assert.equal(calls, 1);
+  }
+});
+
 test('a kept 3DS ROM that cannot be used is flagged on Play and in Settings, and Make now isn\'t offered', async () => {
   const ui = await renderer(gen6State({ rom: '/games/encrypted.3ds', romFound: true, romProblem: 'This ROM is still encrypted.' }));
   assert.equal(ui.elements.get('usum-banner').hidden, false);
