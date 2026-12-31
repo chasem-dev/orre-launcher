@@ -661,6 +661,24 @@ test('Infinite TMs, historical TMs, Exp All and C-Stick movement default off in 
   }
 });
 
+test('Level caps require an explicit opt-in for either game, even with an inherited environment', () => {
+  const saved = process.env.COLO_LEVEL_CAPS;
+  process.env.COLO_LEVEL_CAPS = '1';
+  try {
+    for (const game of ['colosseum', 'xd']) {
+      const env = settings => port.buildEnvironment(port.normalizeSettings(settings), 'disc', '/port', { game });
+      assert.equal(env({}).COLO_LEVEL_CAPS, '0');
+      assert.equal(env({ levelCaps: false }).COLO_LEVEL_CAPS, '0');
+      assert.equal(env({ levelCaps: 'false' }).COLO_LEVEL_CAPS, '0');
+      assert.equal(env({ levelCaps: true }).COLO_LEVEL_CAPS, '1');
+      assert.equal(env({ levelCaps: true, expAll: true }).COLO_EXP_ALL, '0.50');
+    }
+  } finally {
+    if (saved === undefined) delete process.env.COLO_LEVEL_CAPS;
+    else process.env.COLO_LEVEL_CAPS = saved;
+  }
+});
+
 test('Skipping the level-up move prompt is off unless turned on, in both games', () => {
   const saved = process.env.COLO_SKIP_MOVE_PROMPT;
   delete process.env.COLO_SKIP_MOVE_PROMPT;
