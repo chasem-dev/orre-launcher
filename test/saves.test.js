@@ -306,3 +306,69 @@ test('save slots: deleting a save backs it up, and the newest save left is playe
   assert.ok(fs.existsSync(path.join(port, 'card-a')), "slot 1's folder stays");
   assert.deepEqual(saves.listSlots(env, 'linux', 'colosseum').map(item => item.slot), [2]);
 });
+
+function windowsProfile(t) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'orre-backups-'));
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  const env = { APPDATA: process.env.APPDATA, PORTABLE_EXECUTABLE_DIR: process.env.PORTABLE_EXECUTABLE_DIR };
+  t.after(() => {
+    Object.defineProperty(process, 'platform', platform);
+    for (const [key, value] of Object.entries(env)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  t.mock.method(os, 'homedir', () => home);
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  process.env.APPDATA = path.join(home, 'AppData', 'Roaming');
+  delete process.env.PORTABLE_EXECUTABLE_DIR;
+  return home;
+}
+
+test('Windows: a blocked first backup under the home folder still backs up before play and restores from Saves', t => {
+  const home = windowsProfile(t), card = path.join(home, 'card-a');
+  fs.mkdirSync(card);
+  const file = path.join(card, 'PokemonXD.dat');
+  fs.writeFileSync(file, 'progress');
+  const blocked = saves.backupRoot(), mkdir = fs.mkdirSync;
+  t.mock.method(fs, 'mkdirSync', (dir, options) => {
+    if (dir === blocked) throw Object.assign(new Error('cannot create folder'), { code: 'EPERM' });
+    return mkdir(dir, options);
+  });
+  const backup = saves.backupSaves(card, blocked, 'before-play');
+  assert.equal(saves.backupRoot(), path.join(process.env.APPDATA, 'Orre Launcher Backups'));
+  assert.equal(backup.directory, saves.backupFolder(backup.id));
+  assert.equal(saves.listBackups()[0].id, backup.id);
+  fs.writeFileSync(file, 'later');
+  saves.restoreBackup(backup.id, card);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'progress');
+  assert.equal(saves.listBackups().length, 2);
+});
+
+test('Windows: a denied backup never redirects a custom or portable folder or hides another failure', t => {
+  const home = windowsProfile(t), card = path.join(home, 'card-a');
+  fs.mkdirSync(card);
+  fs.writeFileSync(path.join(card, 'PokemonXD.dat'), 'progress');
+  let code = 'ENOSPC';
+  t.mock.method(fs, 'mkdirSync', () => { throw Object.assign(new Error('blocked'), { code }); });
+  assert.throws(() => saves.backupSaves(card), { code });
+  code = 'EACCES';
+  assert.throws(() => saves.backupSaves(card, path.join(home, 'custom')), { code });
+  process.env.PORTABLE_EXECUTABLE_DIR = home;
+  assert.throws(() => saves.backupSaves(card), { code });
+  assert.equal(fs.mkdirSync.mock.callCount(), 3);
+});
+
+test('Windows: a build move restores a card from the folder that actually received the backup', async t => {
+  const home = windowsProfile(t), build = path.join(home, 'build'), card = path.join(build, 'card-a');
+  fs.mkdirSync(card, { recursive: true });
+  fs.writeFileSync(path.join(card, 'PokemonXD.dat'), 'progress');
+  const blocked = saves.backupRoot(), mkdir = fs.mkdirSync;
+  t.mock.method(fs, 'mkdirSync', (dir, options) => {
+    if (dir === blocked) throw Object.assign(new Error('access denied'), { code: 'EACCES' });
+    return mkdir(dir, options);
+  });
+  const backup = await saves.moveBuildKeepingSaves(build, path.join(home, 'previous'), card);
+  assert.equal(backup.directory, saves.backupFolder(backup.id));
+  assert.equal(fs.readFileSync(path.join(card, 'PokemonXD.dat'), 'utf8'), 'progress');
+});

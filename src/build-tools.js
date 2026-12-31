@@ -503,10 +503,16 @@ function repeatedBuildError(errors, jobs) {
   { buildHint: 'repeated-build-failure', output: last?.output });
 }
 
+// MSYS2 prints the shell line and a new process id each time XD's configure step crashes.
+// Match this native crash only. Python tracebacks and failures in other scripts need their own diagnostics.
+function configureCrashed(error) {
+  return errorLines(error).some(line => /build\.sh: line \d+:\s+\d+\s+Segmentation fault\s+\$PY\s+configure\.py(?:\s|$)/.test(line));
+}
+
 // Retry crashes with fewer jobs. Stop on a repeated build error, or repair the tools once if the compiler
 // crashes at the same locations. Keep the retry state across a second call without the compiler cache.
 async function buildSteadily(compile, state, { stopped = () => false, toolsMissing = () => false, log = () => {}, dllRetries = 2,
-  repairTools = null, folder = '' } = {}) {
+  repairTools = null, repairPython = null, folder = '' } = {}) {
   state.failures = state.failures || [];
   state.fullJobs = state.fullJobs || state.jobs;
   for (let attempt = 1; ; attempt++) {
@@ -533,6 +539,13 @@ async function buildSteadily(compile, state, { stopped = () => false, toolsMissi
       if (previous && (failedTheSameWay(previous, error) || sameToolException(previous, error))) throw error;
       state.failures.push(error);
       const fewer = fewerJobs(state.jobs, error);
+      if (state.jobs === 1 && repairPython && !state.repairedAfter && configureCrashed(previous) && configureCrashed(error)) {
+        log('Python crashed again while setting up the XD build. Setting the build tools up again…');
+        await repairPython(error);
+        state.repairedAfter = error;
+        // Keep the single job and the failure history. A further crash ends the retry.
+        continue;
+      }
       if (!fewer) throw state.failures.length > 1 ? repeatedBuildError(state.failures, state.jobs) : error;
       const step = failedStep(error);
       // without a step, what it said: the log has nothing else to tell a real error from a random one
@@ -640,7 +653,7 @@ function llvmMingwCompiler(folder) {
   return { COLO_CLANG: `"${forward}/bin/clang-19.exe"`, COLO_CLANG_INC: `${forward}/lib/clang/19/include` };
 }
 
-function environmentAtRoot(root, base = process.env, platform = process.platform) {
+function environmentAtRoot(root, base = process.env, platform = process.platform, target = 'mingw64') {
   if (platform === 'darwin') {
     const bin = root && path.join(root, 'env', 'bin');
     const available = Boolean(bin && fs.existsSync(bin));
@@ -672,10 +685,11 @@ function environmentAtRoot(root, base = process.env, platform = process.platform
     };
   }
   const msys = own || path.join(root, 'msys64');
-  base = withCertificates(withoutHostPython(base), msys, 'mingw64');
+  if (own) target = 'mingw64';
+  base = withCertificates(withoutHostPython(base), msys, target);
   // A player's own MSYS2 has no compiler for the game: their COLO_CLANG stands, and without one the port downloads its own.
-  return { ...prependWindowsPath(base, [path.join(msys, 'mingw64', 'bin'), path.join(msys, 'usr', 'bin')]),
-    MSYS2_ROOT: msys, MSYSTEM: 'MINGW64', CHERE_INVOKING: '1', ...(own ? {} : llvmMingwCompiler(path.join(msys, 'llvm-mingw'))) };
+  return { ...prependWindowsPath(base, [path.join(msys, target, 'bin'), path.join(msys, 'usr', 'bin')]),
+    MSYS2_ROOT: msys, MSYSTEM: target.toUpperCase(), CHERE_INVOKING: '1', ...(own ? {} : llvmMingwCompiler(path.join(msys, 'llvm-mingw'))) };
 }
 
 // Another Python's PYTHONPATH or PYTHONHOME makes the bundled Python load that

@@ -150,7 +150,7 @@ async function download(git, args, options, label, { run, stopped = () => false,
 
 // One repository at one commit, shallow: `git init` and a fetch of exactly that commit (GitHub and GitLab both
 // serve one by its hash), so a download is the size of that commit, however long the repository's history.
-async function shallowCheckout(directory, repository, commit, label, { git, fetch, run, capture, env }) {
+async function shallowCheckout(directory, repository, commit, label, { git, fetch, run, capture, env, objectsOnly }) {
   fs.mkdirSync(directory, { recursive: true });
   // Run inside `directory` rather than passing it as an argument: MSYS2 git treats an unquoted apostrophe in a
   // Windows path without spaces as a single-quote delimiter.
@@ -158,23 +158,41 @@ async function shallowCheckout(directory, repository, commit, label, { git, fetc
   await run(git, ['config', 'core.longpaths', 'true'], { cwd: directory, env }, `Prepare ${label}`);
   await run(git, ['remote', 'add', 'origin', repository], { cwd: directory, env }, `Prepare ${label}`);
   await fetch(['fetch', '--depth', '1', '--progress', 'origin', commit], { cwd: directory, env }, `Download ${label}`);
-  await run(git, ['checkout', '-q', '--detach', 'FETCH_HEAD'], { cwd: directory, env }, `Select ${label}`);
+  // Campaigns consume reviewed Git blobs only. Never populate a working tree
+  // that could bring its own preview executable, SDK, shell hooks or symlinks.
+  await run(git, objectsOnly ? ['update-ref', '--no-deref', 'HEAD', 'FETCH_HEAD']
+    : ['checkout', '-q', '--detach', 'FETCH_HEAD'], { cwd: directory, env }, `Select ${label}`);
   if (await capture(git, ['rev-parse', 'HEAD'], directory, env) !== commit)
     throw new Error('The downloaded game files did not match this release. Please retry.');
+}
+
+// A pinned checkout becomes visible only after its commit and any additional sources are verified.
+async function checkoutSource(root, source, label, { git = 'git', run, capture, env, objectsOnly = false,
+  stopped, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }, prepare) {
+  const fetch = (args, options, label) => download(git, args, options, label, { run, stopped, wait });
+  const tools = { git, fetch, run, capture, env, objectsOnly };
+  const parent = path.dirname(root);
+  if (!fs.existsSync(parent)) fs.mkdirSync(parent, { recursive: true });
+  const temporary = `${root}.download-${crypto.randomUUID()}`;
+  try {
+    await shallowCheckout(temporary, source.repository, source.commit, label, tools);
+    if (prepare) await prepare(temporary, tools);
+    // Windows: antivirus, the search indexer or OneDrive (a game folder on a synced Desktop) can hold the files git just
+    // wrote for a moment, and the folder can't be renamed then (EPERM)
+    await renameRetrying(temporary, root);
+  } finally {
+    // Not rmSync, which cannot remove Git's read-only object files on Windows,
+    // and never in place of the error that brought us here.
+    await fs.promises.rm(temporary, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+  }
 }
 
 // The game folder: the port, with deps/pkmn-colosseum (the decomp) inside it and, for an older port, deps/sms-pc-port
 // (the renderer's sources and headers, its decomp submodule at deps/sms-pc-port/decomp). Built in a temporary folder
 // and moved into place whole, so a game folder is complete or not there.
-async function checkout(root, { git = 'git', run, capture, env, source = release,
-  stopped, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
-  const fetch = (args, options, label) => download(git, args, options, label, { run, stopped, wait });
-  const tools = { git, fetch, run, capture, env };
-  const parent = path.dirname(root);
-  if (!fs.existsSync(parent)) fs.mkdirSync(parent, { recursive: true });
-  const temporary = `${root}.download-${crypto.randomUUID()}`;
-  try {
-    await shallowCheckout(temporary, source.repository, source.commit, 'port source', tools);
+async function checkout(root, options = {}) {
+  const { source = release } = options;
+  await checkoutSource(root, source, 'port source', options, async (temporary, tools) => {
     // A chosen source, or a newer port, may have these changes already.
     if (source.portPatch && !fs.existsSync(path.join(temporary, 'tools', 'unit_cache.py')))
       await patchPort(temporary, source, tools);
@@ -187,14 +205,7 @@ async function checkout(root, { git = 'git', run, capture, env, source = release
     // deps/ is no part of the port's history
     fs.appendFileSync(path.join(temporary, '.git', 'info', 'exclude'), '/deps/\n/launcher-source.json\n');
     fs.writeFileSync(path.join(temporary, 'launcher-source.json'), JSON.stringify(source, null, 2));
-    // Windows: antivirus, the search indexer or OneDrive (a game folder on a synced Desktop) can hold the files git just
-    // wrote for a moment, and the folder can't be renamed then (EPERM)
-    await renameRetrying(temporary, root);
-  } finally {
-    // Not rmSync, which cannot remove Git's read-only object files on Windows,
-    // and never in place of the error that brought us here.
-    await fs.promises.rm(temporary, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
-  }
+  });
 }
 
 // mods/ folders every version shares: the HD textures.
@@ -421,4 +432,4 @@ function recoverBuild(root, game = games.DEFAULT) {
 }
 
 module.exports = { release, gitRevision, matchesSource, identity, installed, toolRoot, playsWithoutTools, isCurrent, snapshotPath,
-  checkout, carryUserFiles, restoreUserFiles, relinkUserFolders, pruneSnapshots, pruneBuildLeftovers, buildSafely, recoverBuild };
+  checkout, checkoutSource, carryUserFiles, restoreUserFiles, relinkUserFolders, pruneSnapshots, pruneBuildLeftovers, buildSafely, recoverBuild };

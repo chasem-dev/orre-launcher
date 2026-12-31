@@ -31,8 +31,10 @@ test('portable saves and backups stay in the portable folder', () => {
 test('paths inside the portable folder are saved relative and follow it when moved', () => {
   const outside = path.resolve('/discs/sms.iso');
   const config = { repo: path.join(root, 'game'), rom: outside, installRoot: null, saveDirectory: root,
+    expandedLocations: { quest: path.join(root, 'Adventures'), other: path.dirname(outside) },
     settings: { arch: '64' }, previousInstall: { repo: path.join(root, 'old'), rom: path.join(root, 'sms.iso') } };
   const stored = portable.storedPaths(config, root);
+  assert.deepEqual(stored.expandedLocations, { quest: 'Adventures', other: path.dirname(outside) });
   assert.equal(stored.repo, 'game');
   assert.equal(stored.rom, outside);
   assert.equal(stored.installRoot, null);
@@ -43,6 +45,7 @@ test('paths inside the portable folder are saved relative and follow it when mov
 
   const moved = path.resolve('/other/Colosseum-Launcher-Portable');
   const loaded = portable.resolvedPaths(JSON.parse(JSON.stringify(stored)), moved);
+  assert.deepEqual(loaded.expandedLocations, { quest: path.join(moved, 'Adventures'), other: path.dirname(outside) });
   assert.equal(loaded.repo, path.join(moved, 'game'));
   assert.equal(loaded.rom, outside);
   assert.equal(loaded.saveDirectory, moved);
@@ -149,4 +152,37 @@ test('a portable launcher says when a newer Stable release is out', () => {
   assert.equal(portable.updateNotice('0.1.64', null).state, 'unconfigured');
   assert.equal(portable.updateNotice('0.1.64', 'beta').state, 'unconfigured');
   assert.match(portable.updateNotice('0.1.64', undefined).message, /download new versions from the releases page/);
+});
+
+test('a portable preview follows only its own channel, including same-version rebuilds', async () => {
+  const installed = '0.7.1-pr764.1086';
+  const feed = version => async (url, options) => {
+    assert.match(url, /orre-launcher\/releases\/download\/pr-764\/latest\.yml$/);
+    assert.equal(options.cache, 'no-cache');
+    return { ok: true, text: async () => 'version: ' + version + '\r\nfiles:\r\n' };
+  };
+  const next = await portable.checkUpdate(installed, feed('0.7.1-pr764.1090'));
+  assert.equal(next.state, 'available');
+  assert.equal(next.latest, '0.7.1-pr764.1090');
+  assert.match(portable.releasesPage(installed), /releases\/tag\/pr-764$/);
+  for (const value of [installed, '0.7.1-pr764.999'])
+    assert.equal((await portable.checkUpdate(installed, feed(value))).state, 'current');
+  for (const value of ['0.7.1-pr765.1200', '0.7.1-beta.1200', '0.7.2', 'bad'])
+    await assert.rejects(portable.checkUpdate(installed, feed(value)), /Unexpected/);
+  await assert.rejects(portable.checkUpdate(installed, async () => ({ ok: false, status: 404 })), /404/);
+});
+
+test('portable Beta reads Beta and Stable keeps using the latest release', async () => {
+  const stable = await portable.checkUpdate('0.7.1', async url => {
+    assert.match(url, /\/releases\/latest$/);
+    return { ok: true, json: async () => ({ tag_name: 'v0.7.2' }) };
+  });
+  assert.equal(stable.latest, '0.7.2');
+  assert.match(portable.releasesPage('0.7.1'), /releases\/latest$/);
+  const beta = await portable.checkUpdate('0.7.1-beta.9', async url => {
+    assert.match(url, /\/beta\/latest.yml$/);
+    return { ok: true, text: async () => 'version: 0.7.1-beta.10\n' };
+  });
+  assert.equal(beta.latest, '0.7.1-beta.10');
+  assert.match(portable.releasesPage('0.7.1-beta.9'), /releases\/tag\/beta$/);
 });

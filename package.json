@@ -16,13 +16,16 @@
     "test": "node --test",
     "dist": "electron-builder",
     "release": "node scripts/release.js",
+    "register:project": "node scripts/register-project.js",
     "update:game": "node scripts/update-game.js"
   },
   "build": {
     "appId": "dev.chasem.colosseumlauncher",
     "files": [
       "src/**/*",
+      "scripts/bootstrap-build-tools.js",
       "changelog.json",
+      "projects.json",
       "package.json",
       "!node_modules/three/{examples,src}/**",
       "!node_modules/three/build/three.{cjs,tsl.js,webgpu.js,webgpu.nodes.js}"
@@ -32,6 +35,7 @@
         "from": "scripts",
         "to": "scripts",
         "filter": [
+          "managed/**/*",
           "build-colosseum.sh",
           "install-textures.py",
           "port-launcher.patch",

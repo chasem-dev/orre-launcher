@@ -1099,3 +1099,38 @@ test('setting Windows tools up again names the Python modules that had gone from
   assert.deepEqual(await tools.changedPrograms(installed, fresh, 'win32'),
     [path.join(lib, 'encodings', 'idna.py'), path.join(lib, 'lib-dynload', 'unicodedata.cp314-mingw_x86_64_msvcrt_gnu.pyd')]);
 });
+
+test('XD configure crashing down to one job tries fresh managed Python once', async () => {
+  const crash = (pid, script = 'configure.py') => Object.assign(new Error('Build exited with code 139'), {
+    output: [`/c/launcher/game-xd.releases/75f4f3f-10bd/build.sh: line 20:  ${pid} Segmentation fault         $PY ${script} > /dev/null`]
+  });
+  const run = async (errors, options = {}, jobs = 2) => {
+    const tried = [], repairs = [];
+    const result = await tools.buildSteadily(async count => {
+      tried.push(count);
+      if (errors.length) throw errors.shift();
+      return 'built';
+    }, { jobs }, { repairPython: async error => repairs.push(error), ...options }).catch(error => error);
+    return { tried, repairs, result };
+  };
+  const last = crash(1479);
+  const success = await run([gccCrash(DAMAGED[0]), crash(2105, '-I "$P/tools/check_calls.py"'), crash(1545), last], {}, 21);
+  assert.deepEqual(success.tried, [21, 6, 2, 1, 1]);
+  assert.deepEqual(success.repairs, [last]);
+  assert.equal(success.result, 'built');
+
+  const persistent = await run([crash(1), crash(2), crash(3)]);
+  assert.deepEqual(persistent.tried, [2, 1, 1]);
+  assert.equal(persistent.repairs.length, 1);
+  assert.equal(persistent.result.buildHint, 'repeated-build-failure');
+  assert.deepEqual(persistent.result.output, crash(3).output);
+  for (const r of [
+    await run([crash(1, 'check_calls.py'), crash(2)]),
+    await run([crash(1), crash(2, 'other.py')]),
+    await run([crash(1), crash(2)], { repairPython: null })
+  ]) {
+    assert.deepEqual(r.tried, [2, 1]);
+    assert.equal(r.repairs.length, 0);
+    assert.equal(r.result.buildHint, 'repeated-build-failure');
+  }
+});

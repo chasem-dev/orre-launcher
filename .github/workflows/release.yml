@@ -110,7 +110,7 @@ jobs:
         run: npm test
       - name: Run macOS-relevant tests
         if: runner.os == 'macOS'
-        run: node --test test/mac-*.test.js test/build-tools.test.js
+        run: node --test test/mac-*.test.js test/build-tools.test.js test/shadow-legacy.test.js
       - name: Attach the verified build tools for this OS
         run: node scripts/download-tool-asset.js
         env:

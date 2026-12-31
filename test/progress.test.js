@@ -157,3 +157,11 @@ test('the port\'s three ninja runs share one bar that only moves forward', () =>
   // what isn't ninja's goes through as it was
   assert.deepEqual(read('Texture download: 500000000/1000000000 bytes'), { detail: 'Downloading HD textures · 500 MB of 1,000 MB', percent: 50 });
 });
+
+test('Shadow Legacy reports its build steps and 3DS models without labeling them Battle Revolution', () => {
+  const read = createActivityReader();
+  assert.deepEqual(read('▶ Pokémon pack › 3DS models'), { detail: 'Pokémon pack › 3DS models', percent: null });
+  read('Reading your 3DS Pokémon ROM');
+  assert.deepEqual(read('Made 400 of 807 Pokémon'), { detail: 'Making 3DS Pokémon models · 400 of 807 Pokémon', percent: 49 });
+  assert.deepEqual(read('▶ scenery'), { detail: 'scenery', percent: null });
+});

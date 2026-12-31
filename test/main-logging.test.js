@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { createRequire } = require('node:module');
 
-function main(t, { platform = process.platform, childProcess, previous } = {}) {
+function main(t, { platform = process.platform, childProcess, projects, previous, dialog } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sms-main-log-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const paths = { appData: root, userData: previous ? path.join(root, 'Orre Launcher') : root };
@@ -20,7 +20,16 @@ function main(t, { platform = process.platform, childProcess, previous } = {}) {
   const filename = path.resolve(__dirname, '../src/main.js');
   const localRequire = createRequire(filename);
   const appEvents = {}, processEvents = {}, consoleEvents = {}, handlers = {}, copied = [];
-  const electron = { ipcMain: { handle: (name, handler) => { handlers[name] = handler; } },
+  const electron = { dialog, ipcMain: { handle: (name, handler) => { handlers[name] = handler; } },
+    net: { fetch: async url => {
+      if (url.includes('/example/unreleased/releases?')) return Response.json([]);
+      if (url.endsWith('/branches/main')) return Response.json({ commit: { sha: 'b'.repeat(40) } });
+      if (url.includes('/releases?')) return Response.json([{ tag_name: 'v1.2.3' }]);
+      if (url.includes('/commits/')) return Response.json({ sha: 'a'.repeat(40) });
+      const id = new URL(url).pathname.split('/')[2];
+      return Response.json({ id, name: id, version: '1.2.3', status: 'development', sdkVersion: 1,
+        sdkRelease: '1.0.0-beta.2', engine: 'xd', recipe: 'game', outputs: [], inputs: { check: [], build: ['xd'], play: ['xd'] } });
+    } },
     clipboard: { writeText: text => copied.push(text) },
     protocol: { registerSchemesAsPrivileged() {}, handle() {} },
     app: { requestSingleInstanceLock: () => true, commandLine: { appendSwitch() {}, hasSwitch: () => false }, on: (name, handler) => { appEvents[name] = handler; },
@@ -37,6 +46,7 @@ function main(t, { platform = process.platform, childProcess, previous } = {}) {
     loadFile() {}
   };
   const context = { require: id => id === 'electron' ? electron
+      : id === '../projects.json' && projects ? projects
       : id === 'node:child_process' && childProcess ? childProcess : localRequire(id),
     __dirname: path.dirname(filename),
     process: new Proxy(process, { get(target, key) {
@@ -45,7 +55,7 @@ function main(t, { platform = process.platform, childProcess, previous } = {}) {
     } }),
     setTimeout, setInterval, module: { exports: {} } };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8') +
-    '\nmodule.exports = { launch, capture, repairBuildTools, runToolScript, offerOpengl, loadConfig, state, getConfig: () => config, getOffer: () => openglOffer, getReportOffer: () => reportOffer, heldGameForPlay, heldGameError, getCloseGameOffer: () => closeGameOffer, checkDisc, getDiscNotice: () => discNotice, exclusive, createWindow, registerHandlers, log, logOutput, activityLog, makeSaveBackup, preparePlayPacks, teamDiscReady, setConfig: value => { config = value; }, saveLog: file => sessionLog.save(file, [...partialOutput.values()]) };', context, { filename });
+    '\nmodule.exports = { loadProjects, launch, capture, repairBuildTools, runToolScript, offerOpengl, loadConfig, state, getConfig: () => config, getOffer: () => openglOffer, getReportOffer: () => reportOffer, heldGameForPlay, heldGameError, getCloseGameOffer: () => closeGameOffer, checkDisc, getDiscNotice: () => discNotice, exclusive, createWindow, registerHandlers, log, logOutput, activityLog, makeSaveBackup, preparePlayPacks, teamDiscReady, setConfig: value => { config = value; }, saveLog: file => sessionLog.save(file, [...partialOutput.values()]) };', context, { filename });
   return { ...context.module.exports, root, paths, appEvents, processEvents, consoleEvents, handlers, copied };
 }
 
@@ -458,6 +468,7 @@ test('an upgraded installation keeps new settings unread until seen, independent
   runtime.handlers['select-game'](null, 'xd');
   assert.equal(runtime.getConfig().game, 'xd');
   assert.ok(!runtime.state().newSettings.includes('smartTrainers'));
+  assert.ok(runtime.state().newSettings.includes('trainerIvs'));
   assert.equal(runtime.getConfig().settings.smartTrainers, false);
 });
 
@@ -610,4 +621,135 @@ test('a disc that isn\'t the original is told once and logged, and still plays',
   assert.equal(runtime.getDiscNotice(), null);
   const cache = JSON.parse(fs.readFileSync(path.join(runtime.root, 'disc-check.json'), 'utf8'));
   assert.deepEqual(cache.discs.map(entry => entry.noticed), [true]);
+});
+
+test('only enabled manual registrations are selectable and the last project survives restarting', async t => {
+  const projects = { revision: 1, projects: ['first', 'second', 'retired', 'unreleased'].map(id => ({
+    id, repository: 'https://github.com/example/' + id + '.git', engine: 'xd', enabled: id !== 'retired'
+  })) };
+  const runtime = main(t, { projects });
+  runtime.loadConfig();
+  await runtime.loadProjects();
+  runtime.registerHandlers();
+  const choose = id => runtime.handlers['select-game'](null, id);
+  assert.throws(() => choose('expanded:retired'), /not listed/);
+  assert.throws(() => choose('expanded:unreleased'), /not listed/);
+  assert.throws(() => choose('expanded:unknown'), /not listed/);
+  assert.equal(choose('expanded:second').shadowLegacy.id, 'second');
+  const channel = (id, value) => runtime.handlers['adventure-channel'](null, id, value).shadowLegacy;
+  assert.deepEqual([...runtime.state().shadowLegacy.channels], ['stable', 'beta']);
+  assert.throws(() => channel('first', 'beta'), /unavailable/);
+  assert.throws(() => channel('second', 'main'), /unavailable/);
+  assert.equal(channel('second', 'beta').availableCommit, 'b'.repeat(40));
+  assert.equal(choose('expanded:first').shadowLegacy.channel, 'stable');
+  assert.equal(choose('expanded:second').shadowLegacy.channel, 'beta');
+  runtime.loadConfig();
+  await runtime.loadProjects();
+  assert.equal(runtime.state().shadowLegacy.channel, 'beta');
+  assert.equal(channel('second', 'stable').availableCommit, 'a'.repeat(40));
+  runtime.loadConfig();
+  assert.equal(runtime.state().shadowLegacy.id, 'second');
+  assert.equal(runtime.getConfig().legacySelected, true);
+  choose('xd');
+  assert.equal(choose('legacy').shadowLegacy.id, 'second');
+  assert.equal(runtime.getConfig().game, 'xd');
+  const empty = main(t, { projects: { revision: 2, projects: [] } });
+  empty.loadConfig();
+  empty.registerHandlers();
+  assert.equal(empty.state().shadowLegacy, null);
+  assert.throws(() => empty.handlers['select-game'](null, 'legacy'), /not listed/);
+  assert.throws(() => empty.handlers['build-shadow-legacy'](), /available/);
+  assert.throws(() => empty.handlers['play-shadow-legacy'](), /available/);
+});
+
+test('Expanded remembers install locations per adventure across channels, restarts and cancellation', async t => {
+  const projects = { revision: 1, projects: ['first', 'second'].map(id => ({
+    id, repository: 'https://github.com/example/' + id + '.git', engine: 'xd', enabled: true
+  })) };
+  const dialog = { showOpenDialog: async () => ({ canceled: true }) };
+  const runtime = main(t, { projects, dialog });
+  runtime.loadConfig();
+  await runtime.loadProjects();
+  runtime.registerHandlers();
+  const select = id => runtime.handlers['select-game'](null, 'expanded:' + id).shadowLegacy.installLocation;
+  const choose = async (reset = false) => (await runtime.handlers['adventure-location'](null, 'first', reset)).shadowLegacy.installLocation;
+  const original = select('first');
+  assert.equal(original, path.join(runtime.root, 'expanded', 'first'));
+  assert.equal(await choose(), original);
+  await runtime.exclusive('Build first', () => assert.rejects(choose(true), /Finish the current task/));
+  const parent = path.join(runtime.root, 'Other drive');
+  const target = path.join(parent, 'first');
+  fs.mkdirSync(target, { recursive: true });
+  const unrelated = path.join(target, 'keep');
+  fs.writeFileSync(unrelated, 'safe');
+  dialog.showOpenDialog = async () => ({ filePaths: [parent] });
+  await assert.rejects(choose(), /other files/);
+  assert.equal(fs.readFileSync(unrelated, 'utf8'), 'safe');
+  assert.equal(runtime.state().shadowLegacy.installLocation, original);
+  fs.unlinkSync(unrelated);
+  assert.equal(await choose(), target);
+  assert.equal(runtime.handlers['adventure-channel'](null, 'first', 'beta').shadowLegacy.installLocation, target);
+  assert.equal(select('second'), path.join(runtime.root, 'expanded', 'second'));
+  await assert.rejects(choose(true), /Choose the adventure/);
+  runtime.loadConfig();
+  await runtime.loadProjects();
+  assert.equal(select('first'), target);
+  fs.writeFileSync(path.join(target, 'build'), 'keep');
+  assert.equal(await choose(true), original);
+  dialog.showOpenDialog = async () => ({ filePaths: [target] });
+  assert.equal(await choose(), target);
+  assert.equal(fs.readFileSync(path.join(target, 'build'), 'utf8'), 'keep');
+  dialog.showOpenDialog = async () => {
+    select('second');
+    return { filePaths: [parent] };
+  };
+  await assert.rejects(choose(), /Choose the adventure/);
+  assert.equal(fs.existsSync(path.join(parent, 'second')), false);
+});
+
+test('a personal project requires preview and trust, stays separate across restarts and can be removed', async t => {
+  const listing = { id: 'quest', repository: 'https://github.com/example/quest.git', engine: 'xd', enabled: true };
+  const runtime = main(t, { projects: { revision: 1, projects: [listing] },
+    dialog: { showOpenDialog: async () => ({ filePaths: [runtime.root] }) } });
+  runtime.loadConfig();
+  await runtime.loadProjects();
+  runtime.registerHandlers();
+  const inspect = url => runtime.handlers['inspect-adventure'](null, url);
+  const add = (token, channel, trusted) => runtime.handlers['add-adventure'](null, token, channel, trusted);
+  const remove = id => runtime.handlers['remove-adventure'](null, id);
+  await assert.rejects(inspect('https://github.com/EXAMPLE/quest/'), /already registered/);
+  await assert.rejects(inspect('https://example.com/example/quest'), /public GitHub/);
+  const url = 'https://github.com/tester/quest';
+  const preview = await inspect(url);
+  assert.equal(preview.repository, 'tester/quest');
+  assert.equal(preview.builds.length, 2);
+  assert.equal(runtime.state().shadowLegacy.projects.length, 1);
+  await assert.rejects(add(preview.token, 'beta', false), /trust/);
+  await assert.rejects(add('other', 'beta', true), /trust/);
+  await assert.rejects(add(preview.token, 'branch', true), /trust/);
+  const { shadowLegacy: added } = await add(preview.token, 'beta', true);
+  assert.match(added.id, /^github-[a-f0-9]{32}$/);
+  assert.equal(added.personal, 'tester/quest');
+  assert.equal(added.channel, 'beta');
+  assert.equal(added.availableCommit, 'b'.repeat(40));
+  assert.deepEqual([...added.projects], ['quest', added.id]);
+  await assert.rejects(add(preview.token, 'beta', true), /trust/);
+  await assert.rejects(inspect(url + '.git'), /already registered/);
+  await assert.rejects(remove('quest'), /Only personal/);
+  const location = await runtime.handlers['adventure-location'](null, added.id, false);
+  assert.equal(location.shadowLegacy.installLocation, path.join(runtime.root, added.id));
+  const profile = path.join(runtime.root, 'personal', added.id, 'profile');
+  fs.mkdirSync(profile, { recursive: true });
+  fs.writeFileSync(path.join(profile, 'progress'), 'untouched');
+  runtime.handlers['adventure-channel'](null, added.id, 'stable');
+  runtime.loadConfig();
+  await runtime.loadProjects();
+  assert.equal(runtime.state().shadowLegacy.id, added.id);
+  assert.equal(runtime.state().shadowLegacy.channel, 'stable');
+  assert.deepEqual([...(await remove(added.id)).shadowLegacy.projects], ['quest']);
+  assert.equal(fs.readFileSync(path.join(profile, 'progress'), 'utf8'), 'untouched');
+  runtime.loadConfig();
+  await runtime.loadProjects();
+  assert.deepEqual([...runtime.state().shadowLegacy.projects], ['quest']);
+  assert.equal((await add((await inspect(url)).token, 'beta', true)).shadowLegacy.id, added.id);
 });

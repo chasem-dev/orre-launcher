@@ -21,6 +21,10 @@ function directory({ platform = process.platform, env = process.env, home = os.h
   return path.posix.join(env.XDG_STATE_HOME || path.posix.join(home, '.local', 'state'), 'colo-port', 'crashes');
 }
 
+function isHang(report) {
+  return report.name.endsWith('-hang.log');
+}
+
 // The reports in a folder, newest first. None yet is no error.
 function list(folder, files = fs) {
   let names;
@@ -28,13 +32,17 @@ function list(folder, files = fs) {
   return names.filter(name => /^crash-.*\.log$/.test(name)).flatMap(name => {
     const file = path.join(folder, name);
     try { return [{ file, name, time: files.statSync(file).mtimeMs }]; } catch { return []; }
-  }).sort((a, b) => b.time - a.time);
+  }).sort((a, b) => b.time - a.time || isHang(a) - isHang(b));
 }
 
 // The newest report written since a time, or null: the crash of the game that just closed, not an older one.
 function newestSince(folder, since, files = fs) {
-  const report = list(folder, files)[0];
-  return report && report.time >= since - CLOCK_SLACK ? report : null;
+  const reports = list(folder, files);
+  const newest = reports[0];
+  if (!newest || newest.time < since - CLOCK_SLACK) return null;
+  // A startup hang can clear and the game can crash later. On Windows the hang log can
+  // get its final timestamp at exit. Only promote a crash from this run, outside the clock allowance.
+  return reports.find(report => report.time >= since && !isHang(report)) || newest;
 }
 
 function read(file, files = fs) {

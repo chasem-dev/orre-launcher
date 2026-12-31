@@ -1,0 +1,13 @@
+{
+  "revision": 10,
+  "projects": [
+    {
+      "id": "shadow-legacy",
+      "repository": "https://git.softwareauralabs.com/chase/shadow-legacy.git",
+      "engine": "xd",
+      "channel": "beta",
+      "enabled": true,
+      "description": "Play the prologue through Chapter 3, then keep exploring Orre. Your save carries over when more chapters open."
+    }
+  ]
+}

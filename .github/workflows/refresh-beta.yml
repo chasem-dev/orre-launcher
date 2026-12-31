@@ -71,7 +71,7 @@ jobs:
           }
           # What goes into the packaged launcher (package.json "build").
           # Commits that change nothing players get leave Beta as it is.
-          packaged='^(src/|build/|package(-lock)?\.json$|changelog\.json$|scripts/(build-colosseum\.sh|install-textures\.py|port-launcher(-libc)?\.patch|3ds2pkx/))'
+          packaged='^(src/|build/|package(-lock)?\.json$|(changelog|projects)\.json$|scripts/(managed/|bootstrap-build-tools\.js$|build-colosseum\.sh|install-textures\.py|port-launcher(-libc)?\.patch|3ds2pkx/))'
           stale=false
           if [ -z "$built_launcher" ] || [ -z "$built_game" ]; then
             echo "Beta's release names no launcher and game commit."; stale=true

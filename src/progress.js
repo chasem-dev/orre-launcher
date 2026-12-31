@@ -29,6 +29,7 @@ function buildDetail(output) {
 function activityFromLine(line) {
   const value = cleanOutputLine(line).trim();
   if (!value) return null;
+  if (value.startsWith('▶ ')) return { detail: value.slice(2), percent: null };
   const output = value.replace(/^\[\s*(?:\d{1,3}%|\d+\s*\/\s*\d+)\]\s*/, '');
   // These run after compilation. Their command may print 100% before copying
   // the disc, so keep this separate phase indeterminate until the process exits.
@@ -92,9 +93,12 @@ function activityFromLine(line) {
 const BUILD_STAGES = [[0, 60], [60, 90], [90, 100]];
 
 function createActivityReader() {
-  let stage = 0, last = 0, bar = 0;
+  let stage = 0, last = 0, bar = 0, reading3ds = false;
   return function read(line) {
     const activity = activityFromLine(line);
+    if (activity?.detail === 'Reading your 3DS Pokémon ROM') reading3ds = true;
+    if (reading3ds && activity?.detail.startsWith('Making Battle Revolution assets'))
+      activity.detail = activity.detail.replace('Battle Revolution assets', '3DS Pokémon models');
     const steps = cleanOutputLine(line).trim().match(/^\[\s*(\d+)\s*\/\s*\d+\]/);
     if (!activity || !steps || !Number.isFinite(activity.percent)) return activity;
     const completed = Number(steps[1]);

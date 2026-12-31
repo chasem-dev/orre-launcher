@@ -59,11 +59,75 @@ The launcher walks you through three steps:
 2. **Choose disc image.** Select a copy of your own original North American Pokémon Colosseum disc: **GC6E01, revision 0**. Supported files are `.iso` and `.gcm`. Compressed formats (CISO, RVZ, GCZ) need converting to ISO first, which Dolphin does with **Convert File**. The bonus disc is not the game.
 3. **Begin setup.** The launcher downloads HD textures and builds the game on your computer. This first setup can take a while.
 
-For **Pokémon XD**, click XD's side of the Play page first. Each game has its own setup folder, disc and memory card: XD saves to `colo-port/xd/card-a` beside Colosseum's `colo-port/card-a`, and an XD save already on Colosseum's card moves there by itself (backed up first). XD is early: it plays with the renderer, display, controller, widescreen, HD text, fast-forward and Skip movies settings, and Online; Colosseum's other extras stay hidden while XD is chosen.
+For **Pokémon XD**, select the XD disc on the Play page first. Each game has its own setup folder, disc and memory card: XD saves to `colo-port/xd/card-a` beside Colosseum's `colo-port/card-a`, and an XD save already on Colosseum's card moves there by itself (backed up first). XD is early: it plays with the renderer, display, controller, widescreen, HD text, fast-forward and Skip movies settings, and Online; Colosseum's other extras stay hidden while XD is chosen.
 
 On Mac, setup may ask you to install Apple's Command Line Tools. Follow **Mac setup help** in the launcher. The game is built for your Mac: on Apple Silicon, Beta's game is a native program that draws with Metal, with no Rosetta needed. Stable's game still runs through Rosetta, and setup asks for it.
 
 The progress bar shows what's happening. **View build log** opens more detail; closing that view keeps setup running. When setup finishes, press **Play**.
+
+## Shadow Legacy early access
+
+Early access includes the prologue through Chapter 3. After Pikachu’s choice you can still explore open routes, recover missed partners and save. A future update can unlock the next objective on the same save. Saves already beyond Chapter 3 remain on disk until a build supports them.
+
+On **Play**, choose **Orre Expanded** for the fan-made Shadow Legacy campaign, then select **Set up Shadow Legacy**. **Orre Classics** returns to your last choice of Colosseum or XD. Use the arrows to switch between those two games, or X (Square) on a controller to cycle through all three. The launcher remembers your selection even if you close it before playing. You can start here even if you haven't installed either GameCube game. The launcher reuses compatible images you've already selected. Changing a file in this dialog only changes Shadow Legacy.
+
+1. Choose your US Colosseum (GC6E01) and XD (GXXE01) discs as raw ISO or GCM files, plus a decrypted Ultra Sun or Ultra Moon cartridge image (.3ds). Sun and Moon lack five of the 807 Pokémon.
+2. Choose **Build & play** or **Build only**. Plan for about 15 GB of free space for the source, tools, models and scenery. The first build can take a long time. **View build log** shows the current step. If you stop, start the build again to reuse completed work.
+3. Open Orre Expanded and choose **Play** on later visits. Use **•••** beside Play to change files or rebuild. Keep both GameCube discs available. The 3DS image is only needed to build or rebuild. At the title, choose **New Game**, **Start at HQ Lab** or **Continue** with Up/Down and confirm with **A / Space** or **Start / Enter**.
+
+The launcher builds the selected Shadow Legacy build with its own copy of the [Orre Launcher SDK](https://github.com/chasem-dev/orre-launcher-sdk) and verifies the executable and declared assets before enabling Play. Players coming from an earlier preview need to build once in the new location. The campaign lives in `shadow-legacy/profile/data/campaign.sav` in the launcher's data folder. Back it up separately from the two GameCube memory cards, especially before updating early access builds. A rebuild leaves the profile in place.
+
+Under **Install location**, choose **Change** to put an adventure and its build tools on another drive. The launcher creates a separate folder for each adventure in the folder you choose. You can revisit setup from the adventure’s **•••** menu. Changing folders leaves existing builds in place and keeps your saves in the launcher’s data folder. Build again in an empty location, or choose **Use default** to return to the original location. Portable users can keep everything together by choosing a folder inside their portable data folder.
+
+Choose **Stable** or **Beta** under **Adventure updates** in each adventure’s setup or **•••** menu. Stable follows published numbered releases. Beta follows the latest commit on `main`, including fixes with the same version. A channel is unavailable until it has a compatible build. Both channels use the same saves, so back up your progress before going back to an older version.
+
+The launcher checks for updates when it opens and when you press refresh. Choose **Update & play** or open **•••** for **Update only**. Settings shows the installed and available versions and commits. Updates keep your profile. The launcher saves the last compatible build information for each channel separately for offline use.
+
+Windows portable previews follow their own pull request or Beta channel. Choose **Update ready**, download the new portable executable, close the launcher and open the new file beside your existing `Orre-Launcher-Portable` or `Colosseum-Launcher-Portable` folder. Earlier portable builds need that first download by hand.
+
+### Try an adventure from GitHub
+
+In **Play → Orre Expanded**, select the **Add from GitHub** disc beside your adventure. If no adventures are available, opening Orre Expanded takes you directly to the repository dialog. Paste the public repository URL, such as `https://github.com/chasem-dev/orre-launcher-sdk` for the starter project, then select **Check**. The launcher reads the SDK manifest without downloading or running the game. Check the author, engine, version and commit, then choose an available channel.
+
+Unofficial adventures run native code with your permissions. Only add a repository if you trust the author and future updates. Confirm your choice and select **Add adventure**. Choose **Set up** on its shelf to build it. Private repositories, individual files, forks without a compatible manifest and custom build commands are unsupported.
+
+Personal additions stay on your computer. They have separate saves, settings for game images, builds and caches, even when two projects use the same SDK ID. Choose **Remove from shelf** in setup or the **•••** menu to stop checking that repository. Local files and saves stay in place for when you add it again.
+
+### Adventure artwork
+
+Creators can set `"logo": "art/logo.png"` and `"background": "art/background.png"` in their adventure’s `orre.json`. Commit the PNGs alongside the manifest. The launcher reads both from the selected Stable or Beta commit for [Shadow Legacy](https://git.softwareauralabs.com/chase/shadow-legacy/-/blob/main/orre.json), other curated adventures and personal GitHub adventures. Each image is optional. A missing or unreadable image leaves the default title or scenery in place. See the [SDK artwork guide](https://github.com/chasem-dev/orre-launcher-sdk#shelf-artwork).
+
+### Maintaining Orre Expanded
+
+Maintainers approve public repositories, project IDs, engines and default channels in [projects.json](projects.json). The launcher reads each adventure’s name, version, status and image requirements from `orre.json` at the selected commit. Compatible releases need no catalog edit or launcher update. A repository cannot list itself.
+
+From a launcher checkout with Node.js 22, register a publisher using its project ID, public clone URL, engine and optional default channel. For example, Shadow Legacy uses the Beta channel.
+
+```sh
+npm run register:project -- shadow-legacy https://git.softwareauralabs.com/chase/shadow-legacy.git xd beta
+```
+
+The command checks the default channel and its manifest without credentials, updates the local catalog and increments its revision. It runs no project code. GitHub, GitLab.com and git.softwareauralabs.com are supported. Use the [Orre SDK Beta 3](https://github.com/chasem-dev/orre-launcher-sdk/releases/tag/v1.0.0-beta.3) `game` recipe with engine `xd` or `colosseum`. Existing adventures pinned to `1.0.0-beta.2` remain compatible. Colosseum campaigns require just the US revision 0 Colosseum disc.
+
+For the default stable channel, publish a release tagged `vMAJOR.MINOR.PATCH` matching the version in `orre.json`. Drafts and prereleases are skipped. A lower version or replaced stable tag cannot supersede a cached Stable release. Beta follows the exact head of `main` on GitHub or GitLab without requiring a release. Shadow Legacy’s protected `main` pipeline also publishes source Beta notes independently.
+
+The launcher fetches the Git objects for the approved commit without checking out its files. The [bundled runner](scripts/managed/run.sh) stages only the [game registration](https://github.com/chasem-dev/orre-launcher-sdk/blob/v1.0.0-beta.3/docs/REGISTERING_GAMES.md) in `src/game.c`, headers and includes in `src/game/`, and supported assets in `src/assets/`. It ignores repository entry points, environment files and prebuilt games. The launcher supplies the SDK, build steps and play command. There is no manifest field for commands or startup hooks.
+
+Shadow Legacy uses first-party Python, Node and native tools. Only its approved repository can use that adapter. Before running the tools, the launcher compares the downloaded source tree with the tree reported by GitLab for that commit. It skips the project’s shell scripts and vendored SDK.
+
+1. Review the publisher, release controls and source before approval. This trusts compatible releases and commits on that publisher’s main branch to run native code with the player’s permissions. Keep each ID tied to its original owner, repository and engine to preserve save compatibility.
+2. Review the catalog diff. List entries in shelf order. Optionally add a short `description`. Existing catalog artwork is used when the creator omits that field from `orre.json`.
+3. Test from source with `npm start` and run `npm test`. Publish the reviewed catalog through the launcher's normal PR process. Only a newer catalog revision on the launcher's `main` branch reaches installed launchers. Increment `revision` for hand edits too, including changes to the release channel.
+
+To hide, restore or remove a listing, use one of these commands and review and publish the change as above.
+
+```sh
+npm run register:project -- disable shadow-legacy
+npm run register:project -- enable shadow-legacy
+npm run register:project -- remove shadow-legacy
+```
+
+Packaged launchers check the catalog at startup. They use the bundled list or a newer saved copy offline. Each new catalog replaces the previous list in full. Disabling or removing a listing takes effect when the player next receives the catalog and leaves local files and saves in place. New approved commits use separate build folders and reuse the campaign's profile. Projects using the supported recipe can be added without another launcher release.
 
 ## Play and change settings
 
@@ -138,7 +202,7 @@ The launcher keeps your save location when you update or rebuild the game, and m
 
 You can keep more than one game of each. In the game, **New Game** asks where to save the new game: on a new save of its own, or over one of your saves (the game then asks, as always, before it overwrites one). **Continue** asks which save to play when there is more than one, and the game's own Continue screen then shows it. Each save is a memory card of its own: the first is `card-a`, as before, and the others `card-a-2`, `card-a-3` and so on beside it. The **Saves** tab lists them, with the trainer and party of each, and can choose the save the game plays next, start a new one with the next New Game, or delete one (backed up first). The automatic backups cover every save, since New Game can start over on any of them.
 
-The **Saves** tab backs up saves, opens the backup folder and restores a backup, backing up your current saves first. Backups, restoring, importing and exporting work on the save the game plays next. New installations store backups in **Orre Launcher Backups** in your home folder. If **Colosseum Launcher Backups** already exists, the launcher keeps using it.
+The **Saves** tab backs up saves, opens the backup folder and restores a backup, backing up your current saves first. Backups, restoring, importing and exporting work on the save the game plays next. New installations store backups in **Orre Launcher Backups** in your home folder. If Windows blocks creation of that folder, the launcher uses `%APPDATA%\Orre Launcher Backups` instead. If **Colosseum Launcher Backups** already exists, the launcher keeps using it.
 
 To carry on from a save you played in Dolphin, export it as a `.gci` file (North American version), then drop it on **Import a Dolphin save** in the **Saves** tab. Your current saves are backed up first, and the `.gci` file is left as it is.
 

@@ -141,11 +141,35 @@ function gameDataEnvironment(env = process.env, platform = process.platform) {
   return portableRoot ? { APPDATA: path.join(portableRoot, 'saves'), LOCALAPPDATA: path.join(portableRoot, 'cache') } : {};
 }
 
+const BACKUP_NAME = 'Orre Launcher Backups';
+function appDataBackups(env, platform) {
+  return platform === 'win32' && env.APPDATA && path.isAbsolute(env.APPDATA) ? path.join(env.APPDATA, BACKUP_NAME) : null;
+}
+
 function backupRoot(env = process.env, platform = process.platform) {
   const portableRoot = portable.root(env, platform);
   if (portableRoot) return path.join(portableRoot, 'Save Backups');
   const home = os.homedir(), previous = path.join(home, 'Colosseum Launcher Backups');
-  return fs.existsSync(previous) ? previous : path.join(home, 'Orre Launcher Backups');
+  if (fs.existsSync(previous)) return previous;
+  const preferred = path.join(home, BACKUP_NAME), fallback = appDataBackups(env, platform);
+  return fallback && !fs.existsSync(preferred) && fs.existsSync(fallback) ? fallback : preferred;
+}
+
+// Some Windows profiles allow saving under AppData but refuse new folders directly under the home folder.
+// Only redirect creation of the default folder. Keep existing backups together and propagate all copy errors.
+function ensureBackupRoot(destination = backupRoot()) {
+  if (fs.statSync(destination, { throwIfNoEntry: false })?.isDirectory()) return destination;
+  const options = { recursive: true, mode: 0o700 };
+  try {
+    fs.mkdirSync(destination, options);
+    return destination;
+  } catch (error) {
+    const fallback = appDataBackups(process.env, process.platform);
+    if (!fallback || destination !== path.join(os.homedir(), BACKUP_NAME) ||
+        !['EPERM', 'EACCES'].includes(error.code) || fs.existsSync(destination)) throw error;
+    fs.mkdirSync(fallback, options);
+    return fallback;
+  }
 }
 
 // What sync tools and file browsers leave in a folder they look after (Syncthing's marker, ignore list, old versions
@@ -184,7 +208,7 @@ function digest(file) {
 function backupSaves(saveDir, destination = backupRoot(), reason = 'manual') {
   const files = saveFiles(saveDir);
   if (!files.length) return { empty: true, message: 'Nothing to back up yet: the game makes its memory card the first time it saves.' };
-  fs.mkdirSync(destination, { recursive: true, mode: 0o700 });
+  destination = ensureBackupRoot(destination);
   const id = `${new Date().toISOString().replace(/[:.]/g, '-')}-${crypto.randomBytes(3).toString('hex')}`;
   // Written in place, manifest last: a folder without a manifest isn't a backup (listBackups skips it).
   // Renaming a finished folder into place failed on Windows (EPERM) while something still had a new file open.
@@ -255,7 +279,7 @@ async function moveBuildKeepingSaves(buildDirectory, destination, saveDir, backu
   const backup = inside ? backupSaves(saveDir, backups, 'before-tools-change') : null;
   await rename(buildDirectory, destination);
   try {
-    if (backup && !backup.empty) restoreBackup(backup.id, saveDir, backups);
+    if (backup && !backup.empty) restoreBackup(backup.id, saveDir, path.dirname(backup.directory));
   } catch (error) {
     // Preserve any partly restored files as well as the untouched previous build.
     if (fs.existsSync(buildDirectory)) await rename(buildDirectory, `${buildDirectory}.restore-failed-${crypto.randomUUID()}`);
@@ -266,5 +290,5 @@ async function moveBuildKeepingSaves(buildDirectory, destination, saveDir, backu
 }
 
 module.exports = { saveDirectory, slotDirectory, activeSlot, listSlots, useSlot, newSlot, freeSlot, deleteSlot, writeSlotInfo,
-  gameCardsDirectory, moveSharedXdSave, gameDataEnvironment, backupRoot, cleanupWouldRemoveSaves, cardFiles: saveFiles, backupSaves, listBackups, backupFolder,
+  gameCardsDirectory, moveSharedXdSave, gameDataEnvironment, backupRoot, ensureBackupRoot, cleanupWouldRemoveSaves, cardFiles: saveFiles, backupSaves, listBackups, backupFolder,
   restoreBackup, moveBuildKeepingSaves };

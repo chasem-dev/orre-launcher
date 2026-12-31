@@ -1,0 +1,38 @@
+diff --git a/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp b/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp
+--- a/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp
++++ b/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp
+@@ -531,6 +531,8 @@
+     modelDistortionRender();
+ }
+-
++
++extern "C" s32 orre_render(GSgfxLayer* layer, s32 pass);   /* Orre game pass */
++
+ static void _modelRender(GSgfxLayer* layer, GSgfxLayerPass pass) {
+     u32 perf;
+     u8 layerID;
+@@ -576,6 +578,13 @@
+         layer->dirty[1].groups |= 0x2;
+         layer->FlushState();
+     } else {
++        /* Allow the active game to replace a model pass. */
++        if (orre_render(layer, pass)) {
++            HSD_ResetColorSwapTables();
++            GScameraLoadActiveCameraMatrix(layer->id);
++            layer->SetZCompare(layer->hw.fogEnable != 0);
++            return;
++        }
+         drawn = 0;
+         perf = GSgfxPerfbarCPUEntry(0xFF);
+         _initColorSwapTables(layer);
+diff --git a/src/game/pxdvs/GSAPI/GSparticle/GSparticle.cpp b/src/game/pxdvs/GSAPI/GSparticle/GSparticle.cpp
+--- a/src/game/pxdvs/GSAPI/GSparticle/GSparticle.cpp
++++ b/src/game/pxdvs/GSAPI/GSparticle/GSparticle.cpp
+@@ -2277,5 +2277,7 @@
++extern "C" int orre_hide_particles(void);
+ extern "C++" {
+ static void _particleRender(GSgfxLayer* p0, GSgfxLayerPass p1) {
++    if (orre_hide_particles()) return;
+     GScamera **var_r30;
+     GScamera *temp_r3;
+     u32 var_r29;

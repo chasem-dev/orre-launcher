@@ -28,6 +28,13 @@
       ? { kind: update.kind, from: data?.game?.launcherVersion || null, to: update.version || null, state: update.state,
         percent: Number.isFinite(update.percent) ? update.percent : null }
       : null;
+    // Expanded keeps the last Classic selected in data.game. Never offer
+    // to update that game while the player is looking at a campaign.
+    if (data?.config?.legacySelected && data.shadowLegacy) {
+      const campaign = data.shadowLegacy;
+      return { launcher, game: null, laterGame: false, expanded: campaign.name,
+        campaign: campaign.needsUpdate ? campaign.name : null };
+    }
     const installed = data?.game?.installedVersion || null;
     const pinned = launcher ? releaseOf(notes, launcher.to)?.game?.version || null : null;
     const ready = Boolean(data?.binaryReady);
@@ -36,11 +43,12 @@
     else if (ready && data?.game?.needsUpdate) game = { from: installed, to: data.game.availableVersion || null };
     return { launcher, game, laterGame: Boolean(launcher && ready && !pinned && !game) };
   }
-  const hasUpdate = value => Boolean(value?.launcher || value?.game);
+  const hasUpdate = value => Boolean(value?.launcher || value?.game || value?.campaign);
 
   // Up to three lines of what's new in the update, each a short headline (src/changelog-text.js).
   function news(notes, value, split = root.coloChangelogText?.splitChange) {
     const lines = [];
+    if (value?.expanded) return [];
     if (value?.launcher) {
       const release = releaseOf(notes, value.launcher.to);
       if (release) lines.push(...(release.launcher || []), ...(release.game?.changes || []));
@@ -74,6 +82,7 @@
   // "Launcher 0.5.1 and game 2026.11.17.1", for the card and the button's tooltip.
   function summary(value) {
     const launcher = value?.launcher && `Launcher ${value.launcher.to || 'update'}`;
+    if (value?.campaign && !launcher) return value.campaign + ' update available';
     const game = value?.game && `${launcher ? 'game' : 'Game'} ${value.game.to || 'update'}`;
     return [launcher, game].filter(Boolean).join(' and ');
   }
@@ -117,7 +126,7 @@
     if (!flow.resumed && flow.phase !== 'done') game.detail = flow.game || flow.laterGame
       ? `After the restart${flow.laterGame && !flow.game ? ', if the new launcher brings a newer game' : ''}. Your saves carry over.`
       : 'After the restart, if the new launcher brings a newer game.';
-    return [download, restart, ...tail];
+    return flow.expanded ? [download, restart] : [download, restart, ...tail];
   }
 
   // What the modal shows. mode: 'offer' (with `context`: null, 'play' or { eyebrow, title, lead, warn } from the Online
@@ -141,6 +150,12 @@
         : value?.launcher ? `The launcher downloads${both || value.laterGame ? ', restarts and updates the game' : ' and restarts'} by itself. There's nothing to press in between.`
           : 'The launcher updates the game by itself. It takes a few minutes.',
       secondary: { label: 'Later', action: 'later' }, primary: portable ? { label: 'Open releases page', action: 'releases' } : { label: 'Update now', action: 'update' } };
+    if (value?.expanded) Object.assign(out, {
+      both: null, auto: null, news: [],
+      note: portable
+        ? 'Close the launcher and put the new portable .exe beside the same Colosseum-Launcher-Portable folder. Open it to check for game updates.'
+        : `After the launcher restarts, select ${value.expanded} to see if it needs an update. Your saves carry over.`
+    });
     if (context === 'play') Object.assign(out, { eyebrow: 'BEFORE YOU PLAY', title: value?.launcher ? 'An update is ready' : 'A game update is ready',
       lead: 'Update first, or play the version you have.', auto: { label: 'Always update before playing' }, both: null,
       note: value?.launcher && !portable ? 'The launcher restarts once. Press Play when it\'s done.' : out.note,

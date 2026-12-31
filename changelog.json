@@ -1,8 +1,24 @@
 {
   "beta": {
-    "launcher": [],
+    "launcher": [
+      "Find Give Trainer Pokémon IVs under Settings → Battles → Difficulty in Colosseum and XD.",
+      "On Windows, the launcher now reinstalls its build tools once if Python keeps crashing while preparing XD.",
+      "Choose where to install each Orre Expanded adventure and its build tools under Install location during setup.",
+      "Open Play → Orre Expanded to start Shadow Legacy, a new fan-made Pokémon adventure.",
+      "Three years after Pokémon XD, join Wes and Rui on the trail of a missing Growlithe.",
+      "Fixed Shadow Legacy closing as soon as you pressed Play on some Macs.",
+      "Play the prologue through Chapter 3, then keep exploring Orre and save for the next chapter.",
+      "To set up Shadow Legacy, you’ll need your US Colosseum and XD disc images and a decrypted copy of Ultra Sun or Ultra Moon.",
+      "On Windows, Shadow Legacy setup now retries from the main MSYS2 server if a mirror refuses to resume a download.",
+      "Shadow Legacy setup now retries when Windows temporarily locks build tools left over from an interrupted installation.",
+      "Send logs now includes the crash report when the game recovered from an earlier startup delay.",
+      "For each adventure, choose Stable for published releases or Beta for the latest changes.",
+      "Use the Add from GitHub disc to try other adventures from creators you trust.",
+      "If Windows blocks the launcher from creating a backup folder in your home folder, it now backs up your saves in AppData before starting the game."
+    ],
     "game": [
-      "In Colosseum and XD, Snag Any Pokémon now gives each non-Shadow Pokémon you catch from a trainer six random IVs from 0 to 31."
+      "With Give Trainer Pokémon IVs on, each non-Shadow trainer Pokémon gets six random IVs from 0 to 31 that stay the same in rematches and when you snag it.",
+      "Fixed an XD co-op crash when the other player reappeared after leaving a building in Gateon Port."
     ]
   },
   "releases": [

@@ -10,6 +10,13 @@ function normalizeChannel(value) {
   return typeof value === 'string' && CHANNEL.test(value) ? value : 'stable';
 }
 
+// Packaged previews use the workflow run number, even when the base
+// launcher version is unchanged. Never infer a feed from a remote URL.
+function previewBuild(version) {
+  const match = /^\d+\.\d+\.\d+-(beta|pr([1-9]\d{0,6}))\.(\d{1,12})$/.exec(version);
+  return match ? { channel: match[2] ? 'pr-' + match[2] : 'beta', run: Number(match[3]) } : null;
+}
+
 function feedFor(channel, repository = REPOSITORY) {
   const [owner, repo] = repository.split('/');
   channel = normalizeChannel(channel);
@@ -43,4 +50,4 @@ function channelsFromReleases(releases) {
   return channels.concat(previews);
 }
 
-module.exports = { REPOSITORY, normalizeChannel, feedFor, channelLabel, channelsFromReleases };
+module.exports = { REPOSITORY, previewBuild, normalizeChannel, feedFor, channelLabel, channelsFromReleases };
