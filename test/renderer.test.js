@@ -2257,6 +2257,36 @@ test('Shadow Legacy setup opens before either port is installed and play no long
   assert.equal(get('legacy-setup').open, false);
 });
 
+test('Expanded setup shows the selected install location and can restore the default before choosing discs', async () => {
+  const data = newPlayer();
+  data.shadowLegacy = { id: 'quest', files: { xd: {} }, installLocation: '/default/quest' };
+  const ui = await renderer(data);
+  const get = id => ui.elements.get(id);
+  await ui.click('expanded');
+  await ui.click('play');
+  assert.equal(get('adventure-path').textContent, '/default/quest');
+  assert.equal(get('adventure-default').hidden, true);
+  ui.window.colo.adventureLocation = async (id, reset) => {
+    assert.equal(id, 'quest');
+    data.config.expandedLocations = reset ? {} : { quest: '/games' };
+    data.shadowLegacy.installLocation = reset ? '/default/quest' : '/games/quest';
+    return data;
+  };
+  await ui.click('adventure-change');
+  assert.equal(get('adventure-path').textContent, '/games/quest');
+  assert.equal(get('adventure-default').hidden, false);
+  assert.equal(get('adventure-location-note').hidden, false);
+  await ui.click('adventure-default');
+  assert.equal(get('adventure-path').textContent, '/default/quest');
+  ui.window.colo.adventureLocation = async () => { throw new Error('Folder unavailable'); };
+  await ui.click('adventure-change');
+  assert.match(get('legacy-error').textContent, /Folder unavailable/);
+  assert.equal(get('legacy-setup').open, true);
+  data.active = { label: 'Build quest', startedAt: Date.now() };
+  await ui.refresh();
+  assert.equal(get('adventure-change').disabled, true);
+});
+
 test('a controller can select Shadow Legacy and launch an installed game directly or manage its files', async () => {
   const data = { ...state(), currentGame: games.summary('xd'),
     shadowLegacy: { files: { colosseum: {}, xd: {}, ultra: {} }, installed: true, discs: true } };

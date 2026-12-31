@@ -284,6 +284,8 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .legacy-file { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; border-bottom: 1px solid #93778b55; font-size: 14px; }
 .legacy-file .helper { display: block; margin-top: 4px; overflow-wrap: anywhere; }
 .legacy-file button { flex: none; }
+#legacy-setup .legacy-file { padding-block: 10px; }
+#adventure-location > div { flex: 1; min-width: 0; }
 #adventure-updates .binding-modes { flex: none; margin: 0; }
 #adventure-updates button:disabled { opacity: .5; }
 @media (max-width: 460px) { #adventure-updates { flex-wrap: wrap; } }
@@ -332,6 +334,7 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .dark #github-add { color: #40162c; background: #ffca67; }
 .dark #github-add:hover:enabled { background: #ffdb96; }
 #personal-source { padding-top: 0; margin-bottom: 13px; }
+#adventure-location-note { margin-top: 10px; }
 #legacy-note { margin-top: 14px; line-height: 1.5; }
 .launch-primary .play { flex: 1; width: auto; margin-top: 0; }
 .settings-cog { display: grid; place-items: center; flex: 0 0 72px; min-height: 72px; padding: 0; border: 1px solid #ebb8e08c; border-radius: 11px; background: #ffffff20; color: #fff; }

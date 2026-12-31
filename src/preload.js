@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('colo', {
   addAdventure: (token, channel, trusted) => ipcRenderer.invoke('add-adventure', token, channel, trusted),
   removeAdventure: key => ipcRenderer.invoke('remove-adventure', key),
   adventureChannel: (id, channel) => ipcRenderer.invoke('adventure-channel', id, channel),
+  adventureLocation: (id, reset) => ipcRenderer.invoke('adventure-location', id, reset),
   chooseLegacyFile: id => ipcRenderer.invoke('choose-legacy-file', id),
   buildShadowLegacy: () => ipcRenderer.invoke('build-shadow-legacy'),
   playShadowLegacy: () => ipcRenderer.invoke('play-shadow-legacy'),

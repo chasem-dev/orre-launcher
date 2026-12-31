@@ -1000,6 +1000,10 @@ function renderLegacy(data) {
     $(`legacy-${id}`).textContent = file ? 'Change' : 'Choose';
     $(`legacy-${id}`).disabled = Boolean(data.active);
   }
+  $('adventure-path').textContent = legacy.installLocation;
+  $('adventure-location-note').hidden = !(legacy.installed || legacy.needsUpdate || data.config.expandedLocations?.[legacy.id]);
+  $('adventure-default').hidden = !data.config.expandedLocations?.[legacy.id];
+  $('adventure-default').disabled = $('adventure-change').disabled = Boolean(data.active);
   $('legacy-build').textContent = legacy.needsUpdate ? 'Update only' : legacy.installed ? 'Rebuild' : 'Build only';
   $('legacy-play').textContent = legacy.needsUpdate ? 'Update & play' : legacy.installed ? 'Play ' + legacy.name : 'Build & play';
   $('legacy-build').disabled = Boolean(data.active) || !legacy.canBuild;
@@ -1114,27 +1118,27 @@ async function openLegacySetup() {
   } catch (error) { showError(error); }
 }
 $('legacy-manage').addEventListener('click', openLegacySetup);
+async function changeAdventureSetting(change) {
+  $('legacy-error').hidden = true;
+  try { refresh(await change()); }
+  catch (error) {
+    $('legacy-error').textContent = errorText(error);
+    $('legacy-error').hidden = false;
+  }
+}
 for (const channel of ['stable', 'beta']) {
-  $('adventure-' + channel).addEventListener('click', async () => {
+  $('adventure-' + channel).addEventListener('click', () => {
     const legacy = current.shadowLegacy;
     if (!legacy || legacy.channel === channel || $('adventure-' + channel).disabled) return;
-    $('legacy-error').hidden = true;
-    try { refresh(await window.colo.adventureChannel(legacy.id, channel)); }
-    catch (error) {
-      $('legacy-error').textContent = errorText(error);
-      $('legacy-error').hidden = false;
-    }
+    return changeAdventureSetting(() => window.colo.adventureChannel(legacy.id, channel));
   });
 }
 for (const id of ['colosseum', 'xd', 'ultra']) {
-  $(`legacy-${id}`).addEventListener('click', async () => {
-    $('legacy-error').hidden = true;
-    try { refresh(await window.colo.chooseLegacyFile(id)); }
-    catch (error) {
-      $('legacy-error').textContent = errorText(error);
-      $('legacy-error').hidden = false;
-    }
-  });
+  $(`legacy-${id}`).addEventListener('click', () => changeAdventureSetting(() => window.colo.chooseLegacyFile(id)));
+}
+for (const button of ['adventure-change', 'adventure-default']) {
+  $(button).addEventListener('click', () => changeAdventureSetting(() =>
+    window.colo.adventureLocation(current.shadowLegacy.id, button === 'adventure-default')));
 }
 $('legacy-build').addEventListener('click', async () => {
   $('legacy-setup').close();

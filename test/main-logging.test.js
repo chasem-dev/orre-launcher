@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { createRequire } = require('node:module');
 
-function main(t, { platform = process.platform, childProcess, projects, previous } = {}) {
+function main(t, { platform = process.platform, childProcess, projects, previous, dialog } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sms-main-log-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const paths = { appData: root, userData: previous ? path.join(root, 'Orre Launcher') : root };
@@ -20,7 +20,7 @@ function main(t, { platform = process.platform, childProcess, projects, previous
   const filename = path.resolve(__dirname, '../src/main.js');
   const localRequire = createRequire(filename);
   const appEvents = {}, processEvents = {}, consoleEvents = {}, handlers = {}, copied = [];
-  const electron = { ipcMain: { handle: (name, handler) => { handlers[name] = handler; } },
+  const electron = { dialog, ipcMain: { handle: (name, handler) => { handlers[name] = handler; } },
     net: { fetch: async url => {
       if (url.includes('/example/unreleased/releases?')) return Response.json([]);
       if (url.endsWith('/branches/main')) return Response.json({ commit: { sha: 'b'.repeat(40) } });
@@ -661,9 +661,55 @@ test('only enabled manual registrations are selectable and the last project surv
   assert.throws(() => empty.handlers['play-shadow-legacy'](), /available/);
 });
 
+test('Expanded remembers install locations per adventure across channels, restarts and cancellation', async t => {
+  const projects = { revision: 1, projects: ['first', 'second'].map(id => ({
+    id, repository: 'https://github.com/example/' + id + '.git', engine: 'xd', enabled: true
+  })) };
+  const dialog = { showOpenDialog: async () => ({ canceled: true }) };
+  const runtime = main(t, { projects, dialog });
+  runtime.loadConfig();
+  await runtime.loadProjects();
+  runtime.registerHandlers();
+  const select = id => runtime.handlers['select-game'](null, 'expanded:' + id).shadowLegacy.installLocation;
+  const choose = async (reset = false) => (await runtime.handlers['adventure-location'](null, 'first', reset)).shadowLegacy.installLocation;
+  const original = select('first');
+  assert.equal(original, path.join(runtime.root, 'expanded', 'first'));
+  assert.equal(await choose(), original);
+  await runtime.exclusive('Build first', () => assert.rejects(choose(true), /Finish the current task/));
+  const parent = path.join(runtime.root, 'Other drive');
+  const target = path.join(parent, 'first');
+  fs.mkdirSync(target, { recursive: true });
+  const unrelated = path.join(target, 'keep');
+  fs.writeFileSync(unrelated, 'safe');
+  dialog.showOpenDialog = async () => ({ filePaths: [parent] });
+  await assert.rejects(choose(), /other files/);
+  assert.equal(fs.readFileSync(unrelated, 'utf8'), 'safe');
+  assert.equal(runtime.state().shadowLegacy.installLocation, original);
+  fs.unlinkSync(unrelated);
+  assert.equal(await choose(), target);
+  assert.equal(runtime.handlers['adventure-channel'](null, 'first', 'beta').shadowLegacy.installLocation, target);
+  assert.equal(select('second'), path.join(runtime.root, 'expanded', 'second'));
+  await assert.rejects(choose(true), /Choose the adventure/);
+  runtime.loadConfig();
+  await runtime.loadProjects();
+  assert.equal(select('first'), target);
+  fs.writeFileSync(path.join(target, 'build'), 'keep');
+  assert.equal(await choose(true), original);
+  dialog.showOpenDialog = async () => ({ filePaths: [target] });
+  assert.equal(await choose(), target);
+  assert.equal(fs.readFileSync(path.join(target, 'build'), 'utf8'), 'keep');
+  dialog.showOpenDialog = async () => {
+    select('second');
+    return { filePaths: [parent] };
+  };
+  await assert.rejects(choose(), /Choose the adventure/);
+  assert.equal(fs.existsSync(path.join(parent, 'second')), false);
+});
+
 test('a personal project requires preview and trust, stays separate across restarts and can be removed', async t => {
   const listing = { id: 'quest', repository: 'https://github.com/example/quest.git', engine: 'xd', enabled: true };
-  const runtime = main(t, { projects: { revision: 1, projects: [listing] } });
+  const runtime = main(t, { projects: { revision: 1, projects: [listing] },
+    dialog: { showOpenDialog: async () => ({ filePaths: [runtime.root] }) } });
   runtime.loadConfig();
   await runtime.loadProjects();
   runtime.registerHandlers();
@@ -689,6 +735,8 @@ test('a personal project requires preview and trust, stays separate across resta
   await assert.rejects(add(preview.token, 'beta', true), /trust/);
   await assert.rejects(inspect(url + '.git'), /already registered/);
   await assert.rejects(remove('quest'), /Only personal/);
+  const location = await runtime.handlers['adventure-location'](null, added.id, false);
+  assert.equal(location.shadowLegacy.installLocation, path.join(runtime.root, added.id));
   const profile = path.join(runtime.root, 'personal', added.id, 'profile');
   fs.mkdirSync(profile, { recursive: true });
   fs.writeFileSync(path.join(profile, 'progress'), 'untouched');

@@ -2,6 +2,7 @@
   "beta": {
     "launcher": [
       "On Windows, the launcher now reinstalls its build tools once if Python keeps crashing while preparing XD.",
+      "Choose where to install each Orre Expanded adventure and its build tools under Install location during setup.",
       "Open Play → Orre Expanded to start Shadow Legacy, a new fan-made Pokémon adventure.",
       "Three years after Pokémon XD, join Wes and Rui on the trail of a missing Growlithe.",
       "Fixed Shadow Legacy closing as soon as you pressed Play on some Macs.",
