@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { spawnSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -70,20 +70,35 @@ test('the MSYS2 check installs only missing packages, reuses them offline and st
       'echo "$*" >> "$LOG"',
       'if [[ $1 == -T ]]; then',
       '  [[ -z $BROKEN ]] || exit 1',
+      '  if [[ -n $RETIRED ]]; then',
+      '    printf "%s\\n" mingw-w64-x86_64-{python-pip,python-numpy,python-scipy,python-cffi,python-pillow,cairo}',
+      '    [[ -f "$LOG.png" ]] || echo mingw-w64-x86_64-libpng',
+      '    exit 127',
+      '  fi',
       '  [[ -f "$LOG.ready" ]] && exit 0',
       '  echo mingw-w64-x86_64-python-scipy',
       '  exit 127',
       'fi',
       '[[ -z $FAIL ]] || exit 1',
+      'if [[ -n $RETIRED ]]; then',
+      '  [[ $* == "-S --needed --noconfirm -- mingw-w64-x86_64-libpng" ]] || exit 1',
+      '  touch "$LOG.png"',
+      'fi',
       'touch "$LOG.ready"'
     ].join('\n'));
-    stub('python3', 'echo "$*" >> "$LOG"\nmkdir -p "$4/bin"\ncp "$FAKE" "$4/bin/python"');
-    stub('curl', 'echo corrupt > "$6"');
+    stub('cygpath', 'echo "$2"');
+    stub('python3', [
+      'if [[ $1 == -I ]]; then echo "$ABI"; exit 0; fi',
+      'echo "$*" >> "$LOG"',
+      'mkdir -p "$ORRE_VENV/bin" "$ORRE_VENV/lib/python3.14/site-packages"',
+      'cp "$FAKE" "$ORRE_VENV/bin/python"'
+    ].join('\n'));
+    stub('curl', 'echo "$4" >> "$LOG"\necho corrupt > "$6"');
     stub('check', 'if [[ $2 == -c ]]; then [[ -n $PILLOW_13 ]]; exit $?; fi\ncat >/dev/null\n[[ -z $BAD_IMPORT ]]');
     function check(extra = {}) {
       fs.writeFileSync(log, '');
-      const result = spawnSync('bash', ['./own-msys2.sh', 'shadow'], { cwd: runner, encoding: 'utf8',
-        env: { MSYSTEM: 'MINGW64', COLO_MSYS2_ROOT: home, ORRE_VENV: venv, LOG: log,
+      const result = spawnSync('bash', [path.join(runner, 'own-msys2.sh'), 'shadow'], { cwd: home, encoding: 'utf8',
+        env: { MSYSTEM: 'MINGW64', COLO_MSYS2_ROOT: home, ORRE_VENV: venv, LOG: log, TMPDIR: home,
           FAKE: path.join(home, 'check'), PATH: home + ':/usr/bin:/bin', ...extra } });
       return { ...result, calls: fs.readFileSync(log, 'utf8').trim().split('\n') };
     }
@@ -92,7 +107,7 @@ test('the MSYS2 check installs only missing packages, reuses them offline and st
     assert.equal(broken.calls.length, 1);
     const refused = check({ FAIL: '1' });
     assert.equal(refused.status, 1);
-    assert.match(refused.stderr, /pacman -S --needed mingw-w64-x86_64-python-scipy/);
+    assert.match(refused.stderr, /MINGW64 Python 3.14/);
     assert.equal(refused.calls.length, 2);
     const first = check();
     assert.equal(first.status, 0, first.stderr);
@@ -102,10 +117,41 @@ test('the MSYS2 check installs only missing packages, reuses them offline and st
     const again = check();
     assert.equal(again.status, 0, again.stderr);
     assert.deepEqual(again.calls, [first.calls[0]]);
-    const corrupt = check({ PILLOW_13: '1', TMPDIR: home });
+    // Replay the missing targets reported on Windows. Use a tiny real archive
+    // for each group to check the paths, checksums and offline second run.
+    const ABI = 'cp314-mingw_x86_64_msvcrt_gnu';
+    const manifest = fs.readFileSync(path.join(runner, 'mingw64-runtime.txt'), 'utf8');
+    const pins = manifest.trim().split(/\r?\n/);
+    for (const line of pins)
+      assert.match(line, /^(pip|math|ffi|art|node) [a-z0-9.-]+ [a-f0-9]{64} (lib\/python3\.14\/site-packages|bin\/[A-Za-z0-9.-]+( bin\/[A-Za-z0-9.-]+)*)$/);
+    const list = path.join(home, 'mingw64-runtime.txt');
+    fs.writeFileSync(list, manifest);
+    const corrupt = check({ ABI, PILLOW_13: '1' });
     assert.equal(corrupt.status, 1);
-    assert.match(corrupt.stdout, /Preparing Pillow 12/);
+    assert.match(corrupt.stdout, /Preparing python-pillow-12/);
     assert.match(corrupt.stdout, /FAILED/);
+    const fixture = path.join(home, 'fixture.tar');
+    const samples = ['python-pip', 'python-scipy', 'python-cffi', 'python-pillow'].map(pkg => {
+      const [group, name, , member] = pins.find(line => line.includes(' ' + pkg + '-')).split(' ');
+      const entry = 'mingw64/' + member + '/' + name;
+      fs.mkdirSync(path.dirname(path.join(home, entry)), { recursive: true });
+      fs.writeFileSync(path.join(home, entry), group);
+      execFileSync('tar', ['-cf', fixture, 'mingw64'], { cwd: home });
+      const hash = require('node:crypto').createHash('sha256').update(fs.readFileSync(fixture)).digest('hex');
+      fs.copyFileSync(fixture, path.join(home, 'mingw-w64-x86_64-' + name + '-any.pkg.tar.zst'));
+      return group + ' ' + name + ' ' + hash + ' ' + member;
+    });
+    stub('curl', 'echo "$4" >> "$LOG"\ncp "${4##*/}" "$6"');
+    fs.writeFileSync(list, samples.join('\r\n') + '\r\n');
+    const setup = check({ ABI: ABI + '\r', RETIRED: '1' });
+    assert.equal(setup.status, 0, setup.stderr);
+    assert.equal(setup.calls[1], '-S --needed --noconfirm -- mingw-w64-x86_64-libpng');
+    assert.equal(setup.calls.length, 6);
+    assert.match(setup.calls[3], /mingw-w64-x86_64-python-scipy-/);
+    assert.ok(fs.existsSync(path.join(venv, 'lib/python3.14/site-packages/orre.pth')));
+    const cached = check({ ABI, RETIRED: '1' });
+    assert.equal(cached.status, 0, cached.stderr);
+    assert.deepEqual(cached.calls, [first.calls[0]]);
     const incompatible = check({ BAD_IMPORT: '1' });
     assert.equal(incompatible.status, 1);
     assert.match(incompatible.stderr, /COLO_MSYS2_ROOT/);

@@ -4,13 +4,22 @@
 set -euo pipefail
 [[ ${MSYSTEM:-} == MINGW64 && -n ${COLO_MSYS2_ROOT:-} && -n ${ORRE_VENV:-} ]] || exit 1
 
-packages=(mingw-w64-x86_64-{python-pip,python-numpy,python-scipy,python-cffi,python-pillow,cairo})
+packages=(mingw-w64-x86_64-{python-pip,python-numpy,python-scipy,python-cffi,python-pillow,cairo,libpng})
 command -v flock >/dev/null || packages+=(util-linux)
 command -v make >/dev/null || packages+=(make)
 if [[ $1 == shadow ]]; then
-    packages+=(mingw-w64-x86_64-libpng)
     command -v node >/dev/null || packages+=(mingw-w64-x86_64-nodejs)
 fi
+
+# MSYS2 retired most MINGW64 packages from pacman's index. Its signed
+# archives still have the last CPython 3.14 builds. Keep their Python
+# modules and DLLs in this adventure's venv, never in the compiler tree.
+venv=$ORRE_VENV
+python="$venv/bin/python"
+declare -A private=()
+abi=$(python3 -I -c 'import sysconfig; print(sysconfig.get_config_var("SOABI"))')
+archive_abi=cp314-mingw_x86_64_msvcrt_gnu
+abi=${abi%$'\r'}
 
 # -T only checks the local database. Asking -S for the entire list could
 # upgrade working packages even with --needed. 127 means unmet dependencies.
@@ -26,36 +35,71 @@ missing=$("$pacman" -T "${packages[@]}") || {
         echo "Could not check packages in your MSYS2. Check COLO_MSYS2_ROOT." >&2
         exit 1
     fi
-    mapfile -t needed <<< "$missing"
-    echo "Installing missing packages in your MSYS2: ${needed[*]}"
-    if ! "$pacman" -S --needed --noconfirm -- "${needed[@]}"; then
-        echo "In your MSYS2 MINGW64 terminal, run pacman -S --needed ${needed[*]} and retry." >&2
-        exit 1
+    needed=()
+    while read -r package; do
+        package=${package%$'\r'}
+        if [[ $abi == "$archive_abi" ]]; then
+            case ${package#mingw-w64-x86_64-} in
+                python-pip) private[pip]=1; continue ;;
+                python-numpy|python-scipy) private[math]=1; continue ;;
+                python-cffi) private[ffi]=1; continue ;;
+                python-pillow|cairo) private[art]=1; continue ;;
+                nodejs) private[node]=1; continue ;;
+            esac
+        fi
+        needed+=("$package")
+    done <<< "$missing"
+    if (( ${#needed[@]} )); then
+        echo "Installing missing packages in your MSYS2: ${needed[*]}"
+        if ! "$pacman" -S --needed --noconfirm -- "${needed[@]}"; then
+            if [[ $abi != "$archive_abi" ]]; then
+                echo "If your MSYS2 no longer offers these packages, use MINGW64 Python 3.14 or unset COLO_MSYS2_ROOT and restart the launcher." >&2
+            else
+                echo "Check your MSYS2 repositories for ${needed[*]} and retry setup." >&2
+            fi
+            exit 1
+        fi
     fi
 }
 
-# Keep this venv separate from the launcher's UCRT64 one. The SDK sees
-# prebuilt MSYS2 modules through --system-site-packages.
-venv=$ORRE_VENV
-[[ -x "$venv/bin/python" ]] || python3 -m venv --system-site-packages "$venv"
-python="$venv/bin/python"
+if [[ ! -x $python ]]; then
+    options=(--system-site-packages)
+    if [[ -n ${private[pip]:-} ]]; then options+=(--without-pip); fi
+    python3 -m venv "${options[@]}" "$venv"
+fi
+export PATH="$(cygpath -u "$venv")/bin:$PATH"
 
-# The SDK requires Pillow <13. On Python 3.14 use the MINGW64 build of the
-# same release as the managed tools without downgrading the user's Pillow.
-if "$python" -I -c 'import sys, PIL; sys.exit(not (sys.version_info[:2] == (3, 14) and int(PIL.__version__.split(".")[0]) >= 13))'; then
+# Pillow 13 is outside the SDK's supported range even if already installed.
+if [[ $abi == "$archive_abi" && -z ${private[art]:-} ]] &&
+    "$python" -I -c 'import sys, PIL; sys.exit(int(PIL.__version__.split(".")[0]) < 13)'; then
+    private[art]=1
+fi
+
+if (( ${#private[@]} )); then
     archive=$(mktemp)
     trap 'rm -f -- "$archive"' EXIT
-    echo "Preparing Pillow 12 for this adventure"
-    curl -fsSL --retry 2 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-python-pillow-12.3.0-1-any.pkg.tar.zst -o "$archive"
-    echo "e9e443bef86e997c12993c9672f0b90faf7d25d1ccab4bc4cbb9f281915089f4  $archive" | sha256sum -c --quiet -
-    tar -xf "$archive" -C "$venv" --strip-components=1 mingw64/lib/python3.14/site-packages
+    mkdir -p "$venv/.archives"
+    # Keep completed packages across interrupted downloads. Only extract the
+    # listed runtime files, so no SDK headers or compiler tools are replaced.
+    while read -r group package hash members; do
+        [[ -n ${private[$group]:-} && ! -f $venv/.archives/$hash ]] || continue
+        read -ra files <<< "${members%$'\r'}"
+        echo "Preparing $package for this adventure"
+        curl -fsSL --retry 2 "https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-$package-any.pkg.tar.zst" -o "$archive"
+        echo "$hash  $archive" | sha256sum -c --quiet -
+        tar -xf "$archive" -C "$venv" --strip-components=1 "${files[@]/#/mingw64/}"
+        touch "$venv/.archives/$hash"
+    done < mingw64-runtime.txt
+    # Native Python extensions need the private DLLs even when the Windows
+    # loader ignores PATH. Keep this search path local to the adventure.
+    echo 'import os, sys; sys._orre_dlls = os.add_dll_directory(os.path.join(sys.prefix, "bin"))' > "$venv/lib/python3.14/site-packages/orre.pth"
 fi
 
 # Catch incompatible DLLs and old packages before pip tries a source build.
 if ! "$python" -I - <<'PY'
 from importlib.metadata import version
-import cffi, numpy, scipy.ndimage
-from PIL import Image
+import cffi, numpy, scipy.ndimage, pip
+from PIL import Image, ImageFont
 
 for name, minimum, limit in [('numpy', (2, 0), 3), ('scipy', (1, 13), 2), ('pillow', (10, 2), 13)]:
     installed = tuple(map(int, version(name).split('.')[:2]))
