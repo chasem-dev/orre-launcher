@@ -1,7 +1,9 @@
 {
   "beta": {
     "launcher": [],
-    "game": []
+    "game": [
+      "In Colosseum and XD, Snag Any Pokémon now gives each non-Shadow Pokémon you catch from a trainer six random IVs from 0 to 31."
+    ]
   },
   "releases": [
     {
