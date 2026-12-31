@@ -1,7 +1,7 @@
 {
   "beta": {
     "launcher": [
-      "Turn on Level caps under Settings → Battles → Experience and healing for Colosseum and XD.",
+      "Turn on story level caps for Colosseum and XD under Settings → Battles → Experience and healing.",
       "On Windows, the launcher now reinstalls its build tools once if Python keeps crashing while preparing XD.",
       "Open Play → Orre Expanded to start Shadow Legacy, a new fan-made Pokémon adventure.",
       "Three years after Pokémon XD, join Wes and Rui on the trail of a missing Growlithe.",
@@ -16,7 +16,7 @@
       "If Windows blocks the launcher from creating a backup folder in your home folder, it now backs up your saves in AppData before starting the game."
     ],
     "game": [
-      "With level caps on, EXP stops at the current limit and the in-game Level caps tab hides trainers and locations until you fight them or reveal a row.",
+      "With level caps on, story bosses set the EXP limit everywhere and the in-game list hides trainers and locations until you fight them or reveal a row.",
       "Fixed an XD co-op crash when the other player reappeared after leaving a building in Gateon Port."
     ]
   },
