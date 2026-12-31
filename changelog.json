@@ -17,6 +17,7 @@
       "If Windows blocks the launcher from creating a backup folder in your home folder, it now backs up your saves in AppData before starting the game."
     ],
     "game": [
+      "Fixed Exp All party and level-up portraits in Colosseum and XD so they look sharper with HD textures on and show the correct shiny colors with HD on or off.",
       "Fixed an XD co-op crash when the other player reappeared after leaving a building in Gateon Port."
     ]
   },
