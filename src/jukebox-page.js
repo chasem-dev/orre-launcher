@@ -6,7 +6,6 @@
 (() => {
   const $ = id => document.getElementById(id);
   const message = error => String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-  const OWN_MOST = 600;   // seconds of the player's own music kept, as the disc's songs are made (jukebox-render.js)
   const KEEP = 4;   // rendered songs kept: the one playing, the one before it, the one coming, and one more
   // How songs give way to each other, in seconds: a song that plays through is overlapped with the next for CROSS; a song picked, or Next and Previous,
   // are crossfaded over MANUAL; and every start, seek and stop has at least a QUICK fade, so that there is never a click.
@@ -346,7 +345,7 @@
     buffer.copyToChannel(rendered.right, 1);
     return keep(id, { buffer, loop: rendered.loop, beats: rendered.beats || null });
   }
-  // The player's own music for a song (the custom soundtrack), played here as the game plays it in its place: decoded by the page, at its
+  // The player's own music for a song (the custom soundtrack), played here as the game plays it in its place: decoded by the page (main.js has refused a file over ten minutes), at its
   // ReplayGain, looping where the file says, else whole (a jingle plays once). null if it is gone, or can't be played here: the disc's plays.
   async function yourSong(id) {
     let file;
@@ -355,11 +354,10 @@
       if (!file) return null;
       const ctx = output(), bytes = file.data;
       let buffer = await ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
-      // as the game plays it: past two channels, the first two (host/musicdecode.c), and as much of it as the disc's songs are made of (OWN_MOST)
-      const channels = Math.min(2, buffer.numberOfChannels), frames = Math.min(buffer.length, Math.round(OWN_MOST * buffer.sampleRate));
-      if (channels < buffer.numberOfChannels || frames < buffer.length) {
-        const kept = ctx.createBuffer(channels, frames, buffer.sampleRate);
-        for (let channel = 0; channel < channels; channel++) kept.copyToChannel(buffer.getChannelData(channel).subarray(0, frames), channel);
+      // as the game plays it: past two channels, the first two (host/musicdecode.c)
+      if (buffer.numberOfChannels > 2) {
+        const kept = ctx.createBuffer(2, buffer.length, buffer.sampleRate);
+        for (let channel = 0; channel < 2; channel++) kept.copyToChannel(buffer.getChannelData(channel), channel);
         buffer = kept;
       }
       // (the loop is in the file's own samples; the page's buffer is at the sound card's rate.) A loop that ends where it starts, or starts past the

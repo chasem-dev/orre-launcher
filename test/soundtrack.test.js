@@ -128,3 +128,77 @@ test('a file the game can\'t play is told apart as the game tells it: by its nam
   assert.match(soundtrack.unplayable(Buffer.from('fLaC\x00\x00'), 'title.mp3', 0), /MP3/);
   assert.match(soundtrack.unplayable(Buffer.from('RIFF\x00\x00\x00\x00WAVE'), 'title.wav', 6000), /6000 Hz/);
 });
+
+// Files made as each container has them, of the 16-bit samples `values`, one channel at 44100 Hz
+const RATE = 44100;
+const be16 = values => { const data = Buffer.alloc(values.length * 2); values.forEach((value, i) => data.writeInt16BE(value, i * 2)); return data; };
+const le16 = values => Buffer.from(be16(values)).swap16();
+const size32 = (value, big) => { const data = Buffer.alloc(4); big ? data.writeUInt32BE(value) : data.writeUInt32LE(value); return data; };
+const riffChunk = (id, body, big = false) => Buffer.concat([Buffer.from(id), size32(body.length, big), body, Buffer.alloc(body.length & 1)]);
+const waveFormat = big => { const words = [[1, 2], [1, 2], [RATE, 4], [RATE * 2, 4], [2, 2], [16, 2]];
+  return Buffer.concat(words.map(([value, size]) => { const data = Buffer.alloc(size); big ? data.writeUIntBE(value, 0, size) : data.writeUIntLE(value, 0, size); return data; })); };
+const samplerChunk = (start, end) => { const data = Buffer.alloc(60); data.writeUInt32LE(1, 28); data.writeUInt32LE(start, 44); data.writeUInt32LE(end, 48); return data; };
+const wave = (values, extra = Buffer.alloc(0)) => Buffer.concat([Buffer.from('RIFF\0\0\0\0WAVE'), riffChunk('fmt ', waveFormat(false)), riffChunk('data', le16(values)), extra]);
+const rifx = (values, extra = Buffer.alloc(0)) => Buffer.concat([Buffer.from('RIFX\0\0\0\0WAVE'), riffChunk('fmt ', waveFormat(true), true), riffChunk('data', be16(values), true), extra]);
+const wave64 = (values, extra = []) => {
+  const guid = id => Buffer.concat([Buffer.from(id), Buffer.from('f3acd3118cd100c04f8edb8a', 'hex')]);
+  const long = value => { const data = Buffer.alloc(8); data.writeBigUInt64LE(BigInt(value)); return data; };
+  const chunk = (id, body) => Buffer.concat([guid(id), long(body.length + 24), body, Buffer.alloc(-body.length & 7)]);
+  return Buffer.concat([Buffer.from('726966662e91cf11a5d628db04c10000', 'hex'), long(1000), guid('wave'), chunk('fmt ', waveFormat(false)), ...extra.map(body => chunk('smpl', body)),
+    chunk('data', le16(values))]);
+};
+const aiff = (values, type = '') => {
+  const common = Buffer.concat([be16([1, 0, values.length, 16]), Buffer.from('400eac44000000000000', 'hex'), Buffer.from(type)]);
+  return Buffer.concat([Buffer.from(`FORM\0\0\0\0${type ? 'AIFC' : 'AIFF'}`), riffChunk('COMM', common, true),
+    riffChunk('SSND', Buffer.concat([Buffer.alloc(8), type === 'sowt' ? le16(values) : be16(values)]), true)]);
+};
+const flac = samples => { const info = Buffer.alloc(34); info.writeUInt32BE((RATE << 12 | 15 << 4) >>> 0, 10); info.writeUInt32BE(samples, 14);
+  return Buffer.concat([Buffer.from('fLaC'), Buffer.from([0x80, 0, 0, 34]), info]); };
+const id3 = size => Buffer.concat([Buffer.from('ID3\x03\0\0'), Buffer.from([0, 0, size >> 7, size & 0x7f]), Buffer.alloc(size)]);
+
+test('every kind of WAV and FLAC the game opens is played, and no other', () => {
+  const values = [1, -2, 300, -400];
+  for (const file of [wave(values), rifx(values), wave64(values), aiff(values), aiff(values, 'sowt')]) {
+    const { rate } = soundtrack.tags(file, 'title.wav');
+    assert.equal(rate, RATE);
+    assert.equal(soundtrack.unplayable(file, 'title.wav', rate), null);
+    assert.match(soundtrack.unplayable(file, 'title.mp3', 0), /MP3/);
+  }
+  assert.match(soundtrack.unplayable(Buffer.from('RIFX\0\0\0\0AVI '), 'title.wav', 0), /WAV/);
+  const tagged = Buffer.concat([id3(200), id3(10), flac(RATE * 3)]);
+  assert.equal(soundtrack.tags(tagged, 'title.flac').rate, RATE);
+  assert.equal(soundtrack.unplayable(tagged, 'title.flac', RATE), null);
+  assert.match(soundtrack.unplayable(Buffer.concat([id3(200), Buffer.from([0xff, 0xfb, 0x90, 0])]), 'title.flac', 0), /FLAC/);
+});
+
+test('a loop is taken from the kinds of WAV the game takes one from: RIFF, not RIFX or Wave64', () => {
+  const values = Array(100).fill(0), sampler = samplerChunk(10, 49);
+  assert.deepEqual(soundtrack.tags(wave(values, riffChunk('smpl', sampler)), 'a.wav').loop, { start: 10, end: 50 });
+  assert.equal(soundtrack.tags(rifx(values, riffChunk('smpl', sampler, true)), 'a.wav').loop, null);
+  assert.equal(soundtrack.tags(wave64(values, [sampler]), 'a.wav').loop, null);
+});
+
+test('the page is given what Chromium can decode: RIFX, Wave64 and AIFF as a plain WAV, a FLAC without the tags before it', () => {
+  const values = [1, -2, 300, -400], plain = wave(values);
+  assert.equal(soundtrack.forPage(plain, 'a.wav'), plain);
+  for (const file of [rifx(values), wave64(values), aiff(values), aiff(values, 'sowt')]) {
+    const given = soundtrack.forPage(file, 'a.wav');
+    assert.equal(given.toString('latin1', 0, 4), 'RIFF');
+    assert.deepEqual(given.subarray(12), plain.subarray(12));
+  }
+  assert.deepEqual(soundtrack.forPage(Buffer.concat([id3(200), flac(5)]), 'a.flac'), flac(5));
+});
+
+test('how long a file plays is told from its headers', () => {
+  assert.equal(soundtrack.seconds(flac(RATE * 3600), 'a.flac'), 3600);
+  assert.equal(soundtrack.seconds(Buffer.concat([id3(200), flac(RATE * 2)]), 'a.flac'), 2);
+  assert.equal(soundtrack.seconds(flac(0), 'a.flac'), null);   // (a FLAC may leave its length out)
+  for (const make of [wave, rifx, wave64, aiff]) assert.equal(soundtrack.seconds(make(Array(RATE / 2).fill(0)), 'a.wav'), 0.5);
+  const page = (granule, body) => { const head = Buffer.alloc(28); head.write('OggS'); head.writeBigInt64LE(BigInt(granule), 6); head[26] = 1; head[27] = body.length; return Buffer.concat([head, body]); };
+  const vorbis = Buffer.alloc(30); vorbis.write('\x01vorbis', 'latin1'); vorbis.writeUInt32LE(RATE, 12);
+  assert.equal(soundtrack.seconds(Buffer.concat([page(0, vorbis), page(-1, Buffer.alloc(9)), page(RATE * 700, Buffer.alloc(9))]), 'a.ogg'), 700);
+  const frame = Buffer.alloc(417); frame.set([0xff, 0xfb, 0x90, 0]);   // (128 kbit/s at 44100 Hz: 1152 samples)
+  const mp3 = Buffer.concat([id3(300), ...Array(100).fill(frame)]);
+  assert.ok(Math.abs(soundtrack.seconds(mp3, 'a.mp3') - 115200 / RATE) < 1e-6);
+  assert.equal(soundtrack.seconds(Buffer.alloc(5000), 'a.mp3'), null);
+});

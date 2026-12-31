@@ -2889,22 +2889,23 @@ async function replaceSong(id, owner) {
   log(`Custom soundtrack: ${name} plays for ${track.name}.`);
   return soundtrackState();
 }
-// A song's file of the player's, for the Jukebox to play in place of the disc's (the page decodes it): its bytes, and its loop and ReplayGain
-// as the game reads them (soundtrack.tags); null for a song the game plays its own of. A file without a loop of its own loops whole, as in the
-// game, but for a jingle (me_*), which plays once.
-// The player's file for a song, for the Jukebox to play as the game plays it: its bytes, rate, loop and ReplayGain (soundtrack.js tags), and `once`
-// when the game's own song plays once, so a file without a loop of its own does too (host/music.c: XD follows its stream's loop flag, Colosseum
-// plays every song but a jingle, me_*, round). A file the game can't play is refused here with why, and the page plays the disc's song, as the game does.
-const SOUNDTRACK_MOST_BYTES = 128 * 1024 * 1024;   // (the page decodes it whole: past this, it is far longer than any song)
+// The player's file for a song, for the Jukebox to play as the game plays it: its bytes (soundtrack.js forPage), rate, loop and ReplayGain (tags), and
+// `once` when the game's own song plays once, so a file without a loop of its own does too (host/music.c: XD follows its stream's loop flag,
+// Colosseum plays every song but a jingle, me_*, round); null for a song the game plays its own of. A file the game can't play is refused here with
+// why, and the page plays the disc's song, as the game does. So is one past SOUNDTRACK_MOST: the page decodes a file whole before any of it plays.
+const SOUNDTRACK_MOST = { bytes: 128 * 1024 * 1024, seconds: 600 };   // (the Jukebox makes at most 600 seconds of the disc's songs too)
 async function soundtrackSongFile(id) {
   requireFeature('soundtrack', 'The custom soundtrack');
   const track = soundtrackSong(id), name = soundtrack.list(soundtrackDirectory()).get(track.file);
   if (!name) return null;
   const file = path.join(soundtrackDirectory(), name);
-  if ((await fs.promises.stat(file)).size > SOUNDTRACK_MOST_BYTES) throw new Error('it is over 128 MB');
+  if ((await fs.promises.stat(file)).size > SOUNDTRACK_MOST.bytes) throw new Error('it is over 128 MB, the most the Jukebox plays');
   const data = await fs.promises.readFile(file), tags = soundtrack.tags(data, name), why = soundtrack.unplayable(data, name, tags.rate);
   if (why) throw new Error(`${why}, so the game plays its own song`);
-  return { name, data, ...tags, once: typeof track.loops === 'boolean' ? !track.loops : track.file.startsWith('me_') };
+  const seconds = soundtrack.seconds(data, name);
+  if (seconds === null) throw new Error('its length can\'t be read');
+  if (seconds > SOUNDTRACK_MOST.seconds) throw new Error('it is over 10 minutes long, the most the Jukebox plays');
+  return { name, data: soundtrack.forPage(data, name), ...tags, once: typeof track.loops === 'boolean' ? !track.loops : track.file.startsWith('me_') };
 }
 async function restoreSong(id) {
   const track = soundtrackSong(id);

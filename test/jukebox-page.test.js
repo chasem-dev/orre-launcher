@@ -56,3 +56,24 @@ test('a song with the player\'s own music plays it, as the game would, and is ma
   assert.match(script, /levelled\.gain\.value = level/);
   assert.doesNotMatch(script, /samples\[i\] \*= scale/);
 });
+
+test('a file longer than the Jukebox plays, or one the game can\'t, is refused before the page is given it to decode', async () => {
+  const soundtrack = require('../src/soundtrack');
+  const source = main.slice(main.indexOf('const SOUNDTRACK_MOST = '), main.indexOf('async function restoreSong(id)'));
+  const folder = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'jukebox-'));
+  const make = Function('requireFeature', 'soundtrackSong', 'soundtrack', 'soundtrackDirectory', 'path', 'fs', `${source}\nreturn soundtrackSongFile;`);
+  const songFile = make(() => {}, id => ({ file: id }), soundtrack, () => folder, path, fs);
+  const flac = seconds => { const info = Buffer.alloc(34); info.writeUInt32BE((44100 << 12 | 15 << 4) >>> 0, 10); info.writeUInt32BE(44100 * seconds, 14);
+    return Buffer.concat([Buffer.from('fLaC'), Buffer.from([0x80, 0, 0, 34]), info]); };
+  try {
+    for (const [name, data] of [['hour', flac(3600)], ['most', flac(600)], ['me_win', flac(2)], ['unsaid', flac(0)], ['opus', Buffer.from('RIFF')]]) {
+      fs.writeFileSync(path.join(folder, `${name}.flac`), data);
+    }
+    await assert.rejects(songFile('hour'), /over 10 minutes/);
+    await assert.rejects(songFile('unsaid'), /length/);
+    await assert.rejects(songFile('opus'), /isn't FLAC, so the game plays its own song/);
+    assert.equal((await songFile('most')).once, false);
+    assert.equal((await songFile('me_win')).once, true);
+    assert.equal(await songFile('none'), null);
+  } finally { fs.rmSync(folder, { recursive: true, force: true }); }
+});
