@@ -77,6 +77,23 @@ async function ensureArchive(archive, source, progress) {
   await fetchVerified(source.url, archive, source.sha256, progress);
 }
 
+async function unpackWindowsTools(root, archive, run) {
+  const msys = path.join(root, 'msys64');
+  // A failed pacman update can leave read-only files in the private copy. As in
+  // pruneToolsets, use async rm for Windows read-only handling and transient locks.
+  try {
+    await fs.promises.rm(msys, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch (error) {
+    if (['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) {
+      error.message = `Windows couldn't clear the previous build tools in ${msys}. Close programs using that folder ` +
+        `and try again. If it keeps happening, check that you can write to that folder. (${error.code})`;
+    }
+    throw error;
+  }
+  await run(archive, ['-y', `-o${root}`], { cwd: root }, 'Unpack build tools');
+  return msys;
+}
+
 // Only touch the private copy unpacked for this setup. Keep the server
 // templates from MSYS2 since each repository uses different placeholders.
 function resetPacmanDownloads(msys) {
@@ -162,9 +179,7 @@ async function prepareFromUpstream(userData, { platform = process.platform, run,
   } else {
     const archive = path.join(root, 'msys2-base.sfx.exe');
     await ensureArchive(archive, MSYS2, progress);
-    const msys = path.join(root, 'msys64');
-    fs.rmSync(msys, { recursive: true, force: true });
-    await run(archive, ['-y', `-o${root}`], { cwd: root }, 'Unpack build tools');
+    const msys = await unpackWindowsTools(root, archive, run);
     const bash = path.join(msys, 'usr', 'bin', 'bash.exe');
     if (!fs.existsSync(bash)) throw new Error('Portable MSYS2 did not unpack correctly.');
     const target = legacyRoot ? 'ucrt64' : 'mingw64';
@@ -204,4 +219,4 @@ async function prepareFromUpstream(userData, { platform = process.platform, run,
 }
 
 
-module.exports = { prepareFromUpstream, installWindowsPackages, ZIG, LLVM_MINGW };
+module.exports = { prepareFromUpstream, unpackWindowsTools, installWindowsPackages, ZIG, LLVM_MINGW };

@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { installWindowsPackages } = require('../scripts/bootstrap-build-tools');
+const { unpackWindowsTools, installWindowsPackages } = require('../scripts/bootstrap-build-tools');
 
 const failure = 'Error: failed to retrieve the file « pacman-mirrors-20261213-1-any.pkg.tar.zst » from repo.extreme-ix.org : The requested URL returned error: 416';
 const update = 'pacman -Syu --noconfirm';
@@ -80,4 +80,39 @@ test('Windows setup respects Stop and leaves other failures alone', async () => 
     }, () => stopped), caught => caught === error);
     assert.equal(calls, 1);
   }
+});
+
+test('Windows setup removes a read-only partial installation before unpacking again', async t => {
+  const { msys: root, write } = fixture(t);
+  const msys = path.join(root, 'msys64');
+  const archive = write('msys2-base.sfx.exe', 'verified');
+  const previous = write('msys64/usr/bin/old.exe', 'old');
+  fs.chmodSync(previous, 0o444);
+  const profile = write('profile/save', 'keep');
+  let unpacked = false;
+  assert.equal(await unpackWindowsTools(root, archive, async (file, args, options) => {
+    assert.equal(file, archive);
+    assert.deepEqual(args, ['-y', `-o${root}`]);
+    assert.equal(options.cwd, root);
+    assert.equal(fs.existsSync(msys), false);
+    assert.equal(fs.readFileSync(archive, 'utf8'), 'verified');
+    write('msys64/usr/bin/bash.exe', 'new');
+    unpacked = true;
+  }), msys);
+  assert.ok(unpacked);
+  assert.equal(fs.readFileSync(profile, 'utf8'), 'keep');
+  assert.equal(fs.readFileSync(path.join(msys, 'usr/bin/bash.exe'), 'utf8'), 'new');
+});
+
+test('Windows setup requests lock retries and never unpacks over a folder still in use', async t => {
+  const root = path.resolve('Shadow Legacy tools');
+  const msys = path.join(root, 'msys64');
+  const locked = Object.assign(new Error('Permission denied'), { code: 'EPERM' });
+  t.mock.method(fs.promises, 'rm', async (folder, options) => {
+    assert.equal(folder, msys);
+    assert.ok(options.maxRetries > 0 && options.retryDelay > 0);
+    throw locked;
+  });
+  await assert.rejects(unpackWindowsTools(root, 'unused', () => assert.fail('unpacked over locked tools')),
+    error => error === locked && error.message.includes(msys) && /Close programs.*EPERM/.test(error.message));
 });
