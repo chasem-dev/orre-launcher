@@ -1,0 +1,37 @@
+pip python-pip-26.3.1-1 8abfa3f5c61359814832ba8fcd10c35d92012bc2ce32cd69110933a499f82f66 lib/python3.14/site-packages
+pip python-distlib-0.4.5-1 bed64b18111a5e19196a00c5dce32b4fec64fbc93cf0dfa60fd37ed539a08a4a lib/python3.14/site-packages
+math python-numpy-2.5.5-1 663735675c94c73cd6e288947708420f400ebea6147dd53d67355b860ac7df1f lib/python3.14/site-packages
+math python-scipy-1.18.1-1 148e5dcca142f85bef0d4f01f5f88816656888d5fb70a50787e534a37f34da2f lib/python3.14/site-packages
+math openblas-0.3.34-1 cac7623e6b0f07a7ad72fa2e6d4e346e9025fc14d0ccb68d0b79a50765f05e88 bin/libopenblas.dll
+math libgfortran-16.2.0-7 983ff313b84dc53d903d7f62d8bf56f5b4f045ac8d3aa3470b26d29578e8625d bin/libgfortran-5.dll
+math libquadmath-16.2.0-7 3f01a34d40f535a38164660b93feeed7acbd5b481ad9246b85a9af28c5e11a81 bin/libquadmath-0.dll
+math libgomp-16.2.0-7 4c5b9fdf1bb8ca44d7563498b90680af113de0682c54d6817b37aac083d30eaf bin/libgomp-1.dll
+ffi python-cffi-2.1.1-1 75ee9e67d7e8ba561e47b390d7f9d69033ab0b721722d26744b4270c3fa08cd3 lib/python3.14/site-packages
+ffi python-pycparser-3.12-1 e57119241f91f3f66d03260f1d59ac243c0866b206e99b98779988d39c4581ad lib/python3.14/site-packages
+art python-pillow-12.3.0-1 e9e443bef86e997c12993c9672f0b90faf7d25d1ccab4bc4cbb9f281915089f4 lib/python3.14/site-packages
+art cairo-1.18.6-2 937a911b5efd6388b4ed8e6e268bbc4985db2f897648fb60de57ae4bc7fac7d6 bin/libcairo-2.dll
+art fontconfig-2.18.4-1 9fc63012ff6cd8799bf0f43ad4ebbc22012fc8d4770a5f024ad7fc911a6c600a bin/libfontconfig-1.dll
+art pixman-0.46.4-3 435715dd1ca4c55873cf3c38d644615196bc2d238e3366f8ff81cc0811260eb2 bin/libpixman-1-0.dll
+art freetype-2.15.0-1 426bd4e0e979118682be881ace475ef4d3ff1668084ac796350fb7e0504b82ef bin/libfreetype-6.dll
+art brotli-1.2.1-2 f5faf654d61ded9567e078f2976ebe31a142b9c00f84f8dbaf4632b758c49a08 bin/libbrotlicommon.dll bin/libbrotlidec.dll
+art harfbuzz-15.2.0-3 19a6f937b8944f2bc572c6c12d90cb72989a843febc66dac825930a59e321f72 bin/libharfbuzz-0.dll
+art graphite2-1.3.15-1 6ad20d6c16e559f7c4b06fe71248e1201c7edf494d04e5721ed7f9b3f7fd1f74 bin/libgraphite2.dll
+art glib2-2.90.3-2 0cfa1cd6f37f66820ffcc8071e7383a6c17b361a8dc6b2194b255ea57c699035 bin/libglib-2.0-0.dll
+art pcre2-10.50-2 bce52874e5fa65990e479db6ee3312b18346a0e757456fa43ca41b21bfd279b5 bin/libpcre2-8-0.dll
+art gettext-runtime-1.0-2 3eedf443f19de20214241dcf82c1791ac5c962dc01538fc2c1e17a02d71d91de bin/libintl-8.dll
+art libiconv-1.19.1-1 50e915aa36fdbe6c84acc8954e939275609ba051cdb4eeeff3884453c28efde0 bin/libiconv-2.dll
+art fribidi-1.0.18-1 0855a60a2060e2d07d71531839fcd05ef75043c93b8feeede2087533c5bc9b64 bin/libfribidi-0.dll
+art libraqm-0.11.0-1 6d3b67be482b20a6bc1bec30b4fdf54dfee4731cf9ca1ece3c8398e76bc27b2b bin/libraqm-0.dll
+art libjpeg-turbo-3.2.2-1 33eb6904aacbdc5c8ed32c5fa2fde3e16eb62b3abaf4a6a1def283045e411016 bin/libjpeg-8.dll
+art libimagequant-4.4.1-1 a6131f8b1c6fb26990aaaee8bc32fe52e554921a513ed1670ed08bef4e4cbad1 bin/libimagequant.dll
+art openjpeg2-2.5.4-2 32f8f5dc7df9f1f2d57157717136fbba431e15bc000420c953c00ffdf76ecde4 bin/libopenjp2-7.dll
+art lcms2-2.20-1 b2149919d54ac2520f1897e7fbe2bda9931c797b54fe9272f56857928d351d42 bin/liblcms2-2.dll
+art libtiff-4.7.2-2 e330307e569ea912f6911d6ceae994d96ac68c27b4860c1f805ce9078439786c bin/libtiff-6.dll
+art lerc-4.3.1-1 238f67f79a7c49c0033f48fe36ec66129c18ad270d774a560cf50b980c46340a bin/libLerc.dll
+art jbigkit-2.2-1 887c74db15540fc1fe042ecd56dd23cac431411ab006f09fbc290a3b17e9fbef bin/libjbig-0.dll
+art libdeflate-1.27-1 3b1bd840dd06d8b190c4c7261a2353a71778f88e030bd3841220e3fdcc04735e bin/libdeflate.dll
+art libwebp-1.6.0-1 360b1690d41eb497dfe50526460a2424600a6a806cbb76c5b0fec9f14623ac59 bin/libwebp-7.dll bin/libwebpdemux-2.dll bin/libwebpmux-3.dll bin/libsharpyuv-0.dll
+node openssl-3.6.5-1 389d1af21e99223d9e2cd32d4c073131b276da85be7636bd8d23571f6938864f bin/libssl-3-x64.dll bin/libcrypto-3-x64.dll
+node c-ares-1.34.9-1 0c952104999f94689ae26c0624b59c8ab55ecfeef5d27d8c2df5e26c8ef35668 bin/libcares-2.dll
+node icu-78.3-4 8486a018aca2e56d1fcd2eed2069011f2e1da02e03af72b38916ee06cbe7203f bin/libicudt78.dll bin/libicuin78.dll bin/libicuuc78.dll
+node nodejs-24.21.0-1 45b0e0c3b992e32e68127c004d95cb9253ba2fdda70d240b886f8abd5b11e1e7 bin/libnode.dll bin/node.exe
