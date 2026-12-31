@@ -423,9 +423,10 @@ function eachDisplayObject(dat, joints, visit) {
   });
 }
 
-function readShapes(dat, model, table, textures, geometryOnly = false) {
+function readShapes(dat, model, table, textures, geometryOnly = false, materialOffsets) {
   const shapes = [], materials = [], cache = new Map();
   eachDisplayObject(dat, model.joints, (dobj, owner, at, index) => {
+    if (at) materialOffsets?.add(at);
     if (!geometryOnly) materials[index] ||= readMaterial(dat, at, textures, cache);
     for (let pobj = dat.pointer(dobj + 0x0c); pobj; pobj = dat.pointer(pobj + 4)) {
       const shape = readShape(dat, pobj, owner, materials[index], index, model, table, geometryOnly);
@@ -725,6 +726,15 @@ function bakeTextureTracks(dat, joints, firstJoint, root, frames) {
 
 // --- The model -----------------------------------------------------------------------
 
+// Field models are raw HSD archives. Later games leave empty animation
+// slots in the table. Keep their indices distinct from playable motions.
+function fieldMotions(file) {
+  const dat = new Dat(file), scene = dat.roots.get('scene_data');
+  if (scene === undefined) return [];
+  const sets = dat.list(dat.pointer(scene));
+  return sets.length === 1 ? readClipRoots(dat, sets[0]).map(root => clipLength(dat, root)) : [];
+}
+
 function open(pkx) {
   const size = pkx.readUInt32BE(0);
   if (pkx.length < PKX_HEADER + 0x20 || PKX_HEADER + size > pkx.length) throw new Error('A Pokémon\'s model file is damaged.');
@@ -859,11 +869,11 @@ function readAnimatedImages(dat, set, textures) {
 // its texture animations swap in (readAnimatedImages), for repainting them with the rest. With `geometryOnly`, skips
 // textures, materials, normals, UVs, colours and particles (for walk generation, which only needs the skeleton and
 // vertex positions).
-function buildModel(pkx, { animated = false, geometryOnly = false } = {}) {
+function buildModel(pkx, { animated = false, geometryOnly = false, materialOffsets } = {}) {
   const { dat, set, firstJoint } = open(pkx);
   const { joints, byOffset } = readJoints(dat, firstJoint);
   const table = makeDrawTable(), textures = [];
-  const { shapes, materials } = readShapes(dat, { joints, byOffset }, table, textures, geometryOnly);
+  const { shapes, materials } = readShapes(dat, { joints, byOffset }, table, textures, geometryOnly, materialOffsets);
   if (!shapes.length) throw new Error('A Pokémon\'s model has nothing to draw.');
   if (animated && !geometryOnly) readAnimatedImages(dat, set, textures);
   const roots = readClipRoots(dat, set);
@@ -903,4 +913,4 @@ function parseClip(pkx, index) {
   return bakeClip(dat, joints, firstJoint, roots[index], dat.list(dat.pointer(set + 8))[index] || 0);
 }
 
-module.exports = { parseModel, parseClip, openModel, hermite };
+module.exports = { parseModel, parseClip, openModel, fieldMotions, hermite };

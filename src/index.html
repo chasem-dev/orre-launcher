@@ -37,7 +37,8 @@
       <button id="nav-pokedex" class="nav-tab" data-feature="pokedex" title="Browse every Pokémon on your disc"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M2.5 10h5M12.5 10h5"/><circle cx="10" cy="10" r="2.5"/></svg><span>Pokédex</span></button>
       <button id="nav-pokemon" class="nav-tab" title="Your party and PC boxes, and Shadowtrade"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><path d="M14 11.2l1.1 2.2 2.4.3-1.8 1.7.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.7 2.4-.3z"/></svg><span>Pokémon</span></button>
       <button id="nav-customize" class="nav-tab" data-feature="customize" title="Choose each hero's colours, on their model from your disc"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="5.5" r="2.8"/><path d="M4.5 17.5c.4-4 2.6-6.5 5.5-6.5s5.1 2.5 5.5 6.5"/></svg><span>Customize</span></button>
-      <button id="nav-story" class="nav-tab" data-feature="storyEditor" title="Change the Pokémon trainers battle with and what shops sell"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16.5V13l8.6-8.6a1.6 1.6 0 0 1 2.3 0l1.2 1.2a1.6 1.6 0 0 1 0 2.3L7.5 16.5z"/><path d="M11.3 5.7l3 3M4 16.5h12.5"/></svg><span>Story editor</span></button>
+      <button id="nav-packs" class="nav-tab" data-feature="pokemonPacks" title="Create, edit and share Pokémon packs"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m2.5 6 7.5-4 7.5 4v8L10 18l-7.5-4zM2.5 6 10 10l7.5-4M10 10v8m-4-14 7.5 4"/></svg><span>Packs</span></button>
+      <button id="nav-story" class="nav-tab" data-feature="storyEditor" title="Story and trainer editor · Change teams, starters, characters, dialogue, items and rules"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16.5V13l8.6-8.6a1.6 1.6 0 0 1 2.3 0l1.2 1.2a1.6 1.6 0 0 1 0 2.3L7.5 16.5z"/><path d="M11.3 5.7l3 3M4 16.5h12.5"/></svg><span>Story editor</span></button>
       <button id="nav-jukebox" class="nav-tab" data-feature="jukebox" title="Listen to the game's music from your disc"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 14.5V5l8-1.8v9.3"/><circle cx="6" cy="14.5" r="2.2"/><circle cx="14" cy="12.5" r="2.2"/></svg><span>Jukebox</span></button>
       <button id="nav-online" class="nav-tab" data-feature="online" title="Battle other players online"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M2.5 10h15M10 2.5c2.2 2 3.2 4.6 3.2 7.5s-1 5.5-3.2 7.5c-2.2-2-3.2-4.6-3.2-7.5s1-5.5 3.2-7.5z"/></svg><span>Online</span></button>
       <span class="nav-spacer" aria-hidden="true"></span>
@@ -515,32 +516,65 @@
           </div>
         </div>
       </section>
+      <section id="page-packs" class="page sheet pokedex-page se-page packs-page" aria-labelledby="packs-title" hidden>
+        <div class="packs-head"><div><h1 id="packs-title">Pokémon packs</h1>
+          <p id="packs-status" role="status">Create a pack or drop a ZIP here.</p></div>
+          <div class="se-tool-row">
+            <button type="button" class="subtle" data-library="folder">Open folder</button>
+            <button type="button" class="subtle" data-library="reload">Reload</button>
+            <button type="button" class="subtle" data-library="shared">Shared library</button>
+            <button type="button" class="subtle" data-library="import">Import ZIP</button>
+            <button type="button" data-library="new">+ New pack</button>
+          </div>
+        </div>
+        <div class="se-body">
+          <aside class="se-side">
+            <input class="pokedex-search" id="packs-search" type="search" aria-label="Search packs" placeholder="Find a pack or Pokémon">
+            <div class="se-nav" id="packs-list"></div>
+          </aside>
+          <div class="se-main" id="packs-editor"></div>
+        </div>
+        <dialog id="packs-create" class="se-dialog"></dialog>
+      </section>
       <section id="page-story" class="page sheet pokedex-page se-page" aria-labelledby="story-title" hidden>
-        <div class="modal-head se-head"><div><h1 id="story-title">Story editor</h1><p>Change trainers, battle quotes, shops, chests and TMs. Keep versions and share them as files.</p></div></div>
+        <div class="modal-head se-head"><div><h1 id="story-title">Story editor</h1><p>Build a story with your own teams, dialogue, items and rules. Share a version or keep it for your next run.</p></div></div>
         <div class="se-bar">
           <label class="se-version"><span>Version</span><select id="story-version" aria-label="Version"></select></label>
           <input id="story-name" class="pokedex-search se-name" type="text" maxlength="40" aria-label="Version name" placeholder="Version name">
           <button id="story-new" class="subtle" type="button">New</button>
           <button id="story-duplicate" class="subtle" type="button">Duplicate</button>
+          <button id="story-undo-batch" class="subtle" type="button" hidden>Undo batch</button>
           <button id="story-delete" class="subtle" type="button">Delete</button>
           <span class="se-bar-gap" aria-hidden="true"></span>
+          <button id="story-shared" class="subtle" type="button" title="Browse, rate and share stories in a shared folder">Library</button>
           <button id="story-import" class="subtle" type="button" title="Open a story edits file someone shared">Import</button>
+          <button id="story-disc" class="subtle" type="button" title="Check which edits fit on a new local copy of your GameCube disc">Disc copy…</button>
           <button id="story-export" class="subtle" type="button" title="Save this version as a file to share">Export</button>
           <label class="switch se-play"><span><strong>Play with this version</strong></span><input id="story-play" type="checkbox"><i></i></label>
         </div>
         <p id="story-status" class="se-status" role="status"></p>
         <div id="story-teams-note" class="se-teams-note" hidden><p id="story-teams-text"></p>
+          <button type="button" class="subtle se-small" id="story-copy-run" hidden>Edit a copy</button>
           <div id="story-show" class="se-seg se-show" role="tablist" aria-label="Teams shown"><button type="button" role="tab" data-show="disc">The disc's teams</button><button type="button" role="tab" data-show="run">Your run</button></div></div>
         <div class="se-body">
           <aside class="se-side">
             <div id="story-views" class="se-views" role="tablist" aria-label="Show">
               <button type="button" role="tab" data-view="places" aria-selected="true" class="on">Places <small></small></button>
-              <button type="button" role="tab" data-view="shadows" aria-selected="false">Shadow Pokémon <small></small></button>
+              <button type="button" role="tab" data-view="shadows" aria-selected="false">Shadows <small></small></button>
+              <button type="button" role="tab" data-view="gifts" aria-selected="false" title="Starters and gifts">Starters <small></small></button>
               <button type="button" role="tab" data-view="shops" aria-selected="false">Shops <small></small></button>
               <button type="button" role="tab" data-view="chests" aria-selected="false">Chests <small></small></button>
               <button type="button" role="tab" data-view="spots" aria-selected="false" hidden>Poké Spots <small></small></button>
               <button type="button" role="tab" data-view="tms" aria-selected="false">TMs <small></small></button>
+              <button type="button" role="tab" data-view="attacks" aria-selected="false">Moves <small></small></button>
+              <button type="button" role="tab" data-view="growth" aria-selected="false" title="Evolutions and experience">Evolve <small></small></button>
+              <button type="button" role="tab" data-view="presets" aria-selected="false" title="Battle Mode teams">Presets <small></small></button>
+              <button type="button" role="tab" data-view="counts" aria-selected="false">Pokémon <small></small></button>
+              <button type="button" role="tab" data-view="dialogue" aria-selected="false">Dialogue <small></small></button>
+              <button type="button" role="tab" data-view="npcs" aria-selected="false" title="Field characters and battle trainers">NPCs <small></small></button>
+              <button type="button" role="tab" data-view="rules" aria-selected="false">Rules <small></small></button>
             </div>
+            <select id="story-section" class="se-section" aria-label="Story section"></select>
             <input id="story-search" class="pokedex-search" type="search" placeholder="Search trainers or Pokémon" aria-label="Search">
             <div id="story-list" class="se-nav"></div>
           </aside>
@@ -1351,11 +1385,13 @@
   <script src="mechanics.js"></script>
   <script src="renderer.js"></script>
   <script type="module" src="pokedex-page.js"></script>
+  <script type="module" src="pack-library-page.js"></script>
   <script type="module" src="story-editor-page.js"></script>
   <script src="hero-colors.js"></script>
   <script type="module" src="customize-page.js"></script>
   <script type="module" src="pokemon-page.js"></script>
   <script src="room-poll.js"></script>
+  <script src="texture-hue.js"></script>
   <script src="team-sets.js"></script>
   <script src="pokemon-size.js"></script>
   <script src="gen3-learnsets.js"></script>

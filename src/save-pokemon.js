@@ -121,6 +121,32 @@ function withEntry(ctx, pokemon) {
   return info?.storyId ? { ...pokemon, traded: true, storyId: info.storyId, ...(info.heartMax !== undefined ? { entryHeartMax: info.heartMax } : {}) } : pokemon;
 }
 
+// Offset 8 is the start of the save body, both on the card and in liveFrom.
+// See story-overflow.inc. Only marked records count, and none are tradable.
+const EXTRA_HEAD = 8 + 0x1c500, EXTRA_END = 254, EXTRA_BYTES = 16 + (EXTRA_END - 96) * 32;
+function overflowRecord(plain, id) {
+  if (!Number.isInteger(id) || id < 97 || id > EXTRA_END || plain.length < EXTRA_HEAD + EXTRA_BYTES ||
+    plain.readUInt32BE(EXTRA_HEAD) !== 0x43534531 || plain.readUInt32BE(EXTRA_HEAD + 4) !== EXTRA_BYTES) return null;
+  const start = EXTRA_HEAD + 16 + (id - 97) * 32;
+  return plain[start + 0x13] === 0xd1 ? plain.subarray(start, start + 32) : null;
+}
+
+function colosseumExtras(plain) {
+  const out = {};
+  for (let id = 45; id <= EXTRA_END; id++) {
+    if (COLOSSEUM_STORY_IDS.includes(id)) continue;
+    const more = id > 96, start = 0x1b4ac + 0x18 * id;
+    const rec = more ? overflowRecord(plain, id) : plain.subarray(start, start + 0x18);
+    if (!rec || rec[0x13] !== 0xd1 || rec[0x12]) continue;
+    const owner = more ? 0x18 : 0;
+    const flag = (key, mask) => more ? Boolean(rec[0] & mask) : colosseumFlag(plain, key, id).set;
+    out[id] = { species: rec.readUInt16BE(0x10), trainer: rec[owner + 2] === 0xd1 ? rec.readUInt16BE(owner) : 0,
+      slot: more ? rec[owner + 3] - 1 : null, heartMax: rec.readUInt16BE(0x16),
+      met: flag('met', 1), snagged: flag('snagged', 2), purified: flag('purified', 4) };
+  }
+  return out;
+}
+
 function colosseumModel(ctx) {
   const { plain } = ctx;
   const slots = colosseumSlots(ctx).map(place => ({ place, pokemon: withEntry(ctx, colosseumPokemon(place.buffer.subarray(place.at, place.at + COLOSSEUM.size))) }));
@@ -134,12 +160,13 @@ function colosseumModel(ctx) {
   for (const n of COLOSSEUM_STORY_IDS)
     shadows[n] = { met: colosseumFlag(plain, 'met', n).set, snagged: colosseumFlag(plain, 'snagged', n).set,
       purified: colosseumFlag(plain, 'purified', n).set, heartMax: plain.readUInt16BE(COLOSSEUM_HEART_MAX(n)) };
+  const extraShadows = colosseumExtras(plain);
   for (const item of [...party, ...boxes.flatMap(box => box.pokemon)]) {
-    const max = item?.traded ? item.entryHeartMax : shadows[item?.shadowId]?.heartMax;
+    const max = item?.traded ? item.entryHeartMax : (shadows[item?.shadowId] || extraShadows[item?.shadowId])?.heartMax;
     if (item?.shadow && max) item.heartPercent = Math.max(0, Math.min(100, Math.round(item.heart / max)));
   }
   return { game: 'colosseum', trainer: units(plain, COLOSSEUM.trainerName), trainerId: plain.readUInt32BE(COLOSSEUM.trainerId),
-    party, boxes, shadows, boxesBeyondThree: Boolean(ctx.extra) };
+    party, boxes, shadows, extraShadows, boxesBeyondThree: Boolean(ctx.extra) };
 }
 
 // ---- XD ----
@@ -216,7 +243,13 @@ function xdModel(ctx) {
     const record = xdRecord(ctx, n);
     if (record) shadows[n] = { status: xdStatus(record), where: xdWhere(record), species: record.readUInt16BE(0x1a) };
   }
-  return { game: 'xd', trainer: units(plain, sections.hero), trainerId: plain.readUInt32BE(sections.hero + XD.heroId), party, boxes, shadows };
+  const extraShadows = {};
+  for (let id = XD_LAST_ID + 1; id < XD.records; id++) {
+    const record = xdRecord(ctx, id);
+    if (!record || record[0x43] || !xdStatus(record)) continue;
+    extraShadows[id] = { status: xdStatus(record), species: record.readUInt16BE(0x1a), name: units(record, 0x28) };
+  }
+  return { game: 'xd', trainer: units(plain, sections.hero), trainerId: plain.readUInt32BE(sections.hero + XD.heroId), party, boxes, shadows, extraShadows };
 }
 
 function xdCardContext(plain) {
@@ -592,5 +625,5 @@ function slotAt(ctx, place) {
   return found ? { ...found, size, bytes: found.buffer.subarray(found.at, found.at + size) } : null;
 }
 
-module.exports = { COLOSSEUM, XD, EDITED_FLAG, COLOSSEUM_STORY_IDS, XD_STATUS, XD_WHERE, PARTY_SIZE, model, readCard, createCardReader, readLive, liveFrom, parseLive, cardCopies,
+module.exports = { overflowRecord, COLOSSEUM, XD, EDITED_FLAG, COLOSSEUM_STORY_IDS, XD_STATUS, XD_WHERE, PARTY_SIZE, model, readCard, createCardReader, readLive, liveFrom, parseLive, cardCopies,
   colosseumFlag, offerProblem, shadowtradeKind, tradeProblem, shadowAccepts, acceptsAfterTaking, outgoing, allPlaces, restoreTo, mergeXdRecord, takeFrom, giveTo, editCard, turnForms, findPokemon, slotAt, xdRecord, allPokemon, keyOf, xdElsewhere };

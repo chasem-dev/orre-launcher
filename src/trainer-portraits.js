@@ -11,20 +11,22 @@ const pictures = new Map();   // `${game}:${model}` -> a PNG data URL, or null f
 const waiting = [];
 let game = null, holder = null, viewer = null, running = false, releaseTimer = null;
 
-const keyOf = (gameId, model) => `${gameId}:${model}`;
+const keyOf = (gameId, model, colors, local) => `${gameId}:${model}:${colors || ''}:${local || ''}`;
 
 // A trainer's portrait: its picture when it's been drawn, else a place for it that fillPortraits() fills
-export function portraitHtml(gameId, model, extra = '') {
+export function portraitHtml(gameId, model, extra = '', hues = null, custom = '') {
   if (!model) return '';
-  const url = pictures.get(keyOf(gameId, model));
-  return `<span class="se-portrait${extra ? ` ${extra}` : ''}${url !== undefined ? ' ready' : ''}" data-portrait="${Number(model)}" aria-hidden="true">${url ? `<img src="${url}" alt="" draggable="false">` : ''}</span>`;
+  const local = /^import:[a-z0-9-]{1,80}$/.test(custom) ? custom.slice(7) : '';
+  const colors = Object.entries(local ? {} : hues || {}).map(([k, angle]) => `${Number(k)}=${Number(angle)}`).join(',');
+  const url = pictures.get(keyOf(gameId, model, colors, local));
+  return `<span class="se-portrait${extra ? ` ${extra}` : ''}${url !== undefined ? ' ready' : ''}" data-portrait="${Number(model)}" data-colors="${colors}" data-local="${local}" aria-hidden="true">${url ? `<img src="${url}" alt="" draggable="false">` : ''}</span>`;
 }
 
 // Draws the portraits in `root` not drawn yet (of `gameId`, the game whose disc the page shows)
 export function fillPortraits(root, gameId) {
   if (gameId !== game) { game = gameId; waiting.length = 0; }
   for (const element of root.querySelectorAll('[data-portrait]:not(.ready)')) {
-    const key = keyOf(gameId, element.dataset.portrait);
+    const key = keyOf(gameId, element.dataset.portrait, element.dataset.colors, element.dataset.local);
     if (pictures.has(key)) show(element, pictures.get(key));
     else if (!waiting.includes(key)) waiting.push(key);
   }
@@ -42,17 +44,24 @@ async function run() {
   clearTimeout(releaseTimer);
   try {
     while (waiting.length) {
-      const key = waiting.shift(), model = Number(key.slice(key.indexOf(':') + 1));
+      const key = waiting.shift(), [, number, colors, local] = key.split(':'), model = Number(number);
       if (pictures.has(key)) continue;
       let url = null;
       try {
-        const data = await window.colo.storyTrainerModel(model);
-        if (data) url = draw(data);
+        const data = await window.colo.storyTrainerModel(model, undefined, local ? 'import:' + local : undefined);
+        if (data) {
+          for (const hue of colors ? colors.split(',') : []) {
+            const [k, angle] = hue.split('=').map(Number), texture = data.model.textures[k];
+            if (texture) texture.rgba = window.coloTextureHue.rotate(texture.rgba, angle);
+          }
+          url = draw(data);
+        }
       } catch (error) { console.warn(`Story editor: no portrait for trainer model ${model}: ${error?.message || error}`); }
       // (a portrait of the other game's disc, asked for before the page changed games, isn't kept)
       if (!key.startsWith(`${game}:`)) continue;
+      if (pictures.size >= 256) pictures.delete(pictures.keys().next().value);
       pictures.set(key, url);
-      for (const element of document.querySelectorAll(`[data-portrait="${model}"]:not(.ready)`)) show(element, url);
+      for (const element of document.querySelectorAll(`[data-portrait="${model}"][data-colors="${colors}"][data-local="${local}"]:not(.ready)`)) show(element, url);
     }
   } finally {
     running = false;

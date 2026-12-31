@@ -214,7 +214,7 @@ The **Pokédex** tab shows every Pokémon on your disc, read from the disc itsel
 
 ### Pokémon packs
 
-A Pokémon pack adds Pokémon of your own making to the game: new species, fakemon, or forms of the game's own, each with its own name, stats, types, abilities, moves and evolutions, and its own 3D model and sprites if you like. Press **Open Pokémon packs folder** in the Pokédex: each pack is a folder there, and each Pokémon a folder in it with a `pokemon.json`. Pack Pokémon show in the Pokédex after the ones they're based on. To play with one, pick it as a starter on a **New Game**, or let the randomizer choose it. [docs/pokemon-packs.md](docs/pokemon-packs.md) is the guide to making one.
+Open **Packs → New pack** to start with a Pokémon from your own game. Give it a name, change its abilities and moves, adjust its colors in the 3D preview or supply your own model. Add more Pokémon to the pack, turn it on or off, or export a ZIP to share. Enabled Pokémon appear in the Pokédex and the Story editor. See the [pack guide](docs/pokemon-packs.md) for custom moves, abilities, Mega Stones, files and limits.
 
 ### Later generations
 
@@ -245,7 +245,9 @@ Expand **Battle quotes** on a trainer to edit their opening, victory and defeat 
 
 In XD, **Poké Spots** lets you pick up to 32 equally likely visitors per spot. This overrides the usual pool for new visits. Munchlax and Bonsly keep their special visits. Reset a spot to use your normal settings again.
 
-Every change is saved as you make it, in a version: keep as many as you like, and turn on **Play with this version** for the one the story plays with. With none chosen, the game plays as the disc has it. **Export** saves a version as a file to share, and **Import** (or dropping a file on the page) adds one someone shared. Your edits take the place of a randomized run's choices, and online battles don't use them.
+The editor saves changes as you work. Keep up to 50 versions per game and turn on **Play with this version** for the one you want to use. **Export** saves a file to share. **Import** adds someone else’s version. Edits take priority over a randomized run and stay out of online play.
+
+The [Story editor guide](docs/story-editor.md) covers starters, rematches, practice battles, NPCs, dialogue, new Shadow encounters, evolutions, moves, story rules and the parts of a version you can copy to a separate disc image.
 
 ### Online battles
 

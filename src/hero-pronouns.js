@@ -93,4 +93,4 @@ function makePack(rom, game, pronouns, root) {
   } finally { disc.close(); }
 }
 
-module.exports = { rewrite, makePack };
+module.exports = { rewrite, makePack, groups, readText };

@@ -123,6 +123,9 @@ test('Generation 5 and 6 Pokemon and their forms come along too; a pack\'s own p
   const party = story.readStoryParty(dir);
   assert.equal(party.packsLeftOut, 1);
   assert.deepEqual(party.members.map(member => member.species), [521, 684, 773, 197]);
+  const local = story.readStoryParty(dir, 'colosseum', { localPacks: true });
+  assert.equal(local.packsLeftOut, 0);
+  assert.deepEqual(local.members.map(m => m.species), [521, 684, 773, 1100, 197]);
 });
 
 test('no save, or one with no progress, is no Story party yet', t => {

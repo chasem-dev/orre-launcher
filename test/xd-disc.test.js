@@ -158,7 +158,7 @@ test('XD\'s Jukebox: its own sound test\'s songs, streamed', withDisc, () => {
     const tracks = songs.read(disc);
     assert.ok(tracks.length > 80, `${tracks.length} songs`);
     assert.equal(new Set(tracks.map(track => track.id)).size, tracks.length);
-    assert.ok(tracks.some(track => track.name === 'Title screen'));
+    assert.equal(tracks.find(track => track.id === '1506')?.name, 'Title Screen');
     const song = render.create(disc).render(1468);   // the Orre Colosseum, which loops
     assert.ok(song.rate > 31000 && song.rate <= 32000);
     assert.ok(song.loop && song.loop.start > 0 && song.loop.end > song.loop.start && song.loop.end <= song.left.length / song.rate);

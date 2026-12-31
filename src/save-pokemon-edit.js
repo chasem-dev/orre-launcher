@@ -273,6 +273,7 @@ function readSlot(ctx, place, { speciesInfo = defaultSpeciesInfo } = {}) {
       // (a mint's, which the game reads in place of its personality's: src/mint-nature.js)
       nature: mints.natureOf(rnd, spare),
       mintNature: mints.mintedNature(spare),
+      training: mints.training(spare),
       gender: teamSets.genderOf(rnd, genderRatio),
       shiny: isShiny(otId, rnd),
       ball: int(b[0x0f], 1, 12, 4),
@@ -463,7 +464,7 @@ function applyEdit(ctx, place, identity, changes, options = {}) {
   const ivs = Array.isArray(changes.ivs) ? changes.ivs.map((v, i) => int(Number(v), 0, 31, current.ivs[i])) : current.ivs.slice();
 
   // Stats & HP
-  const newStats = statsOf(nextSpecies, info.stats, { level, ivs, evs, nature });
+  const newStats = statsOf(nextSpecies, info.stats, { level, ivs: mints.effectiveIvs(ivs, current.training), evs, nature });
   const oldMaxHp = current.stats[0];
   const nextHp = (oldMaxHp === 0 || current.hp >= oldMaxHp || current.hp > newStats[0]) ? newStats[0] : current.hp;
 
@@ -535,7 +536,7 @@ function applyEdit(ctx, place, identity, changes, options = {}) {
   if (x) b[0x1d] = ability === 2 ? ((b[0x1d] & ~0x40) | 0x10) : ((b[0x1d] & ~0x50) | (ability ? 0x40 : 0));
   else b[0xcc] = ability;
   if (variantChanged) writeVariant(b, game, variant);
-  if (mintChanged) b.writeUInt16BE(mints.mintWord(nature), mints.MINT_AT[game]);
+  if (mintChanged) b.writeUInt16BE(mints.mintWord(nature, current.training), mints.MINT_AT[game]);
   if (sizeChanged) pokemonSize.writeStored(b, game, size);
 
   // Mark the Pokémon as edited whenever any field changed (bit 7 of flagAmari; never cleared once set).
@@ -550,6 +551,12 @@ function applyEdit(ctx, place, identity, changes, options = {}) {
         record.writeUInt32BE(((word4 & ~0x0f00) | ((ball & 0x0f) << 8)) >>> 0, 0x04);
         ivs.forEach((v, i) => { record[XD_RECORD_IVS + i] = v & 0x1f; });
         record.writeUInt32BE(nextRnd >>> 0, XD_RECORD_PID);
+      }
+    } else if (current.shadowId > 96 && current.shadowId < entries.SIDE_FIRST) {
+      const record = savePokemon.overflowRecord(ctx.plain, current.shadowId);
+      if (record && record.readUInt32BE(8) === origRnd) {
+        record.writeUInt32BE(nextRnd >>> 0, 8);
+        record.writeUInt32BE(ivs.reduce((word, v, i) => word | ((v & 31) << (i * 5)), 0), 0x1c);
       }
     } else if (nextRnd !== origRnd) {
       if (current.shadowId >= entries.SIDE_FIRST) {

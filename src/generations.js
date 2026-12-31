@@ -629,7 +629,9 @@ function build(tables, settings) {
       const later = laterStats(chosen, number);
       // (generation 6's base stats, and generation 5 on's base experience)
       if (later) { spec.stats = later.stats; if (later.baseExp) spec.baseExp = later.baseExp; }
-      out.species.push({ id: speciesId(number), number, generation, spec });
+      const fullName = data.species[number].name.toUpperCase();
+      out.species.push({ id: speciesId(number), number, generation, spec,
+        ...(!data.species[number].formOf && fullName.length > 10 && fullName !== spec.name ? { fullName } : {}) });
     }
   }
   // Without Gen 6 types the game has no Fairy type: generation 6's Fairy Pokémon are their other type, or Normal (as

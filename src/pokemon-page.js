@@ -361,6 +361,12 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+// Show the original IV used by Hidden Power and flag stats raised with a Bottle Cap.
+function ivLabel(summary, i) {
+  const trained = summary.training & (1 << i);
+  return { textContent: String(summary.ivs[i]) + (trained ? '★' : ''), title: trained ? 'Hyper Trained · counts as 31 in battle' : '' };
+}
+
 function statSheet(summary, heading, { problems = [], evolvesInto = 0, from = null } = {}) {
   const sheet = el('section', { className: 'trade-sheet' }, el('h2', { textContent: heading }));
   if (!summary) { sheet.append(el('p', { className: 'helper', textContent: 'No Pokémon offered yet.' })); return sheet; }
@@ -384,7 +390,7 @@ function statSheet(summary, heading, { problems = [], evolvesInto = 0, from = nu
     const mark = effect?.up === i ? ' ↑' : effect?.down === i ? ' ↓' : '';
     body.append(el('tr', { className: effect?.up === i ? 'up' : effect?.down === i ? 'down' : '' },
       el('th', { textContent: statName + mark }), el('td', { textContent: i === 0 ? `${summary.hp}/${summary.stats[0]}` : String(summary.stats[i]) }),
-      el('td', { textContent: base[i] ?? '?' }), el('td', { textContent: String(summary.ivs[i]) }), el('td', { textContent: String(summary.evs[i]) })));
+      el('td', { textContent: base[i] ?? '?' }), el('td', ivLabel(summary, i)), el('td', { textContent: String(summary.evs[i]) })));
   });
   const sum = list => list.reduce((a, v) => a + (Number(v) || 0), 0);
   body.append(el('tr', { className: 'total' }, el('th', { textContent: 'Total' }), el('td', { textContent: String(sum(summary.stats)) }),
@@ -594,7 +600,7 @@ function offerBody(summary, problems, evolves, { mine = false, online = false } 
     stats.append(el('div', { className: 'tw-stat' }, el('b', { className: effect?.up === i && effect.up !== effect.down ? 'up' : effect?.down === i && effect.up !== effect.down ? 'down' : '', textContent: name }),
       el('span', { className: 'value', textContent: i === 0 ? `${summary.hp}/${summary.stats[0]}` : String(summary.stats[i]) }),
       el('span', { className: 'tw-bar-track' }, bar),
-      el('span', { className: `iv${summary.ivs[i] === 31 ? ' max' : ''}`, textContent: String(summary.ivs[i]) }), el('span', { className: 'ev', textContent: String(summary.evs[i]) })));
+      el('span', { className: `iv${summary.ivs[i] === 31 || summary.training & (1 << i) ? ' max' : ''}`, ...ivLabel(summary, i) }), el('span', { className: 'ev', textContent: String(summary.evs[i]) })));
   });
   const total = list => list.reduce((a, v) => a + (Number(v) || 0), 0);
   stats.append(el('div', { className: 'tw-stats-foot' }, el('span', { textContent: `Total ${total(summary.stats)}${entry?.stats ? ` · base ${total(entry.stats)}` : ''}` }),

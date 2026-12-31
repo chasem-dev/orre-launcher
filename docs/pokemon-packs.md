@@ -4,20 +4,24 @@ A Pokémon pack adds Pokémon of your own making to the game: new species, fakem
 one has its own name, stats, types, abilities and moves, and can have its own 3D model and sprites. Pack Pokémon show in the
 launcher's Pokédex as well.
 
-There are two ways to get a pack Pokémon in the game. On a New Game, answer No when the game asks whether to begin with
-Espeon and Umbreon, and pick it as a starter. Or turn on the randomizer with **Pokémon packs** on, and a randomized run can
-choose it as a starter, a Shadow Pokémon, a trainer's Pokémon or a gift. Nothing else in the game hands them out, apart from
-evolving: a pack Pokémon can evolve into another, and one of the game's own Pokémon can evolve into a pack's (`evolvesFrom`).
+## Make or install a pack
+
+1. In **Packs**, press **New pack**, name it and choose a starting Pokémon. Use **Add Pokémon** to put several entries in the same pack.
+2. Change **Details**, **Moves** and **Evolution**. Under **Appearance**, drag the model to turn it, switch between regular and shiny and adjust the hue or battle lighting. You can also supply a model, sprites or a cry. Changes to colors leave the original files alone.
+3. Choose **Save changes**. If another program changed the same pack, reload before editing again. **Disable** leaves the files and their reserved numbers in place.
+4. In **Story editor**, choose your Pokémon for a starter, gift or opponent. You can also choose it as a starter on a new game, evolve into it or allow **Pokémon packs** in the randomizer.
+
+**Export pack** saves one ZIP containing the definitions and supported model, sprite and cry files you added. It leaves out the `originals` folder, local settings and saves. Use only files you can share. To install, choose **Import ZIP** or drop the ZIP on Packs. A ZIP must contain a single pack with at most 4,096 files and 128 MiB of unpacked data. An import cannot replace an existing pack folder. To share with a group, see [the shared library](story-editor.md#share-a-version-or-pack).
 
 ## Where packs go
 
-Open the **Pokédex** and press **Open Pokémon packs folder**. Each pack is a folder there, and each Pokémon in it has a folder
+Choose **Open folder** on the **Packs** tab. Each pack is a folder there, and each Pokémon in it has a folder
 of its own:
 
 ```
 mods/pokemon/
   moon-pack/
-    pack.json            optional: the pack's name and author
+    pack.json            optional metadata, custom moves and abilities
     moonfang/
       pokemon.json       what the Pokémon is
       model.pkx          optional: its 3D model
@@ -31,7 +35,7 @@ mods/pokemon/
       pokemon.json
 ```
 
-Folder names may use letters, numbers, `-` and `_`. Press **Reload** in the Pokédex after you change a pack: it shows each Pokémon
+Folder names may use letters, numbers, `-` and `_`. Press **Reload** in Packs after you change a file. The launcher shows each Pokémon
 it could load, and says what's wrong with any it couldn't. The launcher reads the packs again each time you play.
 
 ## Start from one of the game's Pokémon
@@ -88,11 +92,15 @@ without a model, a cry or sprites of its own looks and sounds like its base.
 | Field | What it is |
 | --- | --- |
 | `base` | Required. The Pokémon this one starts from, by name (`"Umbreon"`) or National Pokédex number (`197`): any from #1 to #807, or a later generation's form by its name (`"Raichu-Alola"`). See below for one from Generation 4 on. |
-| `name` | Required, except for a form. Up to 10 letters, numbers, spaces and `. ' - ♂ ♀ é`. The game shows it in capitals. |
+| `name` | Required, except for a form. Use up to 32 letters, numbers, spaces and `. : ' - ♂ ♀ é`. Battles and menus can show the full name in capitals. Saves still use ten-character nicknames. A nickname you choose takes priority. |
 | `form` | Makes it a form of its base, such as `"Storm"`. Without a `name` it keeps its base's. The Pokédex lists it under its base. |
 | `description` | Shown in the launcher's Pokédex. |
 | `types` | One or two of the game's types. `"Fairy"` works with Gen 6 types on (Settings → Gameplay); with it off, the Pokémon is its other type, or Normal. |
 | `abilities` | One or two abilities, by name or by number. A later generation's works when your settings bring it into the game (see below); without, it's its stand-in among the game's own where it has one (Tangled Feet is Keen Eye), and with none at all it keeps its base's. |
+| `hiddenAbility` | A hidden ability by name or number. Enable Hidden abilities in your battle rules to use that slot. |
+| `hue`, `shinyHue` | Whole degrees from −180 to 180. The shiny uses the regular rotation unless you set its own. |
+| `lighting` | `"model"` keeps the model’s lighting, `"lit"` turns battle lights on and `"unlit"` turns them off. |
+| `megaFrom` | A species and its new Mega Stone. See [custom Mega Evolutions](#custom-mega-evolutions). |
 | `stats` | Base stats, 1 to 255: `hp`, `attack`, `defense`, `spAttack`, `spDefense`, `speed`. Leave one out to keep its base's. |
 | `evYield` | Effort values it gives when defeated, 0 to 3, with the same names. |
 | `catchRate`, `baseExp`, `baseFriendship` | Numbers, as in the main series. |
@@ -154,6 +162,43 @@ With `evolvesFrom`, give a way the Pokémon's own evolutions don't use. A Kirlia
 so another evolution at level 30 clashes with it; a stone, a held item in a trade, or a move it has to know doesn't. A
 Pokémon has room for 5 evolutions in all, its own included: when they're full, the Pokédex says which was left out.
 The Pokédex shows the new evolution on that Pokémon's page too.
+
+## Custom moves and abilities
+
+Use the **Custom** tab or add lists to `pack.json`. One set of definitions serves the whole pack. A pack can also supply only moves or abilities. In another pack, prefix the name with its pack folder, for example `"polar-garden/Boreal Bash"`. Keep folder names and keys stable so a saved move stays attached to the right definition.
+
+```json
+{
+  "name": "Polar Garden",
+  "customMoves": [
+    { "key": "bash", "name": "Boreal Bash", "base": 33, "power": 60, "pp": 22, "accuracy": 100, "category": 1 }
+  ],
+  "customAbilities": [
+    { "key": "flurry", "name": "Snow Flurry", "effect": 0, "typeId": 0, "amount": 50, "description": "Normal moves gain 50% power." }
+  ]
+}
+```
+
+The move starts with Tackle, including its animation. In this pack a Pokémon can use `"moves": [[1, "Boreal Bash"]]` and `"abilities": ["Snow Flurry"]`. The ability increases the power of Normal moves by 50%.
+
+- Choose a base move from 1 to 354. The editor can adjust type, target, power, accuracy, PP, priority, contact, Protect, effect chance, category (1 physical or 2 special) and the move whose effect to use. The category uses the physical/special split. For some effects, such as fixed damage, power does not determine damage.
+- Ability effects 0 and 1 boost or resist a type, 2 and 3 boost physical or special attacks, and 4 and 5 resist physical or special attacks. Use a whole percentage from 1 to 200 for boosts or 1 to 90 for resistance. The first two effects need a `typeId`. Choose it by name in the editor.
+- Names have room for 15 characters. Use a single line of plain text for a description, up to 120 characters for a move or 32 for an ability. The game has room for 256 custom move numbers and 20 active custom abilities. Definitions use existing effects and animations. They cannot run scripts.
+
+## Custom Mega Evolutions
+
+Make a pack Pokémon for the transformed appearance and stats. Under **Evolution**, choose the original Pokémon, a stone name and a price. For example, this entry in `pokemon.json` makes the pack form available to the original Bulbasaur.
+
+```json
+{
+  "base": "Venusaur",
+  "name": "Polarbud",
+  "types": ["Grass", "Ice"],
+  "megaFrom": { "from": 1, "stone": "Polarite", "price": 8700 }
+}
+```
+
+With Mega Evolution enabled, give the original Pokémon this stone in **Story editor** or put it in a shop. The form uses its own model, types, ability and battle stats. The original keeps its HP. Each pack form reserves one of 48 new stone numbers. Use **Story editor → Evolve** to edit the types of a built-in Mega form.
 
 ## Models
 
