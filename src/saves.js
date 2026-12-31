@@ -179,9 +179,11 @@ function isSyncMetadata(name) {
     /^\.syncthing\..*\.tmp$/.test(name) || /^~syncthing~.*\.tmp$/.test(name) || name.startsWith('._');
 }
 
-// The memory card's files, the rows the Pokémon of Pokémon packs have (src/pokemon-packs.js), which its saves rely on,
-// and .boxes and .boxes2: boxes 4 to 32 of the PC, beside the save (host/pcboxes.c).
-function isCardFile(name) { return name === 'index.txt' || name === 'pokemon-packs.json' || /\.(dat|stat|boxes2?)$/.test(name); }
+// Keep each card together with its pack data, extra PC boxes and boss encounter history.
+function isCardFile(name) {
+  return name === 'index.txt' || name === 'pokemon-packs.json' ||
+    name === 'level-caps-seen.txt' || /\.(dat|stat|boxes2?)$/.test(name);
+}
 
 function cleanupWouldRemoveSaves(root, saveDir) {
   return ['build', 'build-64', 'build-mac', 'build32'].some(name => {
