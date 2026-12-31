@@ -75,8 +75,18 @@
         </div>
 
         <section id="launch-panel" class="launch-panel" aria-label="Play game">
-          <div id="pbr-banner" class="pbr-banner" role="alert" data-feature="pbrAssets" hidden><div><strong id="pbr-banner-title">Your Battle Revolution assets need making again</strong><small id="pbr-banner-detail"></small></div><button id="pbr-banner-make" class="pbr-banner-make">Make now</button></div>
-          <div id="usum-banner" class="pbr-banner" role="alert" data-feature="pbrAssets" hidden><div><strong id="usum-banner-title">Some 3DS Pokémon assets aren't made yet</strong><small id="usum-banner-detail"></small></div><button id="usum-banner-make" class="pbr-banner-make">Make now</button></div>
+          <div class="model-notices">
+            <div id="pbr-banner" class="pbr-banner" role="alert" data-feature="pbrAssets" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 7v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg>
+              <div><strong id="pbr-banner-title"></strong><small id="pbr-banner-detail"></small></div>
+              <button id="pbr-banner-make" class="pbr-banner-make">Make now</button>
+            </div>
+            <div id="usum-banner" class="pbr-banner" role="alert" data-feature="pbrAssets" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 7v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg>
+              <div><strong id="usum-banner-title"></strong><small id="usum-banner-detail"></small></div>
+              <button id="usum-banner-make" class="pbr-banner-make">Make now</button>
+            </div>
+          </div>
           <div class="launch-primary"><button id="play" class="play">Continue</button><button id="play-more" class="play-more" popovertarget="play-menu" aria-haspopup="menu" aria-expanded="false" aria-label="More ways to play" title="More ways to play" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 8l4.5 4.5L14.5 8"/></svg></button>
             <button id="legacy-manage" aria-label="Game files and rebuild" title="Game files &amp; rebuild" aria-haspopup="dialog" aria-controls="legacy-setup" hidden>•••</button>
           </div>
