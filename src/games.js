@@ -10,7 +10,7 @@ const path = require('node:path');
 const FEATURES = ['online', 'generations', 'randomizer', 'widescreen', 'hdText', 'hdModels', 'hdTextures', 'languagePacks',
   'discordPresence', 'storyParty', 'pcBoxes', 'gbaLink', 'quickMoves', 'targetTypes', 'battleSpeed', 'fastForward', 'skipMovies', 'starters',
   'shiny', 'shinyStarters', 'pokemonPacks', 'pbrAssets', 'pokedex', 'jukebox', 'teamBuilder', 'gciSaves', 'tmNames', 'playAs', 'customize',
-'partnerPass', 'moveRelearner', 'xdShadowMoves', 'pokeSpots', 'infiniteTms', 'historicalTms', 'expAll', 'healAfterBattle', 'skipMovePrompt', 'cstickMove', 'coop', 'shinyOdds', 'difficulty', 'battleLighting', 'santaHats', 'shadowAura', 'pokemonSizes', 'follower', 'ecard', 'mtBattleQuestion', 'premierBalls', 'mints', 'rewards', 'muteAlarm', 'soundtrack',
+'partnerPass', 'moveRelearner', 'xdShadowMoves', 'pokeSpots', 'infiniteTms', 'historicalTms', 'levelCaps', 'expAll', 'healAfterBattle', 'skipMovePrompt', 'cstickMove', 'coop', 'shinyOdds', 'difficulty', 'battleLighting', 'santaHats', 'shadowAura', 'pokemonSizes', 'follower', 'ecard', 'mtBattleQuestion', 'premierBalls', 'mints', 'rewards', 'muteAlarm', 'soundtrack',
   'storyEditor'];
 
 const GAMES = {
@@ -73,7 +73,7 @@ const GAMES = {
     // Pokémon sizes are host/pokemonsize.c's, in both games (series/701, series-xd/701).
     features: ['online', 'teamBuilder', 'generations', 'widescreen', 'hdText', 'hdTextures', 'fastForward', 'skipMovies', 'gciSaves', 'discordPresence', 'battleLighting', 'santaHats',
       'battleSpeed', 'quickMoves', 'targetTypes', 'shiny', 'starters', 'pokemonPacks', 'pbrAssets', 'gbaLink', 'randomizer', 'storyParty', 'pokedex', 'jukebox', 'tmNames', 'playAs', 'customize',
-'languagePacks', 'pokeSpots', 'infiniteTms', 'historicalTms', 'expAll', 'healAfterBattle', 'skipMovePrompt', 'coop', 'shinyOdds', 'difficulty', 'shadowAura', 'partnerPass', 'premierBalls', 'mints', 'rewards', 'soundtrack', 'storyEditor', 'pokemonSizes', 'follower']
+'languagePacks', 'pokeSpots', 'infiniteTms', 'historicalTms', 'levelCaps', 'expAll', 'healAfterBattle', 'skipMovePrompt', 'coop', 'shinyOdds', 'difficulty', 'shadowAura', 'partnerPass', 'premierBalls', 'mints', 'rewards', 'soundtrack', 'storyEditor', 'pokemonSizes', 'follower']
   }
 };
 

@@ -307,6 +307,26 @@ test('save slots: deleting a save backs it up, and the newest save left is playe
   assert.deepEqual(saves.listSlots(env, 'linux', 'colosseum').map(item => item.slot), [2]);
 });
 
+for (const game of ['colosseum', 'xd']) {
+  test(game + ' slot backups preserve level cap encounters and deletion frees the slot', t => {
+    const { root, env } = slotRoot(t);
+    const backups = path.join(root, 'backups');
+    const card = saves.slotDirectory(env, 'linux', game, 2);
+    putSave(card, game);
+    const seen = path.join(card, 'level-caps-seen.txt');
+    const history = '12345678 00000005\n';
+    fs.writeFileSync(seen, history);
+    const { backup } = saves.deleteSlot(2, env, 'linux', game, backups);
+    assert.equal(fs.existsSync(card), false);
+    assert.equal(saves.freeSlot(env, 'linux', game), 2);
+    assert.equal(fs.readFileSync(path.join(backup, 'files', 'level-caps-seen.txt'), 'utf8'), history);
+    const result = saves.restoreBackup(path.basename(backup), card, backups);
+    assert.equal(result.restored, 2);
+    assert.equal(fs.readFileSync(seen, 'utf8'), history);
+    assert.equal(saves.freeSlot(env, 'linux', game), 3);
+  });
+}
+
 function windowsProfile(t) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'orre-backups-'));
   const platform = Object.getOwnPropertyDescriptor(process, 'platform');

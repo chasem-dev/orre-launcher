@@ -459,6 +459,7 @@ test('an upgraded installation keeps new settings unread until seen, independent
   fs.writeFileSync(path.join(runtime.root, 'preferences.json'), JSON.stringify({ settings: { smartTrainers: false } }));
   runtime.loadConfig();
   assert.ok(runtime.state().newSettings.includes('smartTrainers'));
+  assert.ok(runtime.state().newSettings.includes('levelCaps'));
   runtime.handlers['changelog-seen']();
   runtime.loadConfig();
   assert.ok(runtime.state().newSettings.includes('smartTrainers'));

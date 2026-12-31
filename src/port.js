@@ -262,6 +262,7 @@ function normalizeSettings(input = {}, platform = process.platform, arch = gameA
     // Sword and Shield's nature mints, sold where each game sells vitamins and used from the bag: a mint sets a Pokémon's
     // nature and leaves its personality (size, gender, shininess, Wurmple's evolution) as it is. On unless turned off.
     mints: input.mints !== false,
+    levelCaps: input.levelCaps === true,
     // Exp All: the Pokémon that battled get the game's own EXP from a knockout, and the rest of the party expAllShare of
     // what one of them gets, with a held EXP. SHARE still adding its own share. Off unless turned on.
     expAll: Boolean(input.expAll),
@@ -534,6 +535,7 @@ const FEATURE_ENVIRONMENT = {
   historicalTms: ['COLO_HISTORICAL_TMS'],
   premierBalls: ['COLO_PREMIER_BALLS'],
   mints: ['COLO_MINTS'],
+  levelCaps: ['COLO_LEVEL_CAPS'],
   expAll: ['COLO_EXP_ALL'],
   skipMovePrompt: ['COLO_SKIP_MOVE_PROMPT'],
   healAfterBattle: ['COLO_HEAL_AFTER_BATTLE'],
@@ -632,6 +634,7 @@ function buildEnvironment(settings, disc, root, { shadowAnimations = null, custo
   // Unset is the original games' rule: one Premier Ball for ten or more Poké Balls only.
   if (settings.premierBalls) env.COLO_PREMIER_BALLS = '1';
   if (settings.mints) env.COLO_MINTS = '1';
+  env.COLO_LEVEL_CAPS = settings.levelCaps ? '1' : '0';
   if (settings.expAll) env.COLO_EXP_ALL = settings.expAllShare.toFixed(2);
   if (settings.skipMovePrompt) env.COLO_SKIP_MOVE_PROMPT = '1';
   if (settings.noTradeEvolutions) env.COLO_NO_TRADE_EVOLUTIONS = '1';

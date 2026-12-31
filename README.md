@@ -134,7 +134,8 @@ Packaged launchers check the catalog at startup. They use the bundled list or a 
 After setup, the main screen is just **Play** and the tabs above it.
 
 - **Gameplay** has the everyday settings in short groups: speed (movies, text speed, fast-forward), the story, shiny and Shadow Pokémon, items and money, and text and language.
-- **Battles** has the battle animation speed, quick moves, Exp All and healing, and Difficulty.
+- **Battles** has the battle animation speed, quick moves, Level caps, Exp All and healing, and Difficulty.
+  Turn on **Level caps** under **Experience and healing** to limit EXP in Colosseum or XD. The in-game **Settings → Level caps** tab appears only when enabled.
 - **Randomizer**, **Later generations** and **Co-op** each have a tab of their own.
 - **Display** has the screen format, fullscreen, frame rate (30, 60 or 120 fps) and V-Sync.
 - **Graphics** has presets (Low, Medium, High, Ultra and Steam Deck), the renderer (Vulkan or OpenGL, and Metal on Apple Silicon, where it is the default), picture sharpness up to 4×, anti-aliasing, filtering, upscaling, the HD textures and HD models.

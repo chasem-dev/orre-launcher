@@ -688,6 +688,25 @@ test('skipping battle animations, or a running task, greys out their speed', asy
   assert.equal((await renderer(busy)).elements.get('battleSpeed').disabled, true);
 });
 
+test('Level caps save from Battles in both games and lock while busy', async () => {
+  for (const game of ['colosseum', 'xd']) {
+    const data = { ...state(), currentGame: games.summary(game) };
+    const ui = await renderer(data);
+    const toggle = ui.elements.get('levelCaps');
+    assert.equal(toggle.checked, false);
+    for (const checked of [true, false]) {
+      toggle.checked = checked;
+      toggle.dispatch('change');
+      await new Promise(setImmediate);
+      assert.equal(ui.calls.at(-1)[0], 'saveSettings');
+      assert.equal(ui.calls.at(-1)[1].levelCaps, checked);
+      assert.equal(toggle.checked, checked);
+    }
+    data.active = { label: 'Playing' };
+    assert.equal((await renderer(data)).elements.get('levelCaps').disabled, true);
+  }
+});
+
 test('Show Pokémon types saves the selected style in the Battles pane', async () => {
   for (const game of ['colosseum', 'xd']) {
     const ui = await renderer({ ...state(), currentGame: games.summary(game) });
@@ -1151,7 +1170,7 @@ test('Settings gives the Randomizer, Battles, later generations and co-op tabs o
   const pane = name => html.slice(html.indexOf(`<section id="pane-${name}"`), html.indexOf('</section>', html.indexOf(`<section id="pane-${name}"`)));
   const where = id => ['gameplay', 'battles', 'randomizer', 'generations', 'coop'].filter(name => pane(name).includes(`id="${id}"`));
   for (const [id, tab] of [['skipMovies', 'gameplay'], ['fastForward', 'gameplay'], ['chooseHero', 'gameplay'], ['shinyOdds', 'gameplay'], ['language', 'gameplay'],
-    ['open-setup-guide', 'gameplay'], ['battleSpeed', 'battles'], ['expAll', 'battles'], ['difficultyLevels', 'battles'], ['smartTrainers', 'battles'], ['randomizer', 'randomizer'],
+    ['open-setup-guide', 'gameplay'], ['battleSpeed', 'battles'], ['levelCaps', 'battles'], ['expAll', 'battles'], ['difficultyLevels', 'battles'], ['smartTrainers', 'battles'], ['randomizer', 'randomizer'],
     ['randomizerSeed', 'randomizer'], ['randomizer-apply', 'randomizer'], ['battleRules', 'generations'], ['mechanics-panel', 'generations'], ['pbr-row', 'generations'],
     ['usum-row', 'generations'], ['coop', 'coop'], ['coopPads', 'coop']]) assert.deepEqual(where(id), [tab], id);
   const ui = await renderer(state());
