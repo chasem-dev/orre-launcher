@@ -10,7 +10,9 @@
       "For each adventure, choose Stable for published releases or Beta for the latest changes.",
       "Use the Add from GitHub disc to try other adventures from creators you trust."
     ],
-    "game": []
+    "game": [
+      "Fixed dark rings where Torkoal’s smoke puffs overlap on the Pokémon summary screen in Colosseum."
+    ]
   },
   "releases": [
     {
