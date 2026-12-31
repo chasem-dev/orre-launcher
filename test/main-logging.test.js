@@ -55,7 +55,7 @@ function main(t, { platform = process.platform, childProcess, projects, previous
     } }),
     setTimeout, setInterval, module: { exports: {} } };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8') +
-    '\nmodule.exports = { loadProjects, launch, capture, repairBuildTools, runToolScript, offerOpengl, loadConfig, state, getConfig: () => config, getOffer: () => openglOffer, getReportOffer: () => reportOffer, heldGameForPlay, heldGameError, getCloseGameOffer: () => closeGameOffer, checkDisc, getDiscNotice: () => discNotice, exclusive, createWindow, registerHandlers, log, logOutput, activityLog, makeSaveBackup, preparePlayPacks, teamDiscReady, setConfig: value => { config = value; }, saveLog: file => sessionLog.save(file, [...partialOutput.values()]) };', context, { filename });
+    '\nmodule.exports = { loadProjects, launch, capture, repairBuildTools, runToolScript, offerOpengl, loadConfig, state, getConfig: () => config, getOffer: () => openglOffer, getReportOffer: () => reportOffer, heldGameForPlay, heldGameError, getCloseGameOffer: () => closeGameOffer, checkDisc, getDiscNotice: () => discNotice, exclusive, createWindow, registerHandlers, log, logOutput, activityLog, makeSaveBackup, preparePlayPacks, storyLater, teamDiscReady, setConfig: value => { config = value; }, saveLog: file => sessionLog.save(file, [...partialOutput.values()]) };', context, { filename });
   return { ...context.module.exports, root, paths, appEvents, processEvents, consoleEvents, handlers, copied };
 }
 
@@ -80,6 +80,55 @@ for (const [folder, channel] of [['colosseum-launcher', 'stable'], ['Colosseum L
     assert.equal(fs.existsSync(path.join(runtime.root, 'Orre Launcher', 'preferences.json')), false);
   });
 }
+
+test('XD without a pack build retains unavailable rules in the version only', t => {
+  const runtime = main(t), story = require('../src/story-edits');
+  runtime.setConfig({ game: 'xd', settings: { battleRules: 7 }, games: {} });
+  const disc = { game: 'xd', species: [{ id: 197, national: 197 }], items: [], trainers: [], moves: [],
+    shops: [], shadows: {}, decks: {}, abilityNames: { 2: 'Drizzle' } };
+  for (const prepared of [undefined, null]) {
+    const data = runtime.storyLater(disc, 'xd.iso', prepared);
+    const active = story.normalizeVersion({ id: 'night', species: { 197: { types: [18,18], hidden: 2, stats: [150,65,110,60,130,65] } } }, data);
+    assert.equal(active.species[197].hidden, 2);
+    assert.deepEqual(active.species[197].types, [18,18]);
+    const compiled = story.compileEdits(data, active);
+    assert.equal(compiled.skipped.species, 2);
+    assert.match(compiled.text, /species 197 stats/);
+    assert.doesNotMatch(compiled.text, /species 197 (types|hidden)/);
+    const list = story.pokedexStory({ species: disc.species, packs: [] }, { active: active.id, versions: [active] }, () => data);
+    assert.deepEqual(list.species[0].story, { stats: active.species[197].stats });
+  }
+});
+
+test('Story compilation follows the exact pack build even with an older cached preview', t => {
+  const runtime = main(t), packs = require('../src/pokemon-packs'), gen = require('../src/generations');
+  const story = require('../src/story-edits');
+  const disc = { game: 'colosseum', species: [], items: [], trainers: [], moves: [], shops: [], shadows: {}, decks: {} };
+  runtime.setConfig({ game: disc.game, settings: { battleRules: 3 }, games: {} });
+  const original = { readGameTables: packs.readGameTables, generationPokemon: packs.generationPokemon, ownRows: packs.ownRows };
+  const build = gen.build;
+  t.after(() => { Object.assign(packs, original); gen.build = build; });
+  const entry = (key, id) => ({ key, id, name: key, row: Buffer.alloc(0x11c) });
+  packs.readGameTables = () => ({});
+  packs.generationPokemon = () => ({ pokemon: [], problems: [] });
+  packs.ownRows = () => ({ rows: [], problems: [] });
+  gen.build = () => ({ moves: [], abilities: [], species: [] });
+  const folder = packs.packsDirectory(runtime.root);
+  fs.mkdirSync(folder, { recursive: true });
+  const load = packs.loadPacks;
+  t.after(() => { packs.loadPacks = load; });
+  packs.loadPacks = () => ({ pokemon: [entry('night/b', 252)], problems: [] });
+  const old = runtime.storyLater(disc, 'disc.iso');
+  assert.equal(old.later.species[0]?.pack, 'night/b');
+  const active = story.normalizeVersion({ species: { 252: { pack: 'night/b', types: [10,2] } } }, old);
+  const prepared = { pokemon: [entry('night/a', 252), entry('night/b', 253)], generationPokemon: [],
+    ownRows: [], built: { ...gen.build(), types: { species: [] }, rules: {}, mechanics: ['hiddenAbilities'] } };
+  const current = runtime.storyLater(disc, 'disc.iso', prepared);
+  assert.ok(current.later.fairy && current.later.hidden.on);
+  const compiled = story.compileEdits(current, active);
+  assert.match(compiled.text, /species 253 types 0a02/);
+  assert.doesNotMatch(compiled.text, /species 252 /);
+});
 
 test('Copy log IPC copies the full session with live partial output, beyond the view limit', t => {
   const runtime = main(t);

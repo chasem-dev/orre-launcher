@@ -20,6 +20,7 @@ const { Disc } = require('./disc');
 const fsys = require('./fsys');
 const pokedex = require('./pokedex');
 const xdDisc = require('./xd-disc');
+const speciesEdits = require('./story-species');
 
 const FORMAT = 'orre-story-edits';
 const FORMAT_VERSION = 1;
@@ -34,24 +35,14 @@ const NATURES = ['Hardy', 'Lonely', 'Brave', 'Adamant', 'Naughty', 'Bold', 'Doci
   'Serious', 'Jolly', 'Naive', 'Modest', 'Mild', 'Quiet', 'Bashful', 'Rash', 'Calm', 'Gentle', 'Sassy', 'Careful', 'Quirky'];
 // The game's permanent TM51–184 assignments (host/tm_items.inc), in National move
 // numbers. The Bag IDs start at 1200 in both games, independent of the eight HM slots.
-const CORNER_MOVES = [
-  355, 411, 412, 206, 362, 374, 451, 203, 406, 409, 261, 318, 373, 153, 421, 371,
-  278, 416, 397, 148, 444, 419, 86, 360, 14, 446, 244, 445, 399, 157, 404, 214,
-  363, 398, 138, 447, 207, 365, 369, 164, 430, 433, 468, 473, 474, 477, 479, 482,
-  488, 490, 496, 497, 502, 503, 507, 510, 511, 512, 514, 521, 522, 523, 524, 525,
-  526, 528, 249, 555, 611, 267, 612, 605, 590, 141, 693, 684, 694, 19, 57, 127,
-  29, 270, 100, 69, 492, 9, 161, 7, 8, 200, 120, 583, 276, 72, 6, 529,
-  224, 5, 13, 18, 25, 32, 34, 36, 38, 61, 55, 66, 68, 99, 82, 90,
-  102, 117, 118, 121, 129, 130, 135, 143, 149, 223, 174, 205, 192, 230, 173, 196,
-  225, 189, 111, 197, 210, 171
-];
+const tmTables = require('./generations/story-tms.json');
 function cornerItems(data, laterMoves, supported) {
   const moves = new Map([...data.moves, ...laterMoves].map(move => [move.id, move]));
   const first = data.items.find(item => item.id === 289);
-  const machines = CORNER_MOVES.map((national, i) => {
+  const machines = tmTables.extra.map(([national, label], i) => {
     const id = national < 355 ? national : national + (data.game === 'xd' ? 20 : 3);
     const move = moves.get(id);
-    return { id: 1200 + i, name: `TM${51 + i}${move ? ' · ' + move.name : ''}`, group: 'machines', bagOnly: true,
+    return { id: 1200 + i, national, moveName: move?.name || label, name: `TM${51 + i}${move ? ' · ' + move.name : ''}`, group: 'machines', bagOnly: true,
       price: first?.price ?? 3000, coupons: first?.coupons ?? 0, available: supported && Boolean(move) && move.available !== false };
   });
   // Bag item IDs differ from the ball byte stored on a caught Pokémon.
@@ -252,7 +243,7 @@ function readColosseum(disc) {
     const at = COLO.species.offset + id * COLO.species.size, name = messages.get(data.readUInt32BE(at + 0x18));
     if (!data.readUInt16BE(at + 0x12) || !name) continue;
     const abilities = [data[at + 0x32], data[at + 0x33]].map(ability => ability ? clean(messages.get(3100 + ability)) : '');
-    species.push({ id, name: clean(name), nameId: data.readUInt32BE(at + 0x18), national: data.readUInt16BE(at + 0x12), abilities, learnset: learnset(data, at + 0xba),
+    species.push({ id, name: clean(name), nameId: data.readUInt32BE(at + 0x18), national: data.readUInt16BE(at + 0x12), abilities, profile: speciesEdits.profile(data, at), learnset: learnset(data, at + 0xba),
       types: typesAt(data, at + 0x30), sprite: sprite(data.readUInt32BE(at + 0x110)) });
   }
   if (species[0]?.name !== 'Bulbasaur') throw new Error('The Pokémon data on this disc isn\'t where it should be.');
@@ -356,7 +347,7 @@ function readXd(disc) {
     if (!data.readUInt16BE(at + 0x12) || !name) continue;
     const abilities = [data[at + 0x32], data[at + 0x33]].map(ability => ability ? clean(messages.get(3100 + ability) || '') : '');
     const stem = `body${String(id).padStart(3, '0')}`;
-    species.push({ id, name: clean(name), national: data.readUInt16BE(at + 0x12), abilities, learnset: learnset(data, at + 0xc4), types: typesAt(data, at + 0x30), sprite: sprite(null, stem) || sprite(null, `${stem}a`) });
+    species.push({ id, name: clean(name), national: data.readUInt16BE(at + 0x12), abilities, profile: speciesEdits.profile(data, at, true), learnset: learnset(data, at + 0xc4), types: typesAt(data, at + 0x30), sprite: sprite(null, stem) || sprite(null, `${stem}a`) });
   }
   if (species[0]?.name !== 'Bulbasaur') throw new Error('The Pokémon data on this disc isn\'t where it should be.');
   const moves = [];
@@ -648,8 +639,30 @@ function trainerModels(disc, game) {
 }
 
 // What the renderer shows: everything but the raw rows and where the models are
-function view(data) {
+// Mirror colo_gamecorner_generations and colo_tm_generation_learns. The
+// renderer looks up moves as they change, without rewriting the disc profiles.
+function tmLearners(later, run) {
+  if (later.historicalTms) return tmTables.history;
+  let available = 7;
+  for (const s of later.species || []) {
+    if (!s.generation || !s.available || !s.national) continue;
+    available |= s.national <= 386 ? 0 : s.national <= 493 ? 8 : s.national <= 649 ? 16 : s.national <= 721 ? 32 : s.national <= 807 ? 64 : 0;
+  }
+  const active = available & (run ? run.generations : ~3);
+  const learners = {};
+  for (const [gen, table] of Object.entries(tmTables.generations)) {
+    if (!(active & (1 << (gen - 1)))) continue;
+    for (const [move, bits] of Object.entries(table)) {
+      const row = (learners[move] ??= []);
+      bits.forEach((word, i) => { row[i] |= word; });
+    }
+  }
+  return learners;
+}
+
+function view(data, run) {
   const { raw, trainerModels: _models, ...rest } = data;
+  if (data.later) rest.later = { ...data.later, tmLearners: tmLearners(data.later, run) };
   return rest;
 }
 
@@ -814,6 +827,7 @@ function normalizeVersion(input, data = null) {
     if (!item || price.price !== own.price || price.coupons !== own.coupons) version.prices[id] = price;
   }
   normalizeExtras(input, version, data, known);
+  version.species = speciesEdits.normalize(input?.species, data, data && idsOf(data));
   return version;
 }
 
@@ -881,7 +895,7 @@ function normalizeStore(input) {
 function exportVersion(version, game) {
   return { format: FORMAT, formatVersion: FORMAT_VERSION, game, name: version.name, exported: new Date().toISOString(),
     trainers: version.trainers, shadows: version.shadows, shops: version.shops, prices: version.prices || {},
-    quotes: version.quotes, spots: version.spots, chests: version.chests, tms: version.tms };
+    species: version.species, quotes: version.quotes, spots: version.spots, chests: version.chests, tms: version.tms };
 }
 
 // A shared file, as a new version of this game's (its values checked against the disc)
@@ -1063,6 +1077,7 @@ function compileEdits(data, version) {
       else skipped.moves++;
     }
   }
+  speciesEdits.compile(data, idsOf(data), version.species, lines, skipped);
   return { text: lines.join('\n') + '\n', changes: lines.length - 2, skipped };
 }
 
@@ -1082,6 +1097,7 @@ function summarize(data, version) {
     const count = Object.keys(version[field] || {}).length;
     if (count) summary[field] = count;
   }
+  if (Object.keys(version.species || {}).length) summary.species = Object.keys(version.species).length;
   return summary;
 }
 
@@ -1192,7 +1208,20 @@ function runTeams(data, files) {
   return { trainers, shadows, decks };
 }
 
-module.exports = { cornerItems, abilityNames, placeName, snagPair, FORMAT, FORMAT_VERSION, TEAM, MAX_SHOP_ITEMS, MAX_PRICE, MAX_VERSIONS, itemPrice, NATURES, STATS, ADDED_SHADOWS, readStoryData, view, normalizeMember,
+function pokedexStory(list, store, readData) {
+  const active = store?.versions.find(v => v.id === store.active);
+  if (!active || !Object.keys(active.species || {}).length) return list;
+  const data = readData(), ids = idsOf(data);
+  const fields = speciesEdits.pokedexFields(data, ids, speciesEdits.normalize(active.species, data, ids));
+  const apply = entry => {
+    const key = entry.pack && entry.status.kind !== 'generation' ? entry.key : entry.speciesId ?? entry.id;
+    const story = fields.get(key);
+    return story ? { ...entry, story, storyName: active.name } : entry;
+  };
+  return { ...list, species: list.species.map(apply), packs: list.packs.map(apply) };
+}
+
+module.exports = { pokedexStory, cornerItems, abilityNames, placeName, snagPair, FORMAT, FORMAT_VERSION, TEAM, MAX_SHOP_ITEMS, MAX_PRICE, MAX_VERSIONS, itemPrice, NATURES, STATS, ADDED_SHADOWS, readStoryData, view, normalizeMember,
   addedShadowLimit, takesAddedShadow, learnset, competitiveSets, setKey,
   normalizeVersion, normalizeStore, exportVersion, importVersion, compileEdits, summarize, versionName, newId, colosseumRow, xdRow,
   RUN_DECKS, parseRunTeams, runTeams };

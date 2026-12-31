@@ -297,3 +297,21 @@ test('the Pokédex\'s counts and summary leave out the forms listed under their 
   assert.equal($('pokedex-summary').textContent,
     '3 Pokémon: 2 on your disc and 1 from later generations. 1 can be had in the story. Your settings give you 1 more; the rest are locked away.');
 });
+
+test('Story values appear on the page and disappear after disabling the version', async () => {
+  const entry = { national: 197, id: 197, name: 'Umbreon', types: ['Dark'], stats: [95,65,110,60,130,65],
+    abilities: ['Synchronize'], evolutions: [], forms: [], status: {kind: 'evolve'}, storyName: 'Night',
+    story: { types: ['Dark','Ghost'], stats: [150,65,110,60,130,65], hiddenAbility: 'Drizzle' } };
+  const { $, window } = await page({ list: { species: [entry], packs: [], problems: [] } });
+  assert.equal($('pokedex-story').textContent, 'Story · Night');
+  assert.equal($('pokedex-types').children.length, 2);
+  assert.equal($('pokedex-abilities').textContent, 'Synchronize, Drizzle (Hidden)');
+  assert.equal($('pokedex-stats').children[1].children[0].textContent, 150);
+  window.coloPokedex.hide();
+  delete entry.story;
+  window.coloPokedex.reset();
+  window.coloPokedex.show();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal($('pokedex-story').hidden, true);
+  assert.equal($('pokedex-types').children.length, 1);
+});

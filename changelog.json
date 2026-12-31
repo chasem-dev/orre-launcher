@@ -1,6 +1,8 @@
 {
   "beta": {
     "launcher": [
+      "The Pokédex shows base stats, types and abilities from your active Story version, including pack Pokémon. XD skips edits that require unavailable battle rules.",
+      "In Story editor → Base Pokémon, change base stats, types, abilities, level-up moves, Egg Moves and TM compatibility for a whole species and share them with your version. Pack edits follow the Pokémon when its slot changes. TM Learning shows all 184 TMs in one searchable list, with the ones your Pokémon can learn already checked. Changing one TM leaves the others following your settings. Trainer move and ability choices use the rules enabled for play.",
       "On Windows, the launcher now reinstalls its build tools once if Python keeps crashing while preparing XD.",
       "Open Play → Orre Expanded to start Shadow Legacy, a new fan-made Pokémon adventure.",
       "Three years after Pokémon XD, join Wes and Rui on the trail of a missing Growlithe.",
@@ -15,6 +17,7 @@
       "If Windows blocks the launcher from creating a backup folder in your home folder, it now backs up your saves in AppData before starting the game."
     ],
     "game": [
+      "Colosseum and XD apply your Story editor species changes during story play. Existing Pokémon use your edited stats and keep their exact HP when you reload the same version. Story TM choices apply individually when the move is available. The game skips edited level-up and Egg Move lists that require missing moves. Colosseum uses the first regular ability if a hidden ability is unavailable. The Move Reminder at Mt. Battle uses your edited Egg Moves.",
       "Fixed an XD co-op crash when the other player reappeared after leaving a building in Gateon Port."
     ]
   },
