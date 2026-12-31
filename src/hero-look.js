@@ -209,13 +209,19 @@ function createReader(rom, game = 'colosseum', userData = null) {
   return { hero, clip };
 }
 
-// A trainer's battle model (story-edits.js trainerModels' { file }) held at the first frame of its battle idle, for the
-// Story editor's portraits: { model, clip }, the clip one frame long (null for a model with no motions).
-function readTrainer(rom, game, { file }) {
-  const pkx = readFile(rom, 'This trainer', { file }, { game }), model = hsd.parseModel(pkx);
+// The Story editor uses a still portrait on trainer cards and full clips in
+// the gallery. A motion of -1 starts with the model's own battle idle.
+function readTrainer(rom, game, { file, entry, motion }, custom = null) {
+  const pkx = custom || readFile(rom, 'This trainer', { file, entry }, { game }), model = hsd.parseModel(pkx);
   for (const texture of model.textures) delete texture.disc;
+  if (entry !== undefined) return { model, clip: hsd.parseClip(pkx, motion) };
   const idle = slotClips(pkx, model.animations.length)[0] ?? -1, index = idle >= 0 ? idle : idleOf(model);
   if (index < 0) return { model, clip: null };
+  if (motion !== undefined) {
+    const selected = motion === -1 ? index : motion;
+    if (!Number.isInteger(selected) || selected < 0 || selected >= model.animations.length) throw new Error('Unknown trainer motion.');
+    return { model, clip: hsd.parseClip(pkx, selected), selected, idle: index };
+  }
   const clip = hsd.parseClip(pkx, index), joints = model.joints.length;
   return { model, clip: { ...clip, frames: 1, values: clip.values.slice(0, joints * 9),
     materials: (clip.materials || []).map(each => ({ ...each, values: each.values.slice(0, 4) })),

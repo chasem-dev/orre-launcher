@@ -53,6 +53,17 @@ function portPatchFile(source = release) { return source.portPatch ? port.launch
 const LIBC_PATCH = 'port-launcher-libc.patch';
 const DEBIAN_LIBC = "'/lib/x86_64-linux-gnu/libc.so.6'";
 
+// Both official games build the same host. Only managed current releases
+// receive the Story editor extension. Leave custom repositories and historic
+// releases on the patch set that was made for them.
+const STORY_PATCH = 'port-story-editor.patch';
+function storyPatch(source) {
+  const pinned = games.ofSource(source).release;
+  if (source.custom || source.renderer || source.repository !== pinned.repository ||
+      source.branch !== pinned.branch || source.commit !== pinned.commit) return null;
+  return port.launcherScript(STORY_PATCH);
+}
+
 function patchHash(source = release) {
   const file = portPatchFile(source);
   if (!file) return null;
@@ -72,9 +83,10 @@ async function patchPort(directory, source, { git, run, env }) {
 // A game other than Colosseum says which (games.js); Colosseum's record stays as it was, so its builds stay current.
 function identity(platform = process.platform, arch = process.arch, source = release) {
   const asset = tools.assetFor(platform, arch);
-  const game = games.ofSource(source).id;
+  const game = games.ofSource(source).id, extra = storyPatch(source);
   return { schema: 1, ...(game !== games.DEFAULT && { game }), gameVersion: source.version, commit: source.commit, decomp: source.decomp, renderer: source.renderer?.commit ?? null,
     portPatch: patchHash(source),
+    ...(extra && { storyPatch: crypto.createHash('sha256').update(fs.readFileSync(extra)).digest('hex') }),
     platform, hostArch: arch, toolVersion: tools.toolsetFor(platform, arch), toolSha256: asset.sha256 };
 }
 
@@ -107,6 +119,18 @@ function matchesSource(root, source = release) {
     (!source.renderer || gitRevision(renderer) === source.renderer.commit);
 }
 
+// A setup stopped after checkout can have the right commits and still
+// predate a launcher-supplied change. Never rebuild such a tree in place.
+function preparedSource(root, source = release) {
+  if (!matchesSource(root, source)) return false;
+  const file = storyPatch(source);
+  if (!file) return true;
+  try {
+    const record = JSON.parse(fs.readFileSync(path.join(root, 'launcher-source.json'), 'utf8'));
+    return record.storyPatch === crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  } catch { return false; }
+}
+
 function isCurrent(root, source = release, base = portable.root()) {
   const game = games.ofSource(source).id;
   if (!fs.existsSync(port.binaryPath(root, process.platform, game))) return false;
@@ -122,7 +146,7 @@ function isCurrent(root, source = release, base = portable.root()) {
 // tells versions apart (the computer's system, the tools).
 function snapshotPath(base, source = release) {
   const expected = identity(undefined, undefined, source);
-  const hash = crypto.createHash('sha256').update([source.decomp, source.renderer?.commit, expected.portPatch, tools.platformId(), expected.toolSha256].join('|')).digest('hex').slice(0, 4);
+  const hash = crypto.createHash('sha256').update([source.decomp, source.renderer?.commit, expected.portPatch, ...(expected.storyPatch ? [expected.storyPatch] : []), tools.platformId(), expected.toolSha256].join('|')).digest('hex').slice(0, 4);
   return path.join(`${base}.releases`, `${source.commit.slice(0, 7)}-${hash}`);
 }
 
@@ -196,6 +220,8 @@ async function checkout(root, options = {}) {
     // A chosen source, or a newer port, may have these changes already.
     if (source.portPatch && !fs.existsSync(path.join(temporary, 'tools', 'unit_cache.py')))
       await patchPort(temporary, source, tools);
+    const extra = storyPatch(source);
+    if (extra) await tools.run(tools.git, ['apply', '--whitespace=nowarn', extra], { cwd: temporary, env: tools.env }, 'Prepare Story editor features');
     const { decomp, renderer } = port.dependencyPaths(temporary, games.ofSource(source).id);
     await shallowCheckout(decomp, source.decompRepository, source.decomp, 'decomp source', tools);
     if (source.renderer) {
@@ -204,7 +230,8 @@ async function checkout(root, options = {}) {
     }
     // deps/ is no part of the port's history
     fs.appendFileSync(path.join(temporary, '.git', 'info', 'exclude'), '/deps/\n/launcher-source.json\n');
-    fs.writeFileSync(path.join(temporary, 'launcher-source.json'), JSON.stringify(source, null, 2));
+    const record = extra ? { ...source, storyPatch: crypto.createHash('sha256').update(fs.readFileSync(extra)).digest('hex') } : source;
+    fs.writeFileSync(path.join(temporary, 'launcher-source.json'), JSON.stringify(record, null, 2));
   });
 }
 
@@ -431,5 +458,5 @@ function recoverBuild(root, game = games.DEFAULT) {
   return true;
 }
 
-module.exports = { release, gitRevision, matchesSource, identity, installed, toolRoot, playsWithoutTools, isCurrent, snapshotPath,
+module.exports = { release, gitRevision, matchesSource, preparedSource, identity, installed, toolRoot, playsWithoutTools, isCurrent, snapshotPath,
   checkout, checkoutSource, carryUserFiles, restoreUserFiles, relinkUserFolders, pruneSnapshots, pruneBuildLeftovers, buildSafely, recoverBuild };

@@ -54,7 +54,7 @@ test('the registry has Colosseum, the default, with every feature, and XD with o
   assert.deepEqual(summary.list.map(each => each.id), ['colosseum', 'xd']);
 });
 
-test("XD's pin is the port's branch and the XD decomp, each at a whole commit, with no launcher patch", () => {
+test("XD's pin is the port's branch and the XD decomp, each at a whole commit, with only the shared Story editor patch", () => {
   assert.equal(xdRelease.game, 'xd');
   assert.equal(xdRelease.repository, game.release.repository, 'one port builds both games');
   assert.equal(xdRelease.branch, game.release.branch, 'Beta builds both games from one branch');
@@ -63,7 +63,16 @@ test("XD's pin is the port's branch and the XD decomp, each at a whole commit, w
   assert.match(xdRelease.decomp, /^[0-9a-f]{40}$/);
   assert.match(xdRelease.version, /^\d{4}\.\d{2}\.\d{2}\.xd\d+$/);
   assert.equal(xdRelease.portPatch, undefined);
-  assert.equal(game.identity(undefined, undefined, xdRelease).portPatch, null);
+  const { portPatch, storyPatch } = game.identity(undefined, undefined, xdRelease);
+  assert.equal(portPatch, null);
+  assert.match(storyPatch, /^[a-f0-9]{64}$/);
+  assert.equal(storyPatch, game.identity().storyPatch);
+  for (const source of [game.release, xdRelease]) {
+    const local = { ...source, custom: true };
+    assert.equal(game.identity(undefined, undefined, local).storyPatch, undefined);
+    assert.equal(game.identity(undefined, undefined, { ...source, commit: 'a'.repeat(40) }).storyPatch, undefined);
+    assert.notEqual(game.snapshotPath('/test', local), game.snapshotPath('/test', source));
+  }
 });
 
 test('an XD disc is accepted for XD, and each game names the other\'s disc so the launcher can switch', t => {

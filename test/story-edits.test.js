@@ -315,6 +315,16 @@ test('Colosseum\'s disc: its trainers, Shadow Pokémon and shops', withDisc(colo
   assert.equal(data.game, 'colosseum');
   assert.equal(Object.keys(data.shadows).length, 48);
   assert.equal(data.shops.length, 14);
+  assert.equal(data.courses.length, 22);
+  assert.equal(new Set(data.courses.flatMap(course => course.slots)).size, 296);
+  for (const format of ['Singles', 'Doubles']) {
+    const mountain = data.courses.find(course => course.name === `Mt. Battle · ${format}`).slots;
+    assert.equal(mountain.length, 100);
+    for (const course of data.courses.filter(course => course.name.startsWith(`Battle Now · ${format}`))) {
+      assert.equal(course.slots.length, 8);
+      assert.ok(course.slots.every(key => mountain.includes(key)));
+    }
+  }
   assert.equal(data.chests.length, 44);
   assert.deepEqual(data.spots, []);
   assert.equal(data.tms[0].move, 264);
@@ -340,6 +350,14 @@ test('XD\'s disc: its decks\' trainers, Shadow Pokémon and shops', withDisc(xdD
   assert.equal(data.game, 'xd');
   assert.equal(Object.keys(data.shadows).length, 83);
   assert.equal(data.shops.length, 21);
+  const quick = data.courses.find(course => course.slots[0].startsWith('3:'));
+  assert.equal(quick.slots.length, 40);
+  const first = data.trainers.find(trainer => trainer.key === quick.slots[0]);
+  assert.equal(first.team.filter(Boolean).length, 2);
+  const copy = structuredClone(first.team);
+  copy[0].level = 66;
+  const edit = se.normalizeVersion({ trainers: { [first.key]: copy } }, data);
+  assert.match(se.compileEdits(data, edit).text, /^row 3 /m);
   assert.equal(data.chests.length, 89);
   assert.equal(data.chests.some(box => box.item === 508), false, 'leave the System Lever in place');
   assert.equal(data.tms[49].move, 315);
@@ -347,6 +365,17 @@ test('XD\'s disc: its decks\' trainers, Shadow Pokémon and shops', withDisc(xdD
   const resix = data.trainers.find(trainer => trainer.key === '1:33');
   assert.equal(`${resix.className} ${resix.name}`, 'Cipher Peon Resix');
   assert.ok(data.shadows[73].fixed, 'XD-001 keeps its species');
+  const gift = data.shadows[81];
+  assert.equal(gift.member.level, 25, 'Hordel gives the Pokémon at the script level');
+  const replacement = { ...gift.member, species: 25, level: 32, moves: [84, 98, 39, 45] };
+  const version = se.normalizeVersion({ shadows: { 81: replacement } }, data);
+  const text = se.compileEdits(data, version).text;
+  assert.match(text, /^gift 7 25 32 .* 84 98 39 45 /m);
+  assert.match(text, /^shadow 81 175 25$/m);
+  assert.match(text, /^dark 81 32 361 372 0 0$/m);
+  const older = se.compileEdits({ ...data, later: { tools: false, items: [], moves: [], species: [] } }, version);
+  assert.doesNotMatch(older.text, /^(gift 7 |shadow 81 |dark 81 )/m);
+  assert.equal(older.skipped.pokemon, 1);
 });
 
 // "Use competitive moves" against the game's Competitive movesets: rows of its COLO_RANDOMIZER_TRACE log
@@ -423,10 +452,21 @@ test('both discs: every trainer\'s battle model, read as its portrait draws it',
   for (const [rom, checks] of [[colosseumDisc, { t15: 'pkx_hunter_m_a2.fsys', t162: 'pkx_boss555_a1.fsys', t425: 'pkx_boss_s_a1.fsys' }],
     [xdDisc, { '1:12': 'pkx_ojisan1_0101.fsys', '1:2': 'pkx_mirrabo_0101.fsys', '1:199': 'pkx_bigboss_1101.fsys', '1:200': 'pkx_bigboss_0101.fsys' }]]) {
     const data = se.readStoryData(rom), byKey = new Map(data.trainers.map(trainer => [trainer.key, trainer]));
+    const gonzap = data.npcs.find(row => row.name === 'Gonzap');
+    assert.equal(gonzap.id, rom === colosseumDisc ? 0x320 : 0x193b);
+    const cast = heroLook.readTrainer(rom, data.game, { file: 'people_archive.fsys', entry: gonzap.id * 65536 + 0x400, motion: gonzap.slots[0] });
+    assert.ok(cast.clip.frames > 0);
+    assert.equal(cast.model.animations.length, gonzap.motions);
     assert.deepEqual(data.trainers.filter(trainer => !data.trainerModels[trainer.model]).map(trainer => trainer.key), [], `${data.game}: a model for every trainer`);
     for (const [key, file] of Object.entries(checks)) assert.equal(data.trainerModels[byKey.get(key).model].file, file, `${data.game} ${key}`);
     assert.equal(se.view(data).trainerModels, undefined, 'the archives stay in the main process');
-    const { model, clip } = heroLook.readTrainer(rom, data.game, data.trainerModels[byKey.get(Object.keys(checks)[0]).model]);
+    const source = data.trainerModels[byKey.get(Object.keys(checks)[0]).model];
+    const { model, clip } = heroLook.readTrainer(rom, data.game, source);
+    const gallery = heroLook.readTrainer(rom, data.game, { ...source, motion: -1 });
+    assert.equal(gallery.selected, gallery.idle);
+    assert.ok(gallery.clip.frames > 1);
+    assert.deepEqual(gallery.clip.values.slice(0, clip.values.length), clip.values);
+    assert.throws(() => heroLook.readTrainer(rom, data.game, { ...source, motion: 10000 }), /Unknown trainer motion/);
     assert.ok(model.joints.length && model.textures.length, `${data.game}: the model`);
     assert.equal(clip.frames, 1);
     assert.equal(clip.values.length, model.joints.length * 9, `${data.game}: its idle's first frame`);
@@ -512,6 +552,17 @@ test('chests and TMs require valid slots, normal items, safe quantities and non-
   assert.match(se.compileEdits(data, version).text, /chest 1 548 5\ntm 1 358\n/);
   assert.equal(se.compileEdits(withLater(data, { available: false }), version).changes, 0);
   assert.equal(se.compileEdits({ ...data, later: { ...data.later, extras: false } }, version).changes, 0);
+});
+
+test('extra keys require a dedicated choice, one copy and a normal chest', () => {
+  const data = withLater(coloData());
+  data.items.push({ id: 500, kind: 5 });
+  data.chests = [1, 2, 3, 4].map(id => ({ id, item: 13, count: 2 }));
+  const key = { item: 500, count: 1, bonusKey: true };
+  const edit = se.normalizeVersion({ chests: { 1: key, 2: key, 3: { ...key, count: 2 }, 4: { ...key, item: 13 }, 7: key } }, data);
+  assert.deepEqual(edit.chests, { 1: key });
+  assert.match(se.compileEdits(data, edit).text, /^bonuskey 1 500 1$/m);
+  assert.doesNotMatch(se.compileEdits({ ...data, later: { ...data.later, tools: false } }, edit).text, /bonuskey/);
 });
 
 test('XD Poké Spots keep pack identities, reserve special visitors and fall back to the usual pool', () => {

@@ -169,6 +169,20 @@ const MICHAEL_NECK_Y = 10.27;   // rinto_0000's neck joint at rest (host/xd/play
 // head joint at 0x6E
 const XD_HEAD = 0x84, XD_HEADER_KEPT = 0x18, XD_PARTS = 0x1c, XD_PART = 19, XD_PARTS_N = 4, XD_HEAD_JOINT = 0x6e;
 
+// Preserve XD's trainer header, with the head joint remapped to the
+// imported skeleton. Eye and mouth clips refer to the original textures.
+function xdTrainerModel(colosseum, original) {
+  const { colosseumPkx } = require('./xd-disc');
+  const heroXd = snag.xdOf(colosseum);
+  original.copy(heroXd, XD_HEADER_KEPT, XD_HEADER_KEPT, XD_HEAD);
+  for (let k = 0; k < XD_PARTS_N; k++) { heroXd[XD_PARTS + k * XD_PART] = 0; heroXd.fill(0xff, XD_PARTS + k * XD_PART + 2, XD_PARTS + k * XD_PART + 18); heroXd[XD_PARTS + k * XD_PART + 18] = 0; }
+  const wes = hsd.parseModel(colosseumPkx(original)), mine = hsd.parseModel(colosseum);
+  const map = jointMap(retarget.matchJoints(asDrawn(wes), asDrawn(mine)), wes.joints.length, mine.joints.length);
+  const head = heroXd.readUInt16BE(XD_HEAD_JOINT);
+  if (head < map.length && map[head] >= 0) heroXd.writeUInt16BE(map[head], XD_HEAD_JOINT);
+  return heroXd;
+}
+
 // XD's files of the character: { field, battle, fit }. `discFile(name)` / `peopleEntry(id)` read XD's disc.
 // `roles`: the character's own animations to stand, walk and run with (imported-moves.js rolesOf), walking and running
 // timed as Michael's clips (the game's people code walks the character by their lengths, his PeopleInfo lengths scaled by
@@ -186,19 +200,10 @@ function buildXdModels(heroPkx, { michaelPeople, more, wesBattleXd, snagXd, thro
   // the battle model: Colosseum's, with Wes's battle clips and slots (as Colosseum plays it), in XD's layout, with
   // Michael's snag clips and Poké Ball throw added as the five heroes have them
   const colosseum = buildBattleModel(heroPkx, colosseumPkx(wesBattleXd), { remake });
-  // XD's header past what xdOf carries over (it carries the sizes and slots): Wes's, whose model this stands in for (the
-  // kind of model, 0xC at 0x1A, which XD checks before it serves the file; the shiny filter), with no eye or mouth
-  // animations (the character's model has none) and its head joint (0x6E, Wes's 33) the character's joint nearest his
-  const heroXd = snag.xdOf(colosseum);
-  wesBattleXd.copy(heroXd, XD_HEADER_KEPT, XD_HEADER_KEPT, XD_HEAD);
-  for (let k = 0; k < XD_PARTS_N; k++) { heroXd[XD_PARTS + k * XD_PART] = 0; heroXd.fill(0xff, XD_PARTS + k * XD_PART + 2, XD_PARTS + k * XD_PART + 18); heroXd[XD_PARTS + k * XD_PART + 18] = 0; }
-  const wes = hsd.parseModel(colosseumPkx(wesBattleXd)), mine = hsd.parseModel(colosseum);
-  const map = jointMap(retarget.matchJoints(asDrawn(wes), asDrawn(mine)), wes.joints.length, mine.joints.length);
-  const head = heroXd.readUInt16BE(XD_HEAD_JOINT);
-  if (head < map.length && map[head] >= 0) heroXd.writeUInt16BE(map[head], XD_HEAD_JOINT);
+  const heroXd = xdTrainerModel(colosseum, wesBattleXd);
   const battle = snag.buildSnagModel(heroXd, snagXd, { throwXd, cameraScale });
   const fit = `${info.neck} ${info.chest} ${info.legScale.toFixed(4)} ${neckY.toFixed(3)}\n`;
   return { field: fieldDat, battle, fit, info: { ...info, neckY, cameraScale } };
 }
 
-module.exports = { VERSION, XD_MICHAEL_FIELD, XD_MICHAEL_MORE, buildXdModels, GAME_WEIGHTS, WES_FIELD, WES_BATTLE, buildFieldModel, buildBattleModel, movedClips, jointMap, asDrawn, stillJoints };
+module.exports = { VERSION, XD_MICHAEL_FIELD, XD_MICHAEL_MORE, buildXdModels, xdTrainerModel, GAME_WEIGHTS, WES_FIELD, WES_BATTLE, buildFieldModel, buildBattleModel, movedClips, jointMap, asDrawn, stillJoints };

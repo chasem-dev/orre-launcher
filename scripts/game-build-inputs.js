@@ -26,6 +26,7 @@ const SHARED_FILES = [
   'scripts/pin-game.js',
   'scripts/port-launcher-libc.patch',
   'scripts/port-launcher.patch',
+  'scripts/port-story-editor.patch',
   'scripts/smoke-build-tools.js',
   'scripts/tool-run.js',
   'src/build-tools.js',

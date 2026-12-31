@@ -14,6 +14,7 @@ const path = require('node:path');
 const { Disc } = require('./disc');
 const fsys = require('./fsys');
 const hsd = require('./hsd-model');
+const { rotate } = require('./texture-hue');
 const colors = require('./hero-colors');
 const texturePackLookup = require('./texture-pack-lookup');
 const { decodePng } = require('./pokemon-packs');
@@ -21,7 +22,7 @@ const { png } = require('./pokedex');
 const { colosseumPkx } = require('./xd-disc');
 
 // The folders' version: made again when it changes (raise it whenever what's made changes)
-const VERSION = 5; // 5: Michael's Snag Machine a region of its own, its glow kept; white regions' lightest texels repainted
+const VERSION = 6; // 6: include Story editor trainer colours
 const KEPT = 4;
 const PKX_HEADER = 0x40;
 
@@ -146,18 +147,40 @@ function heroImages(heroId, models, chosen, index) {
   return [...out.values()];
 }
 
+// Hue adjustments refer to the order in the battle model preview. Use the
+// HD override at its own resolution if the player has one installed.
+function trainerImages(models, hues, index) {
+  const images = [];
+  for (const model of models) {
+    const textures = hsd.parseModel(model).textures;
+    for (const [k, degrees] of Object.entries(hues)) {
+      const texture = textures[k];
+      if (!texture?.disc || !degrees) continue;
+      const names = texturePackLookup.textureNames(texture.disc);
+      if (!names.length) continue;
+      const found = index && texturePackLookup.findReplacement(index, texture.disc);
+      const image = readImage(found) || texture;
+      images.push({ names: [...new Set(found ? [found.name, ...names] : names)],
+        png: png(image.width, image.height, rotate(image.rgba, degrees)) });
+    }
+  }
+  return images;
+}
+
 // The folder of the story's repainted textures for `looks` in `game`, made in `root` (the launcher's own) from the disc
 // `rom`, or null when no hero there has colours. Made once for the same colours, disc and HD images; the newest few kept.
 // `folders` are the game's texture pack folders (the HD pack's, the player's own), whose images are repainted too.
 function makeStoryPack(rom, game, looks, root, folders = []) {
   const heroes = paintedHeroes(looks, game);
-  if (!heroes.length) return null;
+  const trainers = looks?.trainers || [];
+  if (!heroes.length && !trainers.length) return null;
   const disc = new Disc(rom);
   try {
     const index = folders.length ? texturePackLookup.indexFolders(folders) : null;
     const models = new Map(heroes.map(id => [id, readModels(disc, STORY_MODELS[game][id])]));
-    const hash = crypto.createHash('sha256').update(JSON.stringify({ VERSION, game, colors: heroes.map(id => [id, Object.entries(looks.colors[id]).sort()]) }));
-    for (const id of heroes) for (const model of models.get(id)) {
+    for (const trainer of trainers) models.set(trainer.id, readModels(disc, [trainer]));
+    const hash = crypto.createHash('sha256').update(JSON.stringify({ VERSION, game, trainers, colors: heroes.map(id => [id, Object.entries(looks.colors[id]).sort()]) }));
+    for (const group of models.values()) for (const model of group) {
       hash.update(model.pkx || model);
       if (model.textureIndices) hash.update(JSON.stringify(model.textureIndices));
       if (index) for (const texture of storyTextures(model)) {
@@ -175,11 +198,16 @@ function makeStoryPack(rom, game, looks, root, folders = []) {
     const temporary = `${at}.${crypto.randomBytes(4).toString('hex')}.tmp`;
     fs.mkdirSync(temporary, { recursive: true });
     let count = 0;
+    for (const { id, hues } of trainers) for (const { names, png: bytes } of trainerImages(models.get(id), hues, index)) {
+      for (const name of names) fs.writeFileSync(path.join(temporary, `${name}.png`), bytes);
+      count++;
+    }
+    // A player's own Customize settings take priority on a shared texture.
     for (const id of heroes) for (const { names, png: bytes } of heroImages(id, models.get(id), looks.colors[id], index)) {
       for (const name of names) fs.writeFileSync(path.join(temporary, `${name}.png`), bytes);
       count++;
     }
-    fs.writeFileSync(path.join(temporary, 'made.json'), JSON.stringify({ version: VERSION, game, heroes, textures: count }));
+    fs.writeFileSync(path.join(temporary, 'made.json'), JSON.stringify({ version: VERSION, game, heroes, trainers: trainers.map(row => row.id), textures: count }));
     fs.rmSync(at, { recursive: true, force: true });
     fs.renameSync(temporary, at);
     prune(root, key);

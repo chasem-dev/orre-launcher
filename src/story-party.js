@@ -96,7 +96,7 @@ function xdItem(item) {
 }
 
 // The party in the save of Pokémon XD the game would load (xd-save.js), as readStoryParty gives Colosseum's.
-function readXdParty(saveDir) {
+function readXdParty(saveDir, localPacks) {
   const file = path.join(saveDir, XD_SAVE);
   let data;
   try { data = fs.readFileSync(file); } catch (error) {
@@ -116,8 +116,8 @@ function readXdParty(saveDir) {
     if (member.shadow) { leftOut++; continue; }
     // in Colosseum's numbers, as the game's member lines carry them (host/mechanics.c colo_xd_species): the fourth
     // generation's 2 later in XD, past its own Bonsly and Munchlax
-    const species = speciesToColosseum('xd', member.species);
-    if (packSpecies(species)) { packsLeftOut++; continue; }
+    const species = member.species >= FIRST_PAST_GAP + 2 ? member.species - 2 : speciesToColosseum('xd', member.species);
+    if (!localPacks && packSpecies(species)) { packsLeftOut++; continue; }
     const moves = member.moves.map(([move, ups]) => [xdMove(move), ups]).map(([move, ups]) => (move ? [move, ups] : [0, 0]));
     members.push({ ...member, species, moves, item: xdItem(member.item), ...derived(member) });
   }
@@ -127,8 +127,10 @@ function readXdParty(saveDir) {
 // The party in the save the game would load, or null when there's no save yet. members are those that can battle;
 // leftOut counts the Shadow Pokémon that stay behind, packsLeftOut the Pokémon of Pokémon packs. gameId: whose save
 // (games.js), Colosseum's or XD's.
-function readStoryParty(saveDir, gameId = 'colosseum') {
-  if (gameId === 'xd') return readXdParty(saveDir);
+// Only local practice can use the player's own pack rows. The online
+// callers always keep the default and never transmit them to another game.
+function readStoryParty(saveDir, gameId = 'colosseum', { localPacks = false } = {}) {
+  if (gameId === 'xd') return readXdParty(saveDir, localPacks);
   const file = path.join(saveDir, SAVE);
   let data;
   try { data = fs.readFileSync(file); } catch (error) {
@@ -156,7 +158,7 @@ function readStoryParty(saveDir, gameId = 'colosseum') {
     const member = { ...readMember(plain, at), species: own.readUInt16BE(0), variant: forcedVariant(own, 0x135) };
     if (member.egg) continue;
     if (member.shadow) { leftOut++; continue; }
-    if (packSpecies(member.species)) { packsLeftOut++; continue; }
+    if (!localPacks && packSpecies(member.species)) { packsLeftOut++; continue; }
     members.push({ ...member, ...derived(member) });
   }
   return { trainer: String.fromCharCode(...trainer), members, leftOut, packsLeftOut, modified: fs.statSync(file).mtimeMs };

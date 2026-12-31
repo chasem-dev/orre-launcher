@@ -1,6 +1,17 @@
 {
   "beta": {
     "launcher": [
+      "Create and edit Pokémon packs under Packs, preview regular and shiny colors in 3D, and share a pack as a ZIP.",
+      "Add moves, abilities and Mega Evolutions with their own stones to your packs.",
+      "In the Story editor, set starters and gifts, edit dialogue, rename trainers and change how characters look in town and in battle.",
+      "Under NPCs, preview field and battle animations and use characters you imported on the Customize page.",
+      "Find Pokémon by type or appearance count, copy teams to rematches, randomize selected areas and undo the last batch.",
+      "Save teams under Presets and try out a trainer in a practice battle without changing your save.",
+      "Swap Shadow Pokémon, plan extra encounters and choose who takes each added Shadow Pokémon’s place after a snag.",
+      "Change moves, evolutions, experience curves and Mega types, then choose which rules to require or recommend when you share your story.",
+      "Under Chests, place one extra copy of a key item without moving the original.",
+      "Share and rate stories and packs in a folder you choose with friends.",
+      "Disc copy shows which edits fit on a new copy of your own GameCube disc image before you save it.",
       "Fixed Shadow Legacy and other XD adventures failing to set up with your own MSYS2 when its package list no longer includes SciPy and other required libraries.",
       "On Windows, the launcher now reinstalls its build tools once if Python keeps crashing while preparing XD.",
       "Choose where to install each Orre Expanded adventure and its build tools under Install location during setup.",
@@ -17,6 +28,14 @@
       "If Windows blocks the launcher from creating a backup folder in your home folder, it now backs up your saves in AppData before starting the game."
     ],
     "game": [
+      "Fixed edits to one trainer changing another trainer’s team in Colosseum.",
+      "Your story can change battle EXP, scent strength, catch rates and the size of each Shadow Pokémon’s Heart Gauge.",
+      "Colosseum stories can add up to 206 Shadow Pokémon, with the first 48 additions shown on the Snag List.",
+      "In XD, you can replace Hordel’s Shadow Togepi and trade the new Pokémon back after purification, even if it evolves.",
+      "Trainers can wait for an advantage or a drop in HP to Mega Evolve.",
+      "Use Bottle Caps from edited shops and chests to train one stat or all six without changing Hidden Power.",
+      "Pack Pokémon can use hidden abilities, custom moves and abilities, and new Mega Stones in battle.",
+      "Long Pokémon names from packs and later generations can now appear in full in battles and menus while your saved nicknames stay the same.",
       "Fixed an XD co-op crash when the other player reappeared after leaving a building in Gateon Port."
     ]
   },

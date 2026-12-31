@@ -90,3 +90,49 @@ test('XD: a character plays Michael\'s field clips at XD\'s numbers, with his Sn
   const battle = hsd.parseModel(colosseumPkx(made.battle.subarray(0, made.battle.length - 16)));
   assert.ok(battle.animations.length > hsd.parseModel(colosseumPkx(sources.wesBattleXd)).animations.length, 'Michael\'s snag clips added');
 });
+
+for (const [game, disc, fieldId, trainerId] of [['colosseum', rom, 252, 38], ['xd', xdRom, 6151, 50]]) {
+  test(`${game} field and battle imports use the gallery's motions and map look targets onto the new rig`,
+    { skip: !fs.existsSync(disc) || !fs.existsSync(glbFile) }, t => {
+      const store = require('../src/model-import-store'), story = require('../src/story-edits'), models = require('../src/story-models');
+      const { decodePng } = require('../src/pokemon-packs');
+      const glb = fs.readFileSync(glbFile);
+      const { pkx, info } = modelImport.convert(glb, { decodeImage: bytes => decodePng(Buffer.from(bytes), { maxSide: 8192 }) });
+      const userData = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'story-imports-'));
+      t.after(() => fs.rmSync(userData, { recursive: true, force: true }));
+      const { id } = store.save(userData, { label: 'Gallery sample', glb, pkx, info });
+      const options = { userData, game, rom: disc }, file = path.join(userData, 'story.bin');
+      const data = story.readStoryData(disc);
+      const version = story.normalizeVersion({ localModels: { ['field:' + fieldId]: id, ['battle:' + trainerId]: id } }, data);
+      const requests = models.requests(data, version);
+      assert.deepEqual(models.write(options, { file, requests }), { count: 2, errors: [] });
+      const bytes = fs.readFileSync(file);
+      assert.equal(bytes.toString('ascii', 0, 4), 'SCM1');
+      let cursor = 4;
+      for (const request of requests) {
+        const { trainer } = request;
+        const raw = models.preview(options, request);
+        const length = bytes.readUInt32BE(cursor + 4);
+        const model = hsd.parseModel(raw);
+        assert.ok(model.animations.length);
+        if (trainer.entry) {
+          assert.equal(bytes.readUInt32BE(cursor), trainer.entry);
+          assert.equal(bytes[cursor + 8], 0);
+          const mapped = bytes.subarray(cursor + 72, cursor + 200);
+          assert.ok(mapped.some(joint => joint !== 255));
+          assert.ok(mapped.every(joint => joint === 255 || (joint >= 2 && joint < model.joints.length)));
+          assert.deepEqual(bytes.subarray(cursor + 200, cursor + 200 + length), raw.subarray(0x40));
+          assert.equal(model.animations.length, data.npcs.find(row => row.id === fieldId).motions);
+        } else {
+          assert.equal(bytes.toString('ascii', cursor + 8, cursor + 8 + trainer.file.length), trainer.file);
+          const battle = bytes.subarray(cursor + 200, cursor + 200 + length);
+          assert.deepEqual(game === 'xd' ? require('../src/xd-disc').colosseumPkx(battle) : battle, raw);
+        }
+        cursor += 200 + length;
+      }
+      assert.equal(cursor, bytes.length);
+      store.remove(userData, id);
+      assert.equal(models.write(options, { file, requests }).count, 0, 'a deleted import cannot be reused from cache');
+      assert.ok(!fs.existsSync(file) && !fs.existsSync(file + '.tmp'));
+    });
+}

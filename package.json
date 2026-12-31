@@ -40,6 +40,7 @@
           "install-textures.py",
           "port-launcher.patch",
           "port-launcher-libc.patch",
+          "port-story-editor.patch",
           "3ds2pkx/**/*"
         ]
       }

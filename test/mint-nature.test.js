@@ -77,3 +77,19 @@ test('a look the games take from the personality is sent as a forced one', () =>
 test('a size kept with a minted Pokémon goes to the battle as it is', () => {
   assert.equal(battleMember({ species: 25, rnd: RND, trainer: 1, nature: ADAMANT, variant: null, size: 164 }).size, 164);
 });
+
+test('Hyper Training changes calculated IVs only and coexists with every mint', () => {
+  const ivs = [13, 14, 15, 16, 17, 18];
+  for (let mask = 1; mask <= 63; mask++) {
+    for (let nature = -1; nature < 25; nature++) {
+      const mint = nature < 0 ? null : nature;
+      const word = mints.mintWord(mint, mask);
+      assert.equal(mints.training(word), mask);
+      assert.equal(mints.mintedNature(word), mint);
+      assert.equal(mints.natureOf(RND, word), mint ?? BRAVE);
+    }
+    assert.deepEqual(mints.effectiveIvs(ivs, mask), ivs.map((iv, k) => mask & (1 << k) ? 31 : iv));
+  }
+  assert.deepEqual(ivs, [13, 14, 15, 16, 17, 18]);
+  for (const invalid of [0, 0x4d03, 0xffff, 0xd01f, 0xd03e]) assert.equal(mints.training(invalid), 0);
+});

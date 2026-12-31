@@ -1,0 +1,2687 @@
+diff --git a/host/cheathooks.c b/host/cheathooks.c
+--- a/host/cheathooks.c
++++ b/host/cheathooks.c
+@@ -133,8 +133,12 @@
+ void __wrap_pokemonAddDpFormPokemonDpFilterId(gptr pokemon, u16 item, u16 filter)
+ {
+     const u32 times = pokemon ? (u32)colo_cheat_times(CHEAT_PURIFY) : 1;
+-    const s32 before = times > 1 ? (s32)pokemonGetStatus(pokemon, 0, 0xC5, 0) : 0;
++    extern u32 colo_story_scent(u32 item);
++    const s32 points = filter == 4 && pokemon ? (s32)colo_story_scent(item) : 0;
++    const s32 before = times > 1 || points ? (s32)pokemonGetStatus(pokemon, 0, 0xC5, 0) : 0;
+     __real_pokemonAddDpFormPokemonDpFilterId(pokemon, item, filter);
++    if (points && before > 0 && (s32)pokemonGetStatus(pokemon, 0, 0xC5, 0) < before)
++        pokemonSetStatus(pokemon, 0, 0xC5, 0, before > points ? (u32)(before - points) : 0);
+     if (times <= 1) return;
+     const s32 after = (s32)pokemonGetStatus(pokemon, 0, 0xC5, 0);
+     if (after >= before) return;
+diff --git a/host/gameplay.c b/host/gameplay.c
+--- a/host/gameplay.c
++++ b/host/gameplay.c
+@@ -150,6 +150,7 @@
+  * holds none), fp its battle Pokemon. 0 leaves it out of this pass. */
+ u32 colo_exp_all_gain(u32 game, u32 each, s32 battled, u32 held, s32 pass, s32 slot, gptr fp)
+ {
++    extern u32 colo_story_experience(u32 gain);
+     u32 gain = game;
+     if (exp_all_on()) {
+         gain = 0;
+@@ -170,9 +171,10 @@
+             }
+             if (!was_noted(fp)) gain = 0;
+             if (gain) current_fp = fp;
+-            return gain;
++            return colo_story_experience(gain);
+         }
+     }
++    gain = colo_story_experience(gain);
+     if (exp_log() && (gain || !exp_all_on()))
+         colo_log("exp all %d%%: party %d %s%s: game's %u, gets %u (each that battled %u)\n", exp_all_share(), (int)slot,
+                  battled ? "battled" : "bench", held ? " holding EXP. SHARE" : "", game, gain, each);
+diff --git a/host/gen4.c b/host/gen4.c
+--- a/host/gen4.c
++++ b/host/gen4.c
+@@ -1326,6 +1326,8 @@
+     return power;
+ }
+
++#include "pack-abilities.inc"
++
+ /* A later generation's move under the game's own rules, whose damage (wsCmd05, XD's WS_DAMAGE_CALC) is by the power in
+  * the move's row or the one its script set (power, 0 for none): the moves whose power is worked out (Heat Crash, Gyro
+  * Ball, Fling) have 1 there, or their least, and hit for next to nothing (GitHub issue 623). The game's own moves, and
+@@ -1336,17 +1338,17 @@
+ #if !COLO_XD
+     if (shadow_sky() && (shadow_number(move) || move == 311)) {
+         if (!power) power = wazaGetStatus(0, move, 7, 0) & 0xffff;
+-        return move == 311 ? power * 2 : power * 3 / 2;
+-    }
+-    if (shadow_number(move)) return power;
++        return pack_power(attacker, defender, move, move == 311 ? power * 2 : power * 3 / 2);
++    }
++    if (shadow_number(move)) return pack_power(attacker, defender, move, power);
+ #endif
+-    if (colo_gen4_rules() || move < 355 + NEW_MOVE || !attacker || !defender) return power;
++    if (colo_gen4_rules() || move < 355 + NEW_MOVE || !attacker || !defender) return pack_power(attacker, defender, move, power);
+     u32 own = power ? power : wazaGetStatus(0, move, 7, 0) & 0xFFFF;
+     if (!own) return power;
+     if (g4.move_power) own = g4.move_power;   /* Natural Gift's Berry, Fling's item */
+     own = colo_gen4_move_power(attacker, defender, move, own);
+     if (logging()) colo_log("gen4: move %u's power %u (the game's rules)\n", move, own);
+-    return own;
++    return pack_power(attacker, defender, move, own);
+ }
+
+ /* Judgment's type: its holder's plate's (Platinum's BATTLE_EFFECT_JUDGEMENT) */
+@@ -1548,6 +1550,7 @@
+     u32 category = g7_category(attacker_out, move, colo_move_category(move, type) & 0xFF);
+     if (category != PHYSICAL && category != SPECIAL) return 0;
+     if (a.ability == AB_NORMALIZE) type = TYPE_NORMAL;
++    if (custom_count) power = ability_power(d.ability, 1, type, category, ability_power(a.ability, 0, type, category, power));
+     if (colo_mechanic(M_DAMAGE)) return calc6(&a, &d, defender_side, move, power, type, crit, power_mul);
+     u32 movepower = power * power_mul / 10;
+     if (crit == 2 && a.ability == AB_SNIPER) crit = 3;
+@@ -1928,6 +1931,7 @@
+ enum { MSG_GROUP = TM_GROUP, ITEM_GROUP = ITEM_TEXT_GROUP };   /* the port's text; its added items' names and descriptions (their own font) */
+ #define MSG(key) ((u32)MSG_GROUP << 20 | (u32)(key))
+ #define ITEM_MSG(key) ((u32)ITEM_GROUP << 20 | (u32)(key))
++#include "pack-megas.inc"
+
+ /* the battle script's battlers (fightTargetGetPtr) */
+ enum { B_ATTACKER = 17, B_DEFENDER = 18, B_SCRIPT = 21 };
+@@ -4055,6 +4059,16 @@
+ gptr colo_gen4_ability_row(u16 ability)
+ {
+     static gptr rows;
++    if (ability >= CUSTOM_FIRST && ability - CUSTOM_FIRST < custom_count) {
++        static gptr extra;
++        extern gptr colo_low_alloc(u32 size);
++        if (!extra) extra = colo_low_alloc(custom_count * ABILITY_ROW);
++        if (!extra) return 0;
++        u32 i = ability - CUSTOM_FIRST;
++        gptr row = extra + i * ABILITY_ROW;
++        wr32(row, 0); wr32(row + 4, MSG(CUSTOM_NAME + 2 * i)); wr32(row + 8, MSG(CUSTOM_NAME + 2 * i + 1));
++        return row;
++    }
+     if (ability < FIRST_NEW_ABILITY || ability >= ABILITY_END || !colo_gen4_rules()) return 0;
+     if (!rows) {
+         extern gptr colo_low_alloc(u32 size);
+@@ -4497,6 +4511,26 @@
+ #if COLO_XD   /* the table's number for one of XD's (g4_item) */
+     if (number >= FIRST_NEW_ITEM) { if (number < GAME_NEW_ITEM) return 0; number = (u16)(number - (GAME_NEW_ITEM - FIRST_NEW_ITEM)); }
+ #endif
++    /* Two bag items reserved immediately below the pack stones. Borrow a mint's
++     * use flags and keep a distinct row per item, including edited prices. */
++    if (number == 910 || number == 911) {
++        static gptr caps[2];
++        u32 i = number - 910;
++        if (!caps[i]) {
++            extern gptr colo_low_alloc(u32 size);
++            gptr like = itemDataBiosGetPtr((u16)(G6_FIRST_MINT + GAME_NEW_ITEM - FIRST_NEW_ITEM));
++            if (!like) return 0;
++            gptr row = colo_low_alloc(0x28);
++            if (!row) return 0;
++            memcpy(G(row), G(like), 0x28);
++            wr16(row + 6, i ? 50000 : 10000); wr16(row + 8, 0);
++            wr32(row + 0x10, ITEM_MSG(0x4F000 + i)); wr32(row + 0x14, ITEM_MSG(0x5F000 + i));
++            caps[i] = row;
++        }
++        return caps[i];
++    }
++    const int custom = mega_index(number);
++    if (custom >= 0) return stone_row(custom);
+     const G4Item* rowless = number < FIRST_NEW_ITEM ? g4_item(number) : 0;
+     if (rowless && rowless->new_index < NEW_ITEMS) rowless = 0;
+     int gen6 = number >= G6_FIRST_ITEM && number < G6_FIRST_ITEM + G6_NEW_ITEMS;   /* (generation 6's, with M_ITEMS) */
+@@ -6866,6 +6900,11 @@
+     EFFORT_BERRY_MESSAGES
+     G6_MINT_TEXTS
+     MINT_MESSAGES
++    { 0x4F000, "BOTTLE CAP" }, { 0x5F000, "Hyper Train one{00}stat to its full{00}potential." },
++    { 0x4F001, "GOLD BOTTLE CAP" }, { 0x5F001, "Hyper Train all{00}six stats to their{00}full potential." },
++    { 0x6F000, "HP" }, { 0x6F001, "ATTACK" }, { 0x6F002, "DEFENSE" },
++    { 0x6F003, "SP. ATK" }, { 0x6F004, "SP. DEF" }, { 0x6F005, "SPEED" },
++    { 0x6F006, "{32} completed Hyper Training!{03}" },
+     G6_Z_MESSAGES
+     G6_Z_NAME_TEXTS
+     G6_MOVE_TEXTS
+@@ -6921,9 +6960,11 @@
+         for (; j > 0 && texts[order[j - 1]].key > texts[i].key; j--) order[j] = order[j - 1];
+         order[j] = i;
+     }
++    u32 extra = items ? nmega_pack * 2 : custom_count * 2 + nmega_pack;
++    for (u32 i = 0; i < extra; i++) size += 10 + (u32)strlen(pack_message(items, i)) * 2;
+     gptr g = colo_low_alloc(size);
+-    wr16(g, items ? ITEM_GROUP : MSG_GROUP); wr16(g + 4, (u16)n);
+-    u32 at = 0x10 + n * 8;
++    wr16(g, items ? ITEM_GROUP : MSG_GROUP); wr16(g + 4, (u16)(n + extra));
++    u32 at = 0x10 + (n + extra) * 8;
+     for (u32 k = 0; k < n; k++) {
+         u32 i = order[k];
+         wr32(g + 0x10 + k * 8, texts[i].key); wr32(g + 0x14 + k * 8, at);
+@@ -6949,6 +6990,13 @@
+         }
+         wr8(g + at, 0); wr8(g + at + 1, 0); at += 2;
+     }
++    /* These keys follow every built-in key and retain the sort order. */
++    for (u32 i = 0; i < extra; i++) {
++        wr32(g + 0x10 + (n + i) * 8, CUSTOM_NAME + i);
++        wr32(g + 0x14 + (n + i) * 8, at);
++        for (const char* c = pack_message(items, i); *c; c++, at += 2) wr16(g + at, (u8)*c);
++        wr16(g + at, 0); at += 2;
++    }
+     return g;
+ }
+
+@@ -6972,7 +7020,13 @@
+ }
+ /* whether an item is a mint: the bag's and the item code's checks of an item number let these past the game's count under
+  * any rules (patches/series/943-mint-items.patch, series-xd/943-xd-mint-items.patch), and a chest's (host/storyedits.c) */
+-int colo_mint_item(u32 item) { return colo_gen4_mint_nature(item) >= 0; }
++int colo_cap_kind(u32 item)
++{
++    u32 i = item - (910 + GAME_NEW_ITEM - FIRST_NEW_ITEM);
++    return i < 2 ? (int)i : -1;
++}
++u32 colo_cap_message(u32 k) { return MSG(0x6F000 + k); }
++int colo_mint_item(u32 item) { return colo_gen4_mint_nature(item) >= 0 || colo_cap_kind(item) >= 0 || colo_pack_stone(item); }
+ u32 colo_gen4_mint_message(void) { return MSG(M_MINT_CHANGED); }
+ /* the mints' numbers in this game, in their table's order, into out (room for `room`): how many */
+ u32 colo_gen4_mint_items(u16* out, u32 room)
+diff --git a/host/gen6_abilities.inc b/host/gen6_abilities.inc
+--- a/host/gen6_abilities.inc
++++ b/host/gen6_abilities.inc
+@@ -990,6 +990,8 @@
+ static u32 g6_stat_from(gptr pokemon, u32 level, u32 base, u32 k)
+ {
+     u32 iv = pokemonGetStatus(pokemon, 0, 0x93 + k, 0) & 0xFF, ev = pokemonGetStatus(pokemon, 0, 0x8D + k, 0) & 0xFF;
++    extern u32 colo_trained_iv(void*, u32, u32);
++    iv = colo_trained_iv(G(pokemon), k, iv);
+     u32 nature = pokemonGetStatus(pokemon, 0, 0xBF, 0) & 0xFF;   /* (a mint's, or its personality's: host/mints.c) */
+     static const u8 by_nature[6] = { 0xFF, 0, 1, 3, 4, 2 };   /* HP Atk Def SpA SpD Spe as the natures order them: Atk Def Spe SpA SpD */
+     u32 stat = (2 * base + iv + ev / 4) * level / 100 + 5, up = nature / 5, down = nature % 5;
+@@ -1086,6 +1088,7 @@
+ {
+     u32 n = g6_item_number(item);
+     if (!from || !item) return 0;
++    if (nmega_pack && mega_for(n, figthOutPokemonGetPokemonDataId(from) & 0xFFFF)) return 1;
+     /* a Mega Stone on the Pokemon it's for, the Red Orb on Groudon, the Blue Orb on Kyogre (their onTakeItem) */
+     if (n >= G6_FIRST_MEGA_ITEM && n < G6_FIRST_MEGA_ITEM + G6_MEGA_ITEMS && g6_mega_items[n - G6_FIRST_MEGA_ITEM].national == g6m_national_of(figthOutPokemonGetPokemonDataId(from)))
+         return 1;
+diff --git a/host/gen6_mega.inc b/host/gen6_mega.inc
+--- a/host/gen6_mega.inc
++++ b/host/gen6_mega.inc
+@@ -27,7 +27,22 @@
+  * (colo_gen6_pokemon_model, the game's pokemonCreateSequence). Where the launcher made no model of that form, the
+  * Pokemon looks as it did. */
+
+-static const G6Mega* g6m_entry(u32 i) { return i && i <= G6_MEGAS ? &g6_megas[i - 1] : 0; }
++static const G6Mega* g6m_entry(u32 i)
++{
++    if (!i || i > G6_MEGAS + nmega_pack) return NULL;
++    if (i > G6_MEGAS) return &mega_pack[i - G6_MEGAS - 1].form;
++    const G6Mega* edit = mega_edited + i - 1;
++    if (edit->national && (colo_types_on() || (edit->types[0] != 18 && edit->types[1] != 18))) return edit;
++    return &g6_megas[i - 1];
++}
++static u32 g6m_model_id(const G6Mega* m, u32 species)
++{
++    for (u32 i = 0; i < nmega_pack; i++) if (m == &mega_pack[i].form) {
++        gptr table = rd32(COLO_XD ? 0x804EA638u : 0x80478F94u);
++        return table ? rd32(table + mega_pack[i].target * (COLO_XD ? 0x124 : 0x11C) + 0x2C) : 0;
++    }
++    return colo_pack_form_model(species, m->form);
++}
+ static u32 g6m_national_of(u32 species) { return pokemonGetStatus(0, species & 0xFFFF, 0x65, 0) & 0xFFFF; }
+ static u32 g6m_national(gptr out) { return out ? g6m_national_of(figthOutPokemonGetPokemonDataId(out)) : 0; }
+ static int g6m_on(void) { return colo_gen4_rules() && colo_mechanic(M_MEGA); }
+@@ -62,6 +77,10 @@
+ {
+     if (!out) return 0;
+     u32 national = g6m_national(out), item = g6m_item(out);
++    if (!primal && nmega_pack) {
++        u32 added = mega_for(item, figthOutPokemonGetPokemonDataId(out) & 0xFFFF);
++        if (added) return added;
++    }
+     gptr pokemon = fightOutPokemonGetPokemonPtr(out);
+     for (u32 i = 0; i < G6_MEGAS; i++) {
+         const G6Mega* m = &g6_megas[i];
+@@ -88,6 +107,38 @@
+     gptr trainer = g6m_trainer(out);
+     if (!trainer || g6m_used(trainer)) return 0;
+     return g6m_form_for(out, 0);
++}
++
++/* A Story trainer can wait for low HP, a super effective attack, or hold the
++ * stone in reserve. Score each live foe with the active chart, as Anticipation
++ * does. Don't claim a weakness for a status move or one that's out of PP. */
++static int g6m_story_ready(gptr out)
++{
++    extern u32 colo_story_mega_timing(gptr pokemon);
++    gptr p = fightOutPokemonGetPokemonPtr(out);
++    u32 timing = colo_story_mega_timing(p);
++    if (!timing) return 1;
++    if (logging()) colo_log("story edits: Mega timing %u, HP %u/%u\n", timing,
++                            pokemonGetStatus(p, 0, 0x83, 0) & 0xFFFF, pokemonGetStatus(p, 0, 0x87, 0) & 0xFFFF);
++    if (timing < 100)
++        return (pokemonGetStatus(p, 0, 0x83, 0) & 0xFFFF) * 100 <= timing * (pokemonGetStatus(p, 0, 0x87, 0) & 0xFFFF);
++    if (timing != 100) return 0;
++    Battler a; read_battler(out, &a);
++    gptr foes[2]; int n = enemies_of(out, foes);
++    for (int i = 0; i < n && i < 2; i++) {
++        if (!foes[i] || !alive(foes[i])) continue;
++        Battler d; read_battler(foes[i], &d);
++        for (u32 slot = 0; slot < 4; slot++) {
++            u32 move = pokemonGetStatus(p, 0, 0x7F, slot) & 0xFFFF;
++            if (!move || !(pokemonGetStatus(p, 0, 0x80, slot) & 0xFF)) continue;
++            u32 power = wazaGetStatus(0, move, 7, 0) & 0xFFFF, effect;
++            if (!power) continue;
++            u32 type = a.ability == AB_NORMALIZE ? TYPE_NORMAL : wazaGetStatus(0, move, 3, 0) & 0xFF;
++            type_chart(&a, &d, move, type, power, 0, &effect);
++            if (effect > 4) return 1;
++        }
++    }
++    return 0;
+ }
+
+ /* ---- what the form changes: types and ability as it comes in or changes, stats, weight, model ---- */
+@@ -140,7 +191,11 @@
+ #endif
+
+ static int g6m_announcing;   /* 1 while M6M_EVOLVED / M6M_PRIMAL prints so "[0x4B] has Mega Evolved into [0xD]!" keeps the base name for [0x4B] */
+-static gptr g6m_mega_game_name(u32 i) { return i && i <= G6_MEGAS ? GSmsgGetGSchar(MSG(M6M_NAME + i - 1)) : 0; }
++static gptr g6m_mega_game_name(u32 i)
++{
++    if (!g6m_entry(i)) return 0;
++    return GSmsgGetGSchar(MSG(i <= G6_MEGAS ? M6M_NAME + i - 1 : CUSTOM_NAME + custom_count * 2 + i - G6_MEGAS - 1));
++}
+
+ /* Resolve the active form (3DS form number | FORM_FEMALE, or 0) and optional form display name (*out_name) for a
+  * Pokemon (with optional FightOutPokemon `out`). Checks Illusion, Mega/Primal, Gen 4/5/6 battle forms, forced Variant,
+@@ -377,7 +432,7 @@
+ static u32 g6m_model(gptr out, u32 species, u32 model)
+ {
+     const G6Mega* m = g6m_of(out);
+-    u32 form = m ? colo_pack_form_model(species & 0xFFFF, m->form) : 0;
++    u32 form = m ? g6m_model_id(m, species & 0xFFFF) : 0;
+     return form ? form : model;
+ }
+ /* The model the game makes for a Pokemon as it comes out (pokemonCreateSequence: patches/series/296, series-xd/511):
+@@ -398,7 +453,7 @@
+         for (int i = 0; i < SLOTS; i++) if (g4.b[i].out && fightOutPokemonGetPokemonPtr(g4.b[i].out) == pokemon) slot = 1;
+         G6Mon* mon = slot ? g6mon_of_copy(pokemon, 0) : 0;
+         const G6Mega* m = mon ? g6m_entry(mon->mega) : g6m_of_pokemon(pokemon);
+-        u32 form = m ? colo_pack_form_model(species & 0xFFFF, m->form) : 0;
++        u32 form = m ? g6m_model_id(m, species & 0xFFFF) : 0;
+         if (m && logging()) colo_log("gen6: mega: %08x %s as form %u (model %x)\n", pokemon, slot ? "comes out" : "is shown", m->form, form);
+         if (form) return form;
+     }
+@@ -599,7 +654,7 @@
+     if (out) {
+         g6m_refresh_hud(out);
+         const G6Mon* mon = g6mon(out);
+-        if (mon && mon->mega) msgctrlSetValue(0xD, GSmsgGetGSchar(MSG(M6M_NAME + mon->mega - 1)));
++        if (mon && mon->mega) msgctrlSetValue(0xD, g6m_mega_game_name(mon->mega));
+     }
+     pc_set(pc + 2);
+ }
+@@ -651,7 +706,7 @@
+     /* The 3DS form's extra section plays once, then the sequence's own callback resumes idle.
+      * Older conversions have only the standard sections. Leave those models in their idle. */
+     int motion = 0;
+-    if (colo_pack_form_model(species, m->form)) {
++    if (m->form && colo_pack_form_model(species, m->form)) {
+ #if COLO_XD
+         /* ModelSequence::Load stores the section count in m_modelID. */
+         if (rd32(owner + 8) == 1 && rd8(owner + 0x51) == MEGA_REVEAL_SLOT + 1) {
+@@ -779,7 +834,7 @@
+     build_scripts();
+     gptr was = fightFloorGetStatus(0, 0, 0x4B, 0);
+     fightFloorSetStatus(0, 0, 0x4B, 0, out);
+-    msgctrlSetValue(0xD, GSmsgGetGSchar(MSG(M6M_NAME + i - 1)));
++    msgctrlSetValue(0xD, g6m_mega_game_name(i));
+     g6m_announcing = 1;
+     run(s6m_change[m->item == G6_ULTRA_ITEM ? 2 : m->primal]);
+     g6m_announcing = 0;
+@@ -1053,7 +1108,7 @@
+ {
+     G6Volatile* v = out && g6m_on() ? g6vol(out) : 0;
+     if (!v) return;
+-    v->mega_wanted = move && (v->mega_armed || auto_mega) && g6m_can(out);
++    v->mega_wanted = move && g6m_can(out) && (v->mega_armed || (auto_mega && g6m_story_ready(out)));
+     if (move) v->mega_armed = 0;   /* (XD notes a move's plain action before the move itself: only the move's takes it) */
+     if (v->mega_wanted && logging()) colo_log("gen6: mega: %08x will Mega Evolve\n", out);
+ }
+diff --git a/host/gifttext.c b/host/gifttext.c
+--- a/host/gifttext.c
++++ b/host/gifttext.c
+@@ -31,6 +31,7 @@
+ typedef struct { u16 gift, species; u32 keys[24]; } GiftLines;
+ #if COLO_XD
+ static const GiftLines GIFT_LINES[] = {
++    { 7, 175, { 0xA42F, 0xA433, 0xA435, 0xA436 } },   /* Hordel's Shadow gift */
+     { 8, 239, { 0xA438, 0xA43B, 0xA43C, 0xA43E, 0xA443 } },   /* Elekid: Hordel (S1_shop_1F) */
+     { 12, 152, { 0x7A49 } },   /* Chikorita, Cyndaquil and Totodile: Mt. Battle's choice (D2_crater_colo) */
+     { 13, 155, { 0x7A4A } },
+diff --git a/host/hdmodels.c b/host/hdmodels.c
+--- a/host/hdmodels.c
++++ b/host/hdmodels.c
+@@ -947,6 +947,11 @@
+ extern int colo_player_vehicle_archive(const char* archive);   /* player.c: the rides with the hero on them */
+ extern u8* colo_player_vehicle(const char* archive, u32 id, u32* n);
+
++extern int colo_story_has_model(const char* name);
++extern u8* colo_story_model(const char* name, u32 id, u32* resource, u32* length);
++extern u32 colo_story_person(u32 id);
++extern u8* colo_people_model(u32 id, u32* out_n);
++
+ /* An archive as it is, with the entries of the models above (hd), of a language pack's members (language.c), of an
+  * online player's hero (look: the archive's battle model, online.c), of an imported character's models and of the
+  * rides with the hero on them (player.c) pointing past its end, and a trailer there */
+@@ -960,9 +965,11 @@
+     u8* look = colo_online_look(name, &look_n);
+     if (!look) look = colo_player_snag(name, &look_n);   /* player.c: a hero's battle model with Wes's snag motions */
+     if (!look) look = colo_player_model_battle(name, &look_n);   /* player.c: an imported character's battle model */
++    if (!look) look = colo_story_model(name, 0, NULL, &look_n);
+     u32 count = fsys_count(f, n), head_n = n, tail_n = 0, tail_cap = 0; int done = 0, from_pack = 0;
+     u8* tail = NULL;
+     u8* patched = NULL;
++    const int people = colo_story_person(0) || colo_story_has_model(NULL);
+     for (u32 k = 0; k < count; k++) {
+         u32 e = fsys_at(f, n, k);
+         if (!e) break;
+@@ -980,6 +987,13 @@
+         u32 mine_n = 0;
+         u8* mine = lang ? NULL : colo_player_model_field(name, be32p(f + e), &mine_n);   /* player.c: an imported character */
+         if (!lang && !mine) mine = colo_player_vehicle(name, be32p(f + e), &mine_n);       /* player.c: a ride with the hero on it */
++        /* Rooms have their own copies. Resolve those and the central
++         * archive against the same original data, never a prior swap. */
++        if (people && !lang && !mine && (be32p(f + e) & 0xFFFF) == 0x0400) {
++            const u32 id = be32p(f + e), other = colo_story_person(id);
++            mine = colo_story_model(NULL, other, NULL, &mine_n);
++            if (!mine && other != id) mine = colo_people_model(other, &mine_n);
++        }
+         if (lang) { own = colo_lzss_write(lang, lang_n, &stored_n); stored = own; size = lang_n; free(lang); from_pack++; }
+         else if (mine) { own = colo_lzss_write(mine, mine_n, &stored_n); stored = own; size = mine_n; free(mine); }
+         else if (look) {
+@@ -1034,8 +1048,14 @@
+  * (host/coop.c opens split-screen co-op's player 2 from it); NULL when the disc has no such entry */
+ u8* colo_people_model(u32 id, u32* out_n)
+ {
+-    u32 n = 0, raw_n = 0;
+-    u8* f = read_disc_file("people_archive.fsys", &n);
++    /* Keep one compressed copy for the duration of an edited story,
++     * even if the same model is needed in several rooms. */
++    static u8* catalog;
++    static u32 catalog_n;
++    const int keep = colo_story_person(0) != 0;
++    if (keep && !catalog) catalog = read_disc_file("people_archive.fsys", &catalog_n);
++    u32 n = catalog_n, raw_n = 0;
++    u8* f = keep ? catalog : read_disc_file("people_archive.fsys", &n);
+     u8* raw = NULL;
+     if (!f) return NULL;
+     u32 count = fsys_count(f, n);
+@@ -1044,7 +1064,7 @@
+         if (!e) break;
+         if (be32p(f + e) == id) raw = fsys_read(f, n, e, &raw_n);
+     }
+-    free(f);
++    if (!keep) free(f);
+     if (!raw) return NULL;
+     const char* off = getenv("COLO_HD_MODELS");
+     const HdModel* h = off && !strcmp(off, "0") ? NULL : hd_model(id);
+@@ -1108,6 +1128,7 @@
+     if (len < 5 || strcmp(name + len - 5, ".fsys")) return;
+     int hd = !off && strncmp(name, "pkx_", 4) && strncmp(name, "wzx_", 4);
+     if (hd || colo_language_archive(name) || colo_online_look_archive(name) || colo_player_snag_archive(name) || colo_player_model_archive(name) ||
+-        colo_player_vehicle_archive(name))
++        colo_player_vehicle_archive(name) || colo_story_has_model(name) ||
++        (strncmp(name, "pkx_", 4) && strncmp(name, "wzx_", 4) && (colo_story_person(0) || colo_story_has_model(NULL))))
+         prepare_archive(entry, name, hd);
+ }
+diff --git a/host/language.c b/host/language.c
+--- a/host/language.c
++++ b/host/language.c
+@@ -113,7 +113,9 @@
+ static u8* read_file(const char* name, u32* n)
+ {
+     char path[1200];
+-    snprintf(path, sizeof path, "%s/%s", dir, name);
++    const char* story = !strcmp(name, "text.txt") ? getenv("COLO_STORY_TEXT") : NULL;
++    if (story && *story) snprintf(path, sizeof path, "%s", story);
++    else snprintf(path, sizeof path, "%s/%s", dir, name);
+     FILE* f = fopen(path, "rb");
+     if (!f) return NULL;
+     fseek(f, 0, SEEK_END);
+diff --git a/host/mechanics.c b/host/mechanics.c
+--- a/host/mechanics.c
++++ b/host/mechanics.c
+@@ -136,6 +136,9 @@
+ #include "shadowmoves.h"
+ u32 colo_move_category(u32 move, u32 type)
+ {
++    extern u32 colo_story_category(u32 move);
++    u32 override = colo_story_category(move & 0xFFFF);
++    if (override) return override;
+ #if COLO_XD
+     extern u8 zokuseiBiosGetWazaKind(u32 type);
+     extern u8 waza_GetZokuseiKindData(u32 move);   /* (a Shadow move's own) */
+diff --git a/host/mints.c b/host/mints.c
+--- a/host/mints.c
++++ b/host/mints.c
+@@ -83,26 +83,82 @@
+
+ /* ---- the nature it gives ---- */
+
++/* The existing 'M' + nature word remains valid. Hyper Training records a
++ * six-stat mask and a five-bit nature (31 = original) in that same spare
++ * word. It never edits the six inherited IVs or the personality. */
++static u32 training_mask(u32 word)
++{
++    u32 nature = word & 31;
++    return (word & 0xF800) == 0xD000 && (nature < NATURES || nature == 31) ? (word >> 5) & 63 : 0;
++}
++static u32 minted(u32 word)
++{
++    if (training_mask(word)) return word & 31;
++    return word >> 8 == MINT_MARK && (word & 0xFF) < NATURES ? word & 0xFF : 31;
++}
++u32 colo_trained_iv(void* pokemon_p, u32 k, u32 original)
++{
++    gptr p = GA(pokemon_p);
++    return p && k < 6 && (training_mask(rd16(p + MINT_AT)) & (1u << k)) ? 31 : original;
++}
++
+ /* A Pokemon's nature: the one a mint gave it, else `natural`, its personality's (each game's nature lookup asks) */
+ u32 colo_pokemon_nature(void* pokemon_p, u32 natural)
+ {
+     const gptr pokemon = GA(pokemon_p);
+     const u32 mark = pokemon ? rd16(pokemon + MINT_AT) : 0;
+-    return mark >> 8 == MINT_MARK && (mark & 0xFF) < NATURES ? mark & 0xFF : natural;
++    return minted(mark) < NATURES ? minted(mark) : natural;
+ }
+
+ /* a new Pokemon: no mint's nature (host/species.c colo_new_pokemon) */
+ void colo_mint_forget(gptr pokemon)
+ {
+-    if (pokemon && rd16(pokemon + MINT_AT) >> 8 == MINT_MARK) wr16(pokemon + MINT_AT, 0);
++    if (pokemon && (rd16(pokemon + MINT_AT) >> 8 == MINT_MARK || training_mask(rd16(pokemon + MINT_AT)))) wr16(pokemon + MINT_AT, 0);
+ }
+
+ /* ---- using one ---- */
++
++extern int colo_cap_kind(u32 item);
++extern u32 colo_cap_message(u32 k);
++extern u32 menuSubOpenSelect(u8 style, gptr texts, u32 count, s32 x, s32 y, u32 cursor);
++
++static s32 use_cap(u32 item, int gold)
++{
++    s32 slot;
++    const gptr p = colo_bag_pick(item, &slot);
++    colo_bag_close(slot);
++    if (!p) return 1;
++    u32 word = rd16(p + MINT_AT), mask = training_mask(word), eligible = 0;
++    u32 stats[6], n = 0;
++    for (u32 k = 0; k < 6; k++) {
++        if ((mask & (1u << k)) || (pokemonGetStatus(p, 0, 0x93 + k, 0) & 0xFF) >= 31) continue;
++        eligible |= 1u << k;
++        stats[n++] = k;
++    }
++    if (!n) { colo_bag_no_effect(); return 1; }
++    if (!gold) {
++        static gptr list;
++        if (!list) list = colo_low_alloc(6 * 4);
++        if (!list) return 1;
++        for (u32 i = 0; i < n; i++) wr32(list + i * 4, colo_cap_message(stats[i]));
++        u32 i = menuSubOpenSelect(1, list, n, 72, 88, 0);
++        if (i >= n) return 1;
++        eligible = 1u << stats[i];
++    }
++    wr16(p + MINT_AT, (u16)(0xD000 | ((mask | eligible) << 5) | minted(word)));
++    pokemonResetBasisStatus(p);
++    if (logging()) colo_log("Hyper Training: party %d, item %u, mask %02x, HP IV %u, max HP %u\n", slot, item,
++                            mask | eligible, pokemonGetStatus(p, 0, 0x93, 0) & 255, pokemonGetStatus(p, 0, 0x87, 0) & 65535);
++    colo_bag_tell(colo_cap_message(6), p, 0);
++    return 0;
++}
+
+ /* A mint used on a party Pokemon (host/bagparty.c colo_bag_item_use asks): 0 when it was used (one to take from
+  * the bag), 1 when not; -1 for an item that isn't a mint */
+ s32 colo_mint_use(u32 item)
+ {
++    int cap = colo_cap_kind(item);
++    if (cap >= 0) return use_cap(item, cap);
+     const s32 nature = colo_gen4_mint_nature(item);
+     if (nature < 0) return -1;
+     if (!mints_on()) { colo_bag_no_effect(); return 1; }
+@@ -114,7 +170,8 @@
+     colo_bag_close(slot);
+     if (!used) return 1;
+
+-    wr16(pokemon + MINT_AT, (u16)(MINT_MARK << 8 | nature));
++    u32 mask = training_mask(rd16(pokemon + MINT_AT));
++    wr16(pokemon + MINT_AT, (u16)((mask ? 0xD000 | (mask << 5) : MINT_MARK << 8) | (u32)nature));
+     pokemonResetBasisStatus(pokemon);
+     if (logging()) colo_log("mints: item %u: party %d's nature %u is now %u (personality %08x kept)\n", item, slot, old,
+                             (u32)nature, pokemonGetStatus(pokemon, 0, ST_PERSONALITY, 0));
+diff --git a/host/online.c b/host/online.c
+--- a/host/online.c
++++ b/host/online.c
+@@ -563,6 +563,33 @@
+ }
+
+ static void make_buffers(void);
++/* Local Story editor practice. A network room never reads a lab file. */
++static u8 practice_levels[2][TEAM], practice_timings[TEAM];
++static u16 practice_training[TEAM];
++u32 colo_practice_mega_timing(gptr pokemon)
++{
++    const u32 rnd = pokemonGetStatus(pokemon, 0, 0x6F, 0);
++    for (int i = 0; i < TEAM; i++) {
++        const Member* m = &o.members[1][i];
++        if (m->set && m->rnd == rnd) return practice_timings[i];
++    }
++    return 0;
++}
++static int practice_line(const char* line)
++{
++    unsigned side, slot, level, timing = 0, training = 0;
++    if (sscanf(line, "level %u %u %u %u %u", &side, &slot, &level, &timing, &training) < 3) return 0;
++    if (side < 2 && slot < TEAM && level && level <= 100) {
++        practice_levels[side][slot] = (u8)level;
++        if (side && timing <= 101) practice_timings[slot] = (u8)timing;
++        if (!side && ((training >= 0x4D00 && training < 0x4D19) ||
++            ((training & ~0x7FFu) == 0xD000 && (training & 0x7E0) && ((training & 31) < 25 || (training & 31) == 31))))
++            practice_training[slot] = (u16)training;
++        if (!side && !slot) colo_log("story practice: individual levels\n");
++    }
++    return 1;
++}
++
+ static void lab_load(const char* file);
+
+ static void connect_launcher(void)
+@@ -789,9 +816,10 @@
+             continue;
+         }
+         memset(G(o.pokemon), 0, POKEMON_SIZE);
+-        pokemonCreate(o.pokemon, o.party[side][j], (u32)o.level, o.attest);
++        pokemonCreate(o.pokemon, o.party[side][j], practice_levels[side][j] ? practice_levels[side][j] : (u32)o.level, o.attest);
+         if (m->set && m->species == o.party[side][j]) {
+             make_theirs(o.pokemon, m);
++            if (!side && practice_training[j]) wr16(o.pokemon + 0xd4, practice_training[j]);
+             if (lab_shadow[side][j]) {
+                 wr16(o.pokemon + 0xd8, lab_shadow[side][j]);
+                 wr32(o.pokemon + 0xdc, 10000);
+@@ -1839,6 +1867,7 @@
+ {
+     { extern s32 colo_netcoop_irekae(gptr trainer); const s32 c = colo_netcoop_irekae(trainer); if (c != -2) return c; }
+     if (!o.enabled) return -2;
++    if (o.sock < 0 && lab_menu(side_of(trainer))) { o.quiet++; choice_begins(); return -2; }
+     if (o.sock < 0) return lab_replace(trainer);
+     if (o.watching) {
+         /* a spectator's game: whichever player it is, their choice from their game */
+@@ -1924,6 +1953,7 @@
+         if (!line[0] || line[0] == '#') continue;
+         char a[LAB_CHOICE], b[LAB_CHOICE];
+         int side, member, id;
++        if (practice_line(line)) continue;
+         if (sscanf(line, "shadow %d %d %d", &side, &member, &id) == 3 &&
+             side >= 0 && side < 2 && member >= 0 && member < TEAM && id >= 1 && id <= 96)
+             lab_shadow[side][member] = (u16)id;
+diff --git a/host/pack-abilities.inc b/host/pack-abilities.inc
+new file mode 100644
+--- /dev/null
++++ b/host/pack-abilities.inc
+@@ -0,0 +1,53 @@
++/* ABLT in a local expansion file. Each definition has a bounded pair of
++ * strings, a selector and a percentage. No bytecode or script addresses. */
++enum { CUSTOM_FIRST = 235, CUSTOM_MAX = 20, CUSTOM_NAME = 0xF0000 };
++typedef struct { u8 effect, type, percent; char name[16], doc[33]; } PackAbility;
++static PackAbility custom_abilities[CUSTOM_MAX];
++static u32 custom_count;
++
++int colo_pack_abilities_load(const u8* d, u32 n)
++{
++    if (custom_count || n % 56 || n / 56 > CUSTOM_MAX) return 0;
++    for (u32 i = 0; i < n / 56; i++, d += 56) {
++        if (d[0] != CUSTOM_FIRST + i || d[1] > 5 || d[2] > 18 || d[2] == 9
++            || !d[3] || d[3] > (d[1] == 1 || d[1] >= 4 ? 90 : 200)) return 0;
++        PackAbility* a = custom_abilities + i;
++        a->effect = d[1]; a->type = d[2]; a->percent = d[3];
++        memcpy(a->name, d + 4, 15); memcpy(a->doc, d + 20, 32);
++        for (u32 j = 4; j < 52; j++) if (d[j] && (d[j] < 32 || d[j] > 126)) return 0;
++        if (!a->name[0]) return 0;
++    }
++    custom_count = n / 56;
++    colo_log("pokemon packs: %u custom abilities\n", custom_count);
++    return 1;
++}
++static const char* custom_text(u32 i)
++{
++    return i & 1 ? custom_abilities[i / 2].doc : custom_abilities[i / 2].name;
++}
++static u32 ability_power(u32 ability, int defending, u32 type, u32 category, u32 power)
++{
++    if (!power || ability < CUSTOM_FIRST || ability - CUSTOM_FIRST >= custom_count) return power;
++    const PackAbility* a = &custom_abilities[ability - CUSTOM_FIRST];
++    if (defending != (a->effect == 1 || a->effect >= 4)) return power;
++    if (a->effect < 2 ? type != a->type : category != 1 + (a->effect & 1)) return power;
++    u32 changed = power * (defending ? 100 - a->percent : 100 + a->percent) / 100;
++    if (!changed) changed = 1;
++    if (changed > 65535) changed = 65535;
++    if (logging()) colo_log("pokemon packs: %s changes power %u to %u\n", a->name, power, changed);
++    return changed;
++}
++
++/* Retail rules pass zero for moves whose power is still in their row.
++ * Leave that sentinel alone if neither battler changes the power. */
++static u32 pack_power(gptr user, gptr target, u32 move, u32 power)
++{
++    if (!custom_count || !user || !target || colo_gen4_rules()) return power;
++    u32 a = fightOutPokemonGetTokuseiDataId(user) & 0xFFFF, d = fightOutPokemonGetTokuseiDataId(target) & 0xFFFF;
++    if (a < CUSTOM_FIRST && d < CUSTOM_FIRST) return power;
++    u32 type = wazaGetStatus(0, move, 3, 0) & 0xFF;
++    u32 category = colo_move_category(move, type) & 0xFF;
++    u32 original = power ? power : wazaGetStatus(0, move, 7, 0) & 0xFFFF;
++    u32 result = ability_power(d, 1, type, category, ability_power(a, 0, type, category, original));
++    return result == original ? power : result;
++}
+diff --git a/host/pack-megas.inc b/host/pack-megas.inc
+new file mode 100644
+--- /dev/null
++++ b/host/pack-megas.inc
+@@ -0,0 +1,102 @@
++/* MEGA: a pack form (including its held stone) or a story version's
++ * override to the types of a built-in form. Form indices are local to
++ * the battle. The Pokemon in the save always keeps its base species. */
++enum { STONE_FIRST = 912, STONE_COUNT = 48 };
++typedef struct {
++    G6Mega form;
++    u16 from, target, price;
++    char name[24], stone[16];
++    gptr item_row;
++} PackMega;
++static PackMega mega_pack[STONE_COUNT];
++static u32 nmega_pack;
++static G6Mega mega_edited[G6_MEGAS];
++
++static u16 mega_read(const u8* p) { return (u16)((p[0] << 8) | p[1]); }
++int colo_pack_megas_load(const u8* d, u32 n)
++{
++    if (nmega_pack || n % 64 || n / 64 > STONE_COUNT) return 0;
++    for (u32 i = 0; i < n / 64; i++, d += 64) {
++        PackMega* p = &mega_pack[i];
++        G6Mega* m = &p->form;
++        p->from = mega_read(d); p->target = mega_read(d + 2);
++        m->item = mega_read(d + 4); p->price = mega_read(d + 6);
++        m->national = mega_read(d + 8); m->weight = mega_read(d + 10);
++        if (!p->from || !p->target || p->from > 4000 || p->target > 4000 ||
++            m->item < STONE_FIRST || m->item >= STONE_FIRST + STONE_COUNT ||
++            d[18] > 18 || d[19] > 18 || d[18] == 9 || d[19] == 9 || !d[24] || !d[40]) return 0;
++        for (u32 k = 0; k < i; k++) if (mega_pack[k].form.item == m->item) return 0;
++        for (u32 k = 24; k < 64; k++) if (d[k] && (d[k] < 32 || d[k] > 126)) return 0;
++#if COLO_XD
++        extern u32 colo_xd_species(u32 species);
++        p->from = (u16)colo_xd_species(p->from);
++        p->target = (u16)colo_xd_species(p->target);
++#endif
++        memcpy(m->stats, d + 12, 6); memcpy(m->types, d + 18, 2); m->ability = d[20];
++        memcpy(p->stone, d + 24, 15); memcpy(p->name, d + 40, 23);
++        m->name = p->name;
++    }
++    nmega_pack = n / 64;
++    colo_log("pokemon packs: %u custom Mega forms\n", nmega_pack);
++    return 1;
++}
++
++/* Story files only select existing forms by their National number and
++ * original stone. Item numbers in these records are always Colosseum's. */
++int colo_story_mega_types(const char* rest)
++{
++    unsigned national, item, a, b;
++    if (sscanf(rest, "%u %u %u %u", &national, &item, &a, &b) != 4 || a > 18 || b > 18 || a == 9 || b == 9) return 0;
++    for (u32 i = 0; i < G6_MEGAS; i++) {
++        if (g6_megas[i].national != national || g6_megas[i].item != item) continue;
++        mega_edited[i] = g6_megas[i];
++        mega_edited[i].types[0] = (u8)a; mega_edited[i].types[1] = (u8)b;
++        return 1;
++    }
++    return 0;
++}
++
++static const char* pack_message(int items, u32 i)
++{
++    if (items) return i & 1 ? "A stone for Mega Evolution." : mega_pack[i / 2].stone;
++    if (i < custom_count * 2) return custom_text(i);
++    return mega_pack[i - custom_count * 2].name;
++}
++static int mega_index(u32 item)
++{
++    if (item >= STONE_FIRST && item < STONE_FIRST + STONE_COUNT)
++        for (u32 i = 0; i < nmega_pack; i++) if (mega_pack[i].form.item == item) return (int)i;
++    return -1;
++}
++int colo_pack_stone(u32 item)
++{
++    return item >= GAME_NEW_ITEM && mega_index(item - GAME_NEW_ITEM + FIRST_NEW_ITEM) >= 0;
++}
++static u32 mega_for(u32 item, u32 species)
++{
++    int i = mega_index(item);
++    if (i < 0 || mega_pack[i].from != species) return 0;
++    extern int colo_species_usable(u32 id);
++    return colo_species_usable(mega_pack[i].target) ? G6_MEGAS + i + 1 : 0;
++}
++
++static gptr stone_row(int i)
++{
++    extern gptr colo_low_alloc(u32 size);
++    extern gptr itemDataBiosGetPtr(u16 index);
++    PackMega* p = &mega_pack[i];
++    if (!p->item_row) {
++        gptr like = itemDataBiosGetPtr(200);
++        if (!like) return 0;
++        gptr row = colo_low_alloc(0x28);
++        if (!row) return 0;
++        memcpy(G(row), G(like), 0x28);
++        wr8(row + 4, 0); wr16(row + 6, p->price); wr16(row + 8, 0);
++        wr16(row + 0xA, 100); wr16(row + 0xC, 0);
++        wr32(row + 0x10, ITEM_MSG(CUSTOM_NAME + i * 2));
++        wr32(row + 0x14, ITEM_MSG(CUSTOM_NAME + i * 2 + 1));
++        wr32(row + 0x1C, 0); wr32(row + 0x20, 0);
++        p->item_row = row;
++    }
++    return p->item_row;
++}
+diff --git a/host/pokemonpacks.c b/host/pokemonpacks.c
+--- a/host/pokemonpacks.c
++++ b/host/pokemonpacks.c
+@@ -263,6 +263,14 @@
+         if (tag == TAG_MOVE && !read_moves(d, size)) goto bad;
+         if (tag == TAG_MECH) colo_mechanics_load(d, size);
+         if (tag == TAG_TYPE) colo_types_load(d, size);
++        if (tag == 0x4D454741) { /* MEGA */
++            extern int colo_pack_megas_load(const u8*, u32);
++            if (!colo_pack_megas_load(d, size)) goto bad;
++        }
++        if (tag == 0x41424C54) { /* ABLT */
++            extern int colo_pack_abilities_load(const u8*, u32);
++            if (!colo_pack_abilities_load(d, size)) goto bad;
++        }
+         if (tag == TAG_SPCH) colo_species_load(d, size);
+         if (tag == TAG_SPEX) colo_species_exp_load(d, size);
+         if (tag == TAG_FROW) colo_form_rows_load(d, size);
+diff --git a/host/randomizer.c b/host/randomizer.c
+--- a/host/randomizer.c
++++ b/host/randomizer.c
+@@ -222,7 +222,12 @@
+ u32 colo_species_name(u32 id) { return rd32(species_row(id) + SP_NAME); }
+ int colo_species_ability2(u32 id) { return rd8(species_row(id) + SP_ABILITY2) != 0; }
+ /* host/storyedits.c's added Shadow Pokemon (addshadow lines) */
++extern u32 colo_story_gift(u32 slot);
++extern u32 colo_story_give(u32 slot, u32 owner);
++extern u32 colo_story_gift_level(u32 level);
++extern void colo_story_gift_created(gptr pokemon);
+ extern u32 colo_story_edits_shadow_count(void);
++extern void colo_story_extra_balance(u32 index, gptr at);
+ extern int colo_story_edits_shadow_get(u32 i, u32* deck, u32* trainer, u32* slot, u32* level, u16* moves);
+ extern const u8* colo_story_edits_row(u32 deck, u32 row);
+
+@@ -1092,7 +1097,7 @@
+ static u32 logged_as(u32 id) { return pack_species(id) ? 0x10000 + id : national(id); }
+
+ #if !COLO_XD
+-enum { EXTRA_MAX = 48 };
++enum { EDIT_LAST = 254, EXTRA_MAX = EDIT_LAST - 48 };
+ static struct { u16 id, row, was, species, gauge, trainer; u8 edit; } extras[EXTRA_MAX];   /* (edit: an addshadow line's) */
+ /* A trainer's team: its rows in the table (none past its end), or 0 */
+ static u32 team_rows(u32 trainer, u32 rows, u32* team)
+@@ -1318,7 +1323,16 @@
+     return 0;
+ }
+
+-static gptr dark_record(u32 id) { gptr b = darkPokemonSaveGetPtr(0); return b ? b + 0x490 + 0x18 * id : 0; }
++#include "story-overflow.inc"
++
++static gptr dark_record(u32 id)
++{
++    if (id > DT_MAX) return colo_story_side_entry(id);
++    gptr b = darkPokemonSaveGetPtr(0);
++    return b ? b + 0x490 + 0x18 * id : 0;
++}
++
++static gptr extra_owner(gptr r, u32 id) { return id > DT_MAX ? r + 0x18 : r; }
+
+ /* The species locked into a snagged story Shadow's save record (FROZEN_MARK), or 0 when not snagged/frozen yet. */
+ static u16 frozen_story_shadow(u32 id)
+@@ -1341,7 +1355,7 @@
+ /* The species of an already-snagged extra Shadow Pokemon (EXTRA_MARK), or 0 when unmet/not snagged. */
+ static u16 snagged_extra_shadow(u32 id)
+ {
+-    if (making || !rd32(CURRENT_SAVE) || story_shadow(id) || !id || id > DT_MAX) return 0;
++    if (making || !rd32(CURRENT_SAVE) || story_shadow(id) || !id || id > EDIT_LAST) return 0;
+     gptr r = dark_record(id);
+     if (!r || rd8(r + 0x12) || rd8(r + REC_EXTRA) != EXTRA_MARK) return 0;
+     if (!darkPokemonCheckFlag12(id) && !darkPokemonCheckFlag14(id)) return 0;
+@@ -1367,7 +1381,7 @@
+         u16 sp = frozen_story_shadow(rd16(STORY_SHADOW_IDS + 2 * i));
+         if (sp) take(run, taken, sp);
+     }
+-    for (u32 id = 1; id <= DT_MAX; id++) {
++    for (u32 id = 1; id <= EDIT_LAST; id++) {
+         u16 sp = snagged_extra_shadow(id);
+         if (sp) take(run, taken, sp);
+     }
+@@ -1389,6 +1403,7 @@
+     gptr r = dark_record(id);
+     if (!r || story_shadow(id) || rd8(r + 0x12)) return 0;
+     if (rd8(r + REC_EXTRA) == EXTRA_MARK) return 1;
++    if (id > DT_MAX) return !rd8(r) && !rd16(r + 0x10);
+     return rd16(r + 0x10) == 0 && rd16(r + 0x14) == 0xFFFF && !darkPokemonCheckFlag16(id) && !darkPokemonCheckFlag12(id) && !darkPokemonCheckFlag14(id);
+ }
+ /* host/shadowtrade.c: an id an extra Shadow Pokemon has now, which Shadowtrade mustn't give out */
+@@ -1400,9 +1415,9 @@
+ /* An older save may have recorded an extra in the Agate cutscene. Keep its
+  * Snag List history intact, without reusing its id for a different species or
+  * requiring a snag the player could never make. Never excuse a caught Pokemon. */
+-static int spectator_record(gptr r)
+-{
+-    return rd8(r + REC_TRAINER_MARK) == EXTRA_MARK && agate_spectator_team(rd16(r + REC_TRAINER));
++static int spectator_record(gptr owner)
++{
++    return rd8(owner + REC_TRAINER_MARK) == EXTRA_MARK && agate_spectator_team(rd16(owner + REC_TRAINER));
+ }
+
+ /* Each frame, for the save in use (a load changes it): an extra's record is set up as Shadowtrade's entry_clear sets
+@@ -1415,12 +1430,18 @@
+     for (u32 i = 0; table && i < nextras; i++) {
+         u32 id = extras[i].id;
+         gptr r = dark_record(id);
++        if (!r && id > DT_MAX && more_prepare()) r = dark_record(id);
+         if (!r) continue;
++        const gptr owner = extra_owner(r, id);
+         int ours = rd8(r + REC_EXTRA) == EXTRA_MARK, theirs = rd8(r + 0x12) != 0;
+         if (!theirs && !darkPokemonCheckFlag16(id) && (ours || extra_free(id)) &&
+             (!ours || rd16(r + 0x10) != extras[i].species || rd16(r + 0x16) != extras[i].gauge)) {
+-            memset(G(r), 0, 0x18);
+-            wr8(r + 0xE, (u8)id);
++            memset(G(r), 0, id > DT_MAX ? MORE_SIZE : 0x18);
++            if (id > DT_MAX) {
++                wr16(r + 4, extras[i].species);
++                wr16(r + 6, extras[i].gauge);
++                wr8(owner + 3, (u8)(extras[i].row - trainer_first(extras[i].trainer) + 1));
++            } else wr8(r + 0xE, (u8)id);
+             wr16(r + 0x10, extras[i].species);
+             wr16(r + 0x14, 0xFFFF);
+             wr16(r + 0x16, extras[i].gauge);
+@@ -1429,18 +1450,23 @@
+         }
+         /* met: the record keeps its trainer (host/snaglist.c names it in the P*DA's Snag List, whatever the setting is
+          * later); one met before the record kept it gets it now, while the run still has it there */
+-        if (ours && !theirs && darkPokemonCheckFlag16(id) && rd8(r + REC_TRAINER_MARK) != EXTRA_MARK) {
+-            wr16(r + REC_TRAINER, extras[i].trainer);
+-            wr8(r + REC_TRAINER_MARK, EXTRA_MARK);
++        if (ours && !theirs && darkPokemonCheckFlag16(id) && rd8(owner + REC_TRAINER_MARK) != EXTRA_MARK) {
++            wr16(owner + REC_TRAINER, extras[i].trainer);
++            wr8(owner + REC_TRAINER_MARK, EXTRA_MARK);
+         }
+         /* an addshadow line's id this save met as another trainer's Pokemon, or another species: the extras were placed
+          * for another save (the blank one the game starts with, before Continue loads this one), so they are placed again
+          * for this one (colo_randomizer_sync), where that id stays the Pokemon it met */
+-        if (extras[i].edit && ours && !theirs && darkPokemonCheckFlag16(id) && rd8(r + REC_TRAINER_MARK) == EXTRA_MARK &&
+-            (rd16(r + REC_TRAINER) != extras[i].trainer || rd16(r + 0x10) != extras[i].species) && !fightIsBattleActive())
++        if (extras[i].edit && ours && !theirs && darkPokemonCheckFlag16(id) && rd8(owner + REC_TRAINER_MARK) == EXTRA_MARK &&
++            (rd16(owner + REC_TRAINER) != extras[i].trainer || rd16(r + 0x10) != extras[i].species ||
++             (id > DT_MAX && rd8(owner + 3) != extras[i].row - trainer_first(extras[i].trainer) + 1)) && !fightIsBattleActive())
+             edits_stale = 1;
+         u8 want = ours && !theirs && !darkPokemonCheckFlag12(id) ? (u8)id : 0;
+-        if (want && spectator_record(r) && darkPokemonCheckFlag16(id)) want = 0;
++        if (want && spectator_record(owner) && darkPokemonCheckFlag16(id)) want = 0;
++        if (extras[i].edit) {
++            extern void colo_story_rematch(u32 index, u32 row, gptr at, int caught);
++            colo_story_rematch(extras[i].edit - 1, extras[i].row, table + extras[i].row * ROW_SIZE, ours && !theirs && darkPokemonCheckFlag12(id));
++        }
+         if (rd8(table + extras[i].row * ROW_SIZE + ROW_DARK) == want) continue;
+         if (tracing_rows()) colo_log("difficulty: extra Shadow id %u: %s\n", id, want ? "a Shadow Pokemon" : theirs ? "Shadowtrade's in this save: ordinary" : "ordinary now");
+         wr8(table + extras[i].row * ROW_SIZE + ROW_DARK, want);
+@@ -1453,10 +1479,10 @@
+ u8 __wrap_fn_801EE398(void)
+ {
+     u8 all = __real_fn_801EE398();
+-    for (u32 id = 1; all == 1 && id <= DT_MAX; id++) {
++    for (u32 id = 1; all == 1 && id <= EDIT_LAST; id++) {
+         gptr r = dark_record(id);
+         if (r && !story_shadow(id) && !rd8(r + 0x12) && rd8(r + REC_EXTRA) == EXTRA_MARK && darkPokemonCheckFlag16(id) && !darkPokemonCheckFlag14(id)) {
+-            if (spectator_record(r) && !darkPokemonCheckFlag12(id)) continue;
++            if (spectator_record(extra_owner(r, id)) && !darkPokemonCheckFlag12(id)) continue;
+             if (tracing_rows()) colo_log("difficulty: extra Shadow id %u was met but isn't purified: not all Shadow Pokemon are\n", id);
+             all = 0;
+         }
+@@ -1468,12 +1494,15 @@
+  * with another trainer or as another species (with_t 1: only one it met with trainer t as `species`, so a line keeps its
+  * id when others change). One met otherwise stays the Pokemon this save met: given to another line, a snagged one made
+  * that line's Pokemon an ordinary one. */
+-static int edit_id_ok(u32 id, u32 t, u32 species, int with_t)
++static int edit_id_ok(u32 id, u32 t, u32 slot, u32 species, int with_t)
+ {
+     gptr r = dark_record(id);
++    if (!r && id > DT_MAX) return !with_t;
++    const gptr owner = extra_owner(r, id);
+     if (!r || !extra_free(id) || colo_extra_shadow_reserved(id)) return 0;
+     int met = rd8(r + REC_EXTRA) == EXTRA_MARK && darkPokemonCheckFlag16(id);
+-    int with = met && rd8(r + REC_TRAINER_MARK) == EXTRA_MARK && rd16(r + REC_TRAINER) == t && rd16(r + 0x10) == species;
++    int with = met && rd8(owner + REC_TRAINER_MARK) == EXTRA_MARK && rd16(owner + REC_TRAINER) == t && rd16(r + 0x10) == species &&
++               (id <= DT_MAX || rd8(owner + 3) == slot + 1);
+     return with_t ? with : !met;
+ }
+
+@@ -1514,9 +1543,9 @@
+         if (ends) { colo_log("story edits: added Shadow Pokemon: trainer %u slot %u has no Pokemon (its team ends before it): left out\n", t, slot); continue; }
+         u16 species = rd16(at + ROW_SPECIES);
+         u32 id = 0;
+-        for (u32 c = 1; c <= DT_MAX && !id; c++) if (edit_id_ok(c, t, species, 1)) id = c;
+-        for (u32 c = 1; c <= DT_MAX && !id; c++) if (edit_id_ok(c, t, species, 0)) id = c;
+-        if (!id || nextras >= EXTRA_MAX) {
++        for (u32 c = 1; c <= EDIT_LAST && !id; c++) if (edit_id_ok(c, t, slot, species, 1)) id = c;
++        for (u32 c = 1; c <= EDIT_LAST && !id; c++) if (edit_id_ok(c, t, slot, species, 0)) id = c;
++        if (!id || nextras >= EXTRA_MAX || (id > DT_MAX && !more_prepare())) {
+             colo_log("story edits: added Shadow Pokemon: trainer %u slot %u: no extra Shadow id is free (all taken, or this save gave them to Shadowtrade): an ordinary Pokemon\n", t, slot);
+             continue;
+         }
+@@ -1526,7 +1555,8 @@
+             if (s && story_shadow(s) && (sl > l ? sl - l : l - sl) < gap) { gap = sl > l ? sl - l : l - sl; near = s; }
+         }
+         wr8(at + ROW_DARK, (u8)id);
+-        gptr d = dark + id * DT_SIZE;
++        gptr d = id > DT_MAX ? more_def(id) : dark + id * DT_SIZE;
++        if (id > DT_MAX) memset(G(d), 0, DT_SIZE);
+         wr16(d + 2, species);
+         wr16(d + 4, (u16)t);
+         if (near) { wr16(d, rd16(dark + near * DT_SIZE)); wr16(d + 8, rd16(dark + near * DT_SIZE + 8)); }
+@@ -1536,7 +1566,9 @@
+         extras[nextras].species = species;
+         extras[nextras].gauge = rd16(d + 8);
+         extras[nextras].trainer = (u16)t;
+-        extras[nextras].edit = 1;
++        colo_story_extra_balance(e, d);
++        extras[nextras].gauge = rd16(d + 8);
++        extras[nextras].edit = (u8)(e + 1);
+         nextras++;
+         placed++;
+         u32 sharing = 0;
+@@ -2023,6 +2055,8 @@
+     FILE* f = story_teams_begin("", name, sizeof name);
+     if (!f) return;
+     story_teams_header(f, run, "");
++    for (u32 t = 0; t < trainer_count(); t++)
++        if (trainer_first(t) >= 5510) fprintf(f, "split %u %u\n", t, trainer_first(t));
+     u32 n = 0;
+     for (u32 row = 0; row < rows; row++) {
+         gptr at = table + row * ROW_SIZE;
+@@ -2045,6 +2079,8 @@
+     Run run = {0};
+     gptr save = rd32(CURRENT_SAVE);
+     if (!save || !rd32(ROW_TABLE) || !species_count()) return;
++    { extern void colo_story_split_teams(void); colo_story_split_teams(); }
++    { extern void colo_story_balance(gptr table); colo_story_balance(rd32(DARK_TABLE)); }
+     if (!read_stamp(save, &run)) memset(&run, 0, sizeof run);
+     extras_follow_snags();
+     if (party_moved()) hard_applied = 0;   /* (PARTY: the tables follow your strongest Pokemon) */
+@@ -2108,7 +2144,7 @@
+ void __wrap_savedataCreate(gptr save, gptr name)
+ {
+     gptr target = save ? save : rd32(CURRENT_SAVE);
+-    if (target) write_stamp(target);
++    if (target) { write_stamp(target); more_clear(target); }
+     if (target) { extern void colo_save_anywhere_created(gptr save); colo_save_anywhere_created(target); }
+     if (target) { extern void colo_shadowtrade_created(gptr save); colo_shadowtrade_created(target); }   /* host/shadowtrade.c */
+     if (target) { extern void colo_items_pocket_created(gptr save); colo_items_pocket_created(target); }   /* host/itemspocket.c */
+@@ -2132,10 +2168,13 @@
+     return species_count() && read_stamp(making ? making : rd32(CURRENT_SAVE), run);
+ }
+
+-static u32 as_gift(u32 (*real)(gptr, u32), gptr hero, u32 index, u16 species)
+-{
+-    override = species;
++static u32 as_gift(u32 (*real)(gptr, u32), gptr hero, u32 index, u32 slot, u16 species)
++{
++    extern u32 heroGetStatus(gptr hero, u32 field, u32 index);
++    const u32 edit = colo_story_give(slot, slot < 2 ? heroGetStatus(hero, 2, 0) : 0);
++    override = edit ? (u16)edit : species;
+     u32 result = real(hero, index);
++    colo_story_give(255, 0);
+     override = 0;
+     return result;
+ }
+@@ -2158,7 +2197,7 @@
+     Run run;
+     int on = current_run(&run) && (run.options & OPT_STARTERS);
+     colo_shiny_starter(1);   /* host/shiny.c */
+-    u32 r = as_gift(__real_heroPokemonGetBlacky, hero, index, on ? starter_species(&run, 0, 197) : colo_starters_species(0));
++    u32 r = as_gift(__real_heroPokemonGetBlacky, hero, index, 0, on ? starter_species(&run, 0, 197) : colo_starters_species(0));
+     colo_shiny_starter(0);
+     return r;
+ }
+@@ -2169,7 +2208,7 @@
+     Run run;
+     int on = current_run(&run) && (run.options & OPT_STARTERS);
+     colo_shiny_starter(1);   /* host/shiny.c */
+-    u32 r = as_gift(__real_heroPokemonGetEifie, hero, index, on ? starter_species(&run, 1, 196) : colo_starters_species(1));
++    u32 r = as_gift(__real_heroPokemonGetEifie, hero, index, 1, on ? starter_species(&run, 1, 196) : colo_starters_species(1));
+     colo_shiny_starter(0);
+     return r;
+ }
+@@ -2179,7 +2218,7 @@
+ {
+     Run run;
+     int on = current_run(&run) && (run.options & OPT_GIFTS);
+-    return as_gift(__real_heroPokemonGetPrasle, hero, index, on ? gift_species(&run, GIFT_PLUSLE, 353) : 0);
++    return as_gift(__real_heroPokemonGetPrasle, hero, index, 2, on ? gift_species(&run, GIFT_PLUSLE, 353) : 0);
+ }
+
+ extern u32 __real_heroPokemonGetHouou(gptr hero, u32 index);
+@@ -2187,7 +2226,7 @@
+ {
+     Run run;
+     int on = current_run(&run) && (run.options & OPT_GIFTS);
+-    return as_gift(__real_heroPokemonGetHouou, hero, index, on ? gift_species(&run, GIFT_HOOH, 250) : 0);
++    return as_gift(__real_heroPokemonGetHouou, hero, index, 3, on ? gift_species(&run, GIFT_HOOH, 250) : 0);
+ }
+
+ /* Test aid: COLO_RANDOMIZER_STAMP=1 stamps the save in use with COLO_RANDOMIZER when it has no run (host/test.c calls
+@@ -2206,6 +2245,10 @@
+ u32 colo_randomizer_gift(u32 gift)
+ {
+     Run run;
++    if (gift == GIFT_PLUSLE || gift == GIFT_HOOH) {
++        const u32 edit = colo_story_gift(gift + 1);
++        if (edit) return edit;
++    }
+     if ((gift != GIFT_PLUSLE && gift != GIFT_HOOH) || !current_run(&run) || !(run.options & OPT_GIFTS)) return 0;
+     return gift_species(&run, gift, gift == GIFT_PLUSLE ? 353 : 250);
+ }
+@@ -2215,9 +2258,10 @@
+ {
+     static int trace = -1;
+     if (trace < 0) trace = getenv("COLO_RANDOMIZER_TRACE") != NULL;
+-    if (override) { species = override; override_level = (u8)level; }
++    if (override) { species = override; level = colo_story_gift_level(level); override_level = (u8)level; }
+     if (trace) colo_log("randomizer: pokemon %u at level %u\n", species & 0xFFFF, level & 0xFF);
+     __real_pokemonCreate(pokemon, species, level, trainer);
++    if (override) colo_story_gift_created(pokemon);
+     colo_form_move_give(pokemon);   /* (a Rotom form's own move) */
+     { extern void colo_pokemon_size_roll(gptr pokemon); colo_pokemon_size_roll(pokemon); }   /* (host/pokemonsize.c) */
+ }
+@@ -2266,7 +2310,7 @@
+     TRAINER_ROW = 0x38, TR_DARK_FLAGS = 4, TR_POKEMON = 0x1C, TEAM = 6,
+     XD001 = 73, TOGEPI_GIFT = 81, LUGIA = 249,
+     GIFT_FIRST = 8, GIFT_LAST = 14, MAX_DECKS = 8,
+-    STORY = 1, HUNDRED = 2, COLOSSEUM = 6, DARK = 0x10   /* the game's deck kinds (getDeckResourceID), and DDPK's */
++    STORY = 1, HUNDRED = 2, QUICK = 3, COLOSSEUM = 6, DARK = 0x10   /* the game's deck kinds (getDeckResourceID), and DDPK's */
+ };
+ static const u16 GIFTS[GIFT_LAST + 1] = { [8] = 239, [9] = 356, [10] = 213, [11] = 246, [12] = 152, [13] = 155, [14] = 158 };
+ typedef struct { u32 id, kind, count; gptr rows; u8* clean; gptr trainers; u32 ntrainers; } Deck;
+@@ -2294,6 +2338,7 @@
+     switch (id >> 16) {
+     case 0x1850: case 0x2257: return STORY;
+     case 0x184E: case 0x2255: return HUNDRED;
++    case 0x184F: case 0x2256: return QUICK;
+     case 0x184C: case 0x2253: return COLOSSEUM;
+     case 0x184D: case 0x2254: return DARK;
+     }
+@@ -2617,7 +2662,7 @@
+  * when the story deck is let go (the game frees it after each battle), when xd_extras_restore makes a met extra's row
+  * again from its story row, so a snagged one keeps the moves the editor gave it (the summary and every battle read them
+  * from the row) and not that story row's. `species` is the one it was placed as: another save's id is left alone. */
+-static struct { u16 species, moves[MOVES]; } xd_edit_rows[DARK_IDS];
++static struct { u16 species, moves[MOVES], gauge; u8 rate; } xd_edit_rows[DARK_IDS];
+ static int xd_edit_rows_made;
+ static u8 shown[DARK_IDS];   /* each Shadow id's summary level as the disc has it (DDPK +2) */
+
+@@ -2672,8 +2717,15 @@
+         u8 want[DARK_ROW];
+         memcpy(want, G(dark_rows + near * DARK_ROW), DARK_ROW);
+         want[DD_LEVEL] = rd8(r + XD_REC_LEVEL);
+-        if (xd_edit_rows[id].species && xd_edit_rows[id].species == __real__ZNK11DarkPokemon12getPokemonIDEv(r))
++        if (xd_edit_rows[id].species && xd_edit_rows[id].species == __real__ZNK11DarkPokemon12getPokemonIDEv(r)) {
++            u16 gauge = xd_edit_rows[id].gauge;
++            if ((s32)rd32(r + XD_REC_GAUGE) <= gauge) {
++                want[DD_GAUGE] = (u8)(gauge >> 8);
++                want[DD_GAUGE + 1] = (u8)gauge;
++            }
++            want[1] = xd_edit_rows[id].rate;
+             for (u32 m = 0; m < MOVES; m++) { want[DD_MOVES + m * 2] = (u8)(xd_edit_rows[id].moves[m] >> 8); want[DD_MOVES + m * 2 + 1] = (u8)xd_edit_rows[id].moves[m]; }
++        }
+         want[DD_FLAGS] |= DD_STORY_BIT;
+         memset(want + DD_ROW, 0, 4);
+         want[DD_MIROR] = 0;
+@@ -2811,7 +2863,8 @@
+         /* met, its row from a story row whose gauge holds its record's (met_extra_near): the rest of the row as that
+          * story row's, its own level, worth, flags, deck row and Miror B. byte kept */
+         if (own && !theirs && status >= 1 && xd_extras[i].near) {
+-            u32 n = met_extra_near(r, xd_extras[i].near, xd_extras[i].level);
++            u32 n = xd_extras[i].edit && (s32)rd32(r + XD_REC_GAUGE) <= xd_edit_rows[id].gauge
++                  ? xd_extras[i].near : met_extra_near(r, xd_extras[i].near, xd_extras[i].level);
+             if (n != xd_extras[i].near) {
+                 gptr dd = dark_rows + id * DARK_ROW;
+                 u8 row[DARK_ROW];
+@@ -2821,7 +2874,10 @@
+                 row[DD_FLAGS] = rd8(dd + DD_FLAGS);
+                 memcpy(row + DD_ROW, G(dd + DD_ROW), 4);
+                 row[DD_MIROR] = rd8(dd + DD_MIROR);
+-                if (xd_extras[i].edit) memcpy(row + DD_MOVES, G(dd + DD_MOVES), MOVES * 2);   /* (the editor's Shadow moves) */
++                if (xd_extras[i].edit) {
++                    row[1] = rd8(dd + 1);
++                    memcpy(row + DD_MOVES, G(dd + DD_MOVES), MOVES * 2);
++                }
+                 memcpy(G(dd), row, DARK_ROW);
+                 if (tracing_rows()) colo_log("difficulty: extra Shadow id %u: row made from story %u, not %u (gauge %u)\n",
+                                              id, n, xd_extras[i].near, rd32(r + XD_REC_GAUGE));
+@@ -2846,6 +2902,10 @@
+         int shadow = !theirs && status < 3 && !(status == 2 && miror_base_team(xd_extras[i].trainer));
+         u32 bit = 1u << xd_extras[i].slot, flags = rd8(tr + TR_DARK_FLAGS);
+         u16 want = shadow ? (u16)id : xd_extras[i].row;
++        if (xd_extras[i].edit && !theirs && status >= 3) {
++            extern u32 colo_story_after_row(u32 index, u32 original);
++            want = (u16)colo_story_after_row(xd_extras[i].edit - 1, want);
++        }
+         if (((flags & bit) != 0) == shadow && rd16(tr + TR_POKEMON + xd_extras[i].slot * 2) == want) continue;
+         if (tracing_rows()) colo_log("difficulty: extra Shadow id %u: %s\n", id, shadow ? "a Shadow Pokemon" :
+                                      theirs ? "Shadowtrade's in this save: ordinary" : status == 2 ? "in Miror B.'s pool" : "snagged: ordinary now");
+@@ -3114,11 +3174,17 @@
+         xd_extras[nxd_extras].species = species;
+         xd_extras[nxd_extras].near = (u8)near;
+         xd_extras[nxd_extras].level = (u8)level;
+-        xd_extras[nxd_extras].edit = 1;
++        colo_story_extra_balance(e, dd);
++        xd_extras[nxd_extras].edit = (u8)(e + 1);
+         xd_extras[nxd_extras].mirror = 0;
+         nxd_extras++;
+         xd_mirror_extra(k, nxd_extras - 1);
++        /* A lowered maximum never hides progress already on the save. */
++        if (rec && _ZNK11DarkPokemon9getStatusEv(rec) >= 1 && (s32)rd32(rec + XD_REC_GAUGE) > rd16(dd + DD_GAUGE))
++            wr16(dd + DD_GAUGE, (u16)rd32(rec + XD_REC_GAUGE));
+         xd_edit_rows[id].species = species;
++        xd_edit_rows[id].gauge = rd16(dd + DD_GAUGE);
++        xd_edit_rows[id].rate = rd8(dd + 1);
+         for (u32 m = 0; m < MOVES; m++) xd_edit_rows[id].moves[m] = rd16(dd + DD_MOVES + m * 2);
+         placed++;
+         colo_log("story edits: added Shadow Pokemon: trainer %u slot %u (row %u): species %u at level %u is Shadow id %u, moves %u %u %u %u, catch rate %u, heart gauge %u (as story %u)\n",
+@@ -3718,6 +3784,14 @@
+     }
+     gptr rows = deck_chunk(data, 0x44504B4D /* DPKM */, &count);
+     if (!rows || !count) return;
++    /* Quick Battle reads a dedicated rental deck. Story and Difficulty
++     * never randomize it. Only explicit edits to those presets belong here. */
++    if (kind == QUICK) {
++        u32 n = 0;
++        gptr trainers = deck_chunk(data, 0x44544E52, &n);
++        if (trainers && n) colo_story_edits_deck(kind, rows, count, count, trainers, n);
++        return;
++    }
+     if (kind == STORY && rows_copy && rows_copy_disc == count) { rows = rows_copy; count += EXTRA_ROWS; }   /* (Difficulty's TEAM) */
+     Deck* k = NULL;
+     for (u32 d = 0; d < MAX_DECKS && !k; d++) if (decks[d].rows && decks[d].kind == kind) k = &decks[d];   /* (only one of each) */
+@@ -3925,6 +3999,7 @@
+ u32 colo_randomizer_gift(u32 gift)
+ {
+     Run run;
++    if (gift >= 7 && gift <= 11 && colo_story_gift(gift)) return colo_story_gift(gift);
+     if (gift < GIFT_FIRST || gift > GIFT_LAST || !current_run(&run) || !(run.options & OPT_GIFTS)) return 0;
+     return gift_species(&run, gift, GIFTS[gift]);
+ }
+@@ -3936,23 +4011,36 @@
+ {
+     Run run;
+     u16 was = rd16(param + 2), species = 0;
++    u32 slot = gift_kind ? gift_kind : 255;
+     if (gift_kind) {
+         if (gift_kind >= GIFT_FIRST && gift_kind <= GIFT_LAST && current_run(&run) && (run.options & OPT_GIFTS))
+             species = gift_species(&run, gift_kind, was);
+     } else {
+         gptr save = hero - HERO_IN_SAVE, at = savedataGetStatus(save, RESERVE1);
+         if (savedataGetStatus(save, 2) == hero && at) {
++            if (was == FIRST_STARTER) slot = 0;
+             write_stamp_at(at);
+             write_chosen(at, colo_starters_species(0), 0);   /* (the picker's, which the stamp keeps for no repeats) */
+             if (species_count() && read_stamp_at(at, &run) && (run.options & OPT_STARTERS)) species = starter_species(&run, 0, FIRST_STARTER);
+         }
+     }
+-    if (species && species != was) {
++    u32 edit = colo_story_give(slot, 0);
++    if (edit) {
++        species = (u16)edit;
++        wr8(param + 1, colo_story_gift_level(rd8(param + 1)));
++    }
++    if (edit || (species && species != was)) {
+         make_as(param, species);
++        if (edit && slot == 7) {
++            extern void colo_story_hordel_moves(gptr param);
++            colo_story_hordel_moves(param);
++        }
+         colo_log("randomizer: %s %u: %u is now %u, moves %u %u %u %u, %u experience points\n", gift_kind ? "gift" : "starter", gift_kind, was,
+                  species, rd16(param + 8), rd16(param + 10), rd16(param + 12), rd16(param + 14), rd32(param + 0x20));
+     } else if (tracing()) colo_log("randomizer: %s %u: %u as it is\n", gift_kind ? "gift" : "starter", gift_kind, was);
+-    return __real__ZN4Hero10pokemonGetEP19HeroPokemonGetParamb(hero, param, flag);
++    const s16 received = __real__ZN4Hero10pokemonGetEP19HeroPokemonGetParamb(hero, param, flag);
++    colo_story_give(255, 0);
++    return received;
+ }
+
+ /* The species the save lists for a Shadow Pokemon (the P*DA's Shadow Monitor's, and its Pokemon's in the party): the
+diff --git a/host/shadowtrade.c b/host/shadowtrade.c
+--- a/host/shadowtrade.c
++++ b/host/shadowtrade.c
+@@ -174,9 +174,16 @@
+ static gptr side_entry(u32 id)
+ {
+     id &= 0xFFFF;
++    if (id > DARK_MAX && id < ST_SIDE_FIRST) {
++        extern gptr colo_story_side_entry(u32 id);
++        return colo_story_side_entry(id);
++    }
+     const gptr t = id >= ST_SIDE_FIRST && id < ST_SIDE_FIRST + ST_SIDE_MAX ? colo_st_side(SIDE_ENTRY, ST_SIDE_MAX) : 0;
+     return t ? t + (id - ST_SIDE_FIRST) * SIDE_ENTRY : 0;
+ }
++/* No overflow marker (e.g. a party imported into another save) is an
++ * empty record. Never pass an overflow id to a 96-entry retail table. */
++static int disc_id(u32 id) { return (id & 0xFFFF) <= DARK_MAX; }
+ static u32 story_of(u32 id)
+ {
+     if (side_entry(id)) return rd8(side_entry(id) + 1);
+@@ -190,7 +197,7 @@
+
+ #define WRAP_FLAG_CHECK(name, bit) \
+     extern u8 __real_##name(u32 id); \
+-    u8 __wrap_##name(u32 id) { return side_entry(id) ? (u8)side_flag(id, bit) : __real_##name(id); }
++    u8 __wrap_##name(u32 id) { return side_entry(id) ? (u8)side_flag(id, bit) : disc_id(id) ? __real_##name(id) : 0; }
+ WRAP_FLAG_CHECK(darkPokemonCheckFlag16, 1)
+ WRAP_FLAG_CHECK(darkPokemonCheckFlag12, 2)
+ WRAP_FLAG_CHECK(darkPokemonCheckFlag14, 4)
+@@ -199,17 +206,17 @@
+ static void credit_story(u32 id);
+ void __wrap_darkPokemonSetFlag14(u32 id, u32 on)
+ {
+-    if (side_entry(id)) side_set(id, 4, (u8)on); else __real_darkPokemonSetFlag14(id, on);
++    if (side_entry(id)) side_set(id, 4, (u8)on); else if (disc_id(id)) __real_darkPokemonSetFlag14(id, on);
+     if (on) credit_story(id);
+ }
+ extern void __real_darkPokemonSetFlag0C(u32 id, u32 on);
+-void __wrap_darkPokemonSetFlag0C(u32 id, u32 on) { if (side_entry(id)) side_set(id, 8, (u8)on); else __real_darkPokemonSetFlag0C(id, on); }
++void __wrap_darkPokemonSetFlag0C(u32 id, u32 on) { if (side_entry(id)) side_set(id, 8, (u8)on); else if (disc_id(id)) __real_darkPokemonSetFlag0C(id, on); }
+ /* met / snagged, as fn_801EE958 / fn_801EEB34 mark one (no first-met order: the P*DA lists ids 1..0x60 only) */
+ extern u32 fightFloorGetStatus(s32 a, s32 b, s32 c, s32 d);
+ extern void __real_fn_801EE958(u32 id, u32 on);
+ void __wrap_fn_801EE958(u32 id, u32 on)
+ {
+-    if (!side_entry(id)) { __real_fn_801EE958(id, on); return; }
++    if (!side_entry(id)) { if (disc_id(id)) __real_fn_801EE958(id, on); return; }
+     if (!side_flag(id, 1)) side_set(id, 8, 1);
+     wr32(side_entry(id) + 0xC, fightFloorGetStatus(0, 0, 0x4A, 0));
+     side_set(id, 1, (u8)on);
+@@ -217,30 +224,30 @@
+ extern void __real_fn_801EEB34(u32 id, u32 on);
+ void __wrap_fn_801EEB34(u32 id, u32 on)
+ {
+-    if (!side_entry(id)) { __real_fn_801EEB34(id, on); return; }
++    if (!side_entry(id)) { if (disc_id(id)) __real_fn_801EEB34(id, on); return; }
+     if (!side_flag(id, 1)) side_set(id, 8, 1);
+     wr32(side_entry(id) + 0xC, fightFloorGetStatus(0, 0, 0x4A, 0));
+     side_set(id, 2, (u8)on);
+ }
+ extern u16 __real_fn_801EE470(u32 id);   /* the walking counter */
+-u16 __wrap_fn_801EE470(u32 id) { return side_entry(id) ? rd16(side_entry(id) + 2) : __real_fn_801EE470(id); }
++u16 __wrap_fn_801EE470(u32 id) { return side_entry(id) ? rd16(side_entry(id) + 2) : disc_id(id) ? __real_fn_801EE470(id) : 0; }
+ extern void __real_darkPokemonSaveSetDp(u32 id, u32 value);
+-void __wrap_darkPokemonSaveSetDp(u32 id, u32 value) { if (side_entry(id)) wr16(side_entry(id) + 2, (u16)value); else __real_darkPokemonSaveSetDp(id, value); }
++void __wrap_darkPokemonSaveSetDp(u32 id, u32 value) { if (side_entry(id)) wr16(side_entry(id) + 2, (u16)value); else if (disc_id(id)) __real_darkPokemonSaveSetDp(id, value); }
+ extern u16 __real_darkPokemonSaveGet4A6(u32 id);   /* the heart maximum */
+-u16 __wrap_darkPokemonSaveGet4A6(u32 id) { return side_entry(id) ? rd16(side_entry(id) + 6) : __real_darkPokemonSaveGet4A6(id); }
++u16 __wrap_darkPokemonSaveGet4A6(u32 id) { return side_entry(id) ? rd16(side_entry(id) + 6) : disc_id(id) ? __real_darkPokemonSaveGet4A6(id) : 0; }
+ extern void __real_darkPokemonSaveSet4A6(u32 id, u32 value);
+-void __wrap_darkPokemonSaveSet4A6(u32 id, u32 value) { if (side_entry(id)) wr16(side_entry(id) + 6, (u16)value); else __real_darkPokemonSaveSet4A6(id, value); }
++void __wrap_darkPokemonSaveSet4A6(u32 id, u32 value) { if (side_entry(id)) wr16(side_entry(id) + 6, (u16)value); else if (disc_id(id)) __real_darkPokemonSaveSet4A6(id, value); }
+ extern u32 __real_darkPokemonSaveGet8(u32 id);   /* the personality */
+-u32 __wrap_darkPokemonSaveGet8(u32 id) { return side_entry(id) ? rd32(side_entry(id) + 8) : __real_darkPokemonSaveGet8(id); }
++u32 __wrap_darkPokemonSaveGet8(u32 id) { return side_entry(id) ? rd32(side_entry(id) + 8) : disc_id(id) ? __real_darkPokemonSaveGet8(id) : 0; }
+ extern void __real_darkPokemonSaveSet8(u32 id, u32 value);
+-void __wrap_darkPokemonSaveSet8(u32 id, u32 value) { if (side_entry(id)) wr32(side_entry(id) + 8, value); else __real_darkPokemonSaveSet8(id, value); }
++void __wrap_darkPokemonSaveSet8(u32 id, u32 value) { if (side_entry(id)) wr32(side_entry(id) + 8, value); else if (disc_id(id)) __real_darkPokemonSaveSet8(id, value); }
+ extern u32 __real_darkPokemonSaveGetC(u32 id);   /* the place */
+-u32 __wrap_darkPokemonSaveGetC(u32 id) { return side_entry(id) ? rd32(side_entry(id) + 0xC) : __real_darkPokemonSaveGetC(id); }
++u32 __wrap_darkPokemonSaveGetC(u32 id) { return side_entry(id) ? rd32(side_entry(id) + 0xC) : disc_id(id) ? __real_darkPokemonSaveGetC(id) : 0; }
+ /* the species (host/randomizer.c's wrap of darkPokemonSaveGet4A0 asks): 1 with it for an entry of the sidecar */
+ int colo_shadowtrade_side_species(u32 id, u32* species)
+ {
+-    if (!side_entry(id)) return 0;
+-    *species = rd16(side_entry(id) + 4);
++    if (disc_id(id)) return 0;
++    *species = side_entry(id) ? rd16(side_entry(id) + 4) : 0;
+     return 1;
+ }
+
+diff --git a/host/species.c b/host/species.c
+--- a/host/species.c
++++ b/host/species.c
+@@ -38,7 +38,7 @@
+ #define SPECIES_COUNT 0x80478F90u
+ enum { SPECIES_ROW = 0x11C, SP_STATS = 0x84, SP_EXP = 0x06, HIDDEN_AT = 0xCC, HIDDEN_FLAG = 2 };
+ #endif
+-enum { ENTRY = 16, MAX_SPECIES = 1200 };
++enum { ENTRY = 16, MAX_SPECIES = 4096 };
+
+ static const u8* entries;
+ static u32 count;
+diff --git a/host/starters.c b/host/starters.c
+--- a/host/starters.c
++++ b/host/starters.c
+@@ -989,6 +989,8 @@
+ void colo_starters_ask(void)
+ {
+     memset(starters, 0, sizeof starters);
++    extern u32 colo_story_gift(u32 slot);
++    if (colo_story_gift(0) && (COLO_XD || colo_story_gift(1))) return;
+     if (!colo_choose_starters_enabled() || colo_randomizer_makes_starters() || !species_count()) return;
+     attach_messages();
+     if (!msg_group) return;
+diff --git a/host/story-balance.inc b/host/story-balance.inc
+new file mode 100644
+--- /dev/null
++++ b/host/story-balance.inc
+@@ -0,0 +1,103 @@
++/* Local story versions only. Each field is an override of the row supplied
++ * by the game, including any generation pack. The file cannot set an effect
++ * address or a function number. A template refers to a named disc move. */
++enum { KEEP = -100, ATTACKS = 1536, GROWTH = 4096, ATTACK_FIELDS = 11 };
++typedef struct { u16 id, effect; s16 fields[ATTACK_FIELDS]; u8 read; } AttackEdit;
++typedef struct { u16 species, to, condition; u8 slot, kind, level; } BranchEdit;
++static AttackEdit attacks[ATTACKS];
++static BranchEdit branches[GROWTH * 5];
++static u32 nattacks, nbranches, ncurves;
++static u8 attack_kind[ATTACKS];
++static struct { u16 species, curve; } curves[GROWTH];
++
++static int attack_record(const char* rest)
++{
++    unsigned id;
++    int f[ATTACK_FIELDS];
++    const int low[] = { -7, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1 };
++    const int high[] = { 5, 64, 18, 7, 100, 100, 1, 1, 500, 354, 2 };
++    if (sscanf(rest, "%u %d %d %d %d %d %d %d %d %d %d %d", &id, f, f+1, f+2, f+3, f+4, f+5, f+6, f+7, f+8, f+9, f+10) != 12 ||
++        !id || id >= ATTACKS || nattacks >= ATTACKS || f[2] == 9) return 0;
++    for (int i = 0; i < ATTACK_FIELDS; i++) if (f[i] != KEEP && (f[i] < low[i] || f[i] > high[i])) return 0;
++    AttackEdit* edit = &attacks[nattacks++];
++    edit->id = (u16)id;
++    for (int i = 0; i < ATTACK_FIELDS; i++) edit->fields[i] = (s16)f[i];
++    if (f[10] != KEEP) attack_kind[id] = (u8)f[10];
++    return 1;
++}
++
++u32 colo_story_category(u32 id) { return id < ATTACKS ? attack_kind[id] : 0; }
++
++static int growth_record(const char* rest, int curve)
++{
++    unsigned id, slot, kind, min, value, to;
++    if (curve) {
++        if (sscanf(rest, "%u %u", &id, &value) != 2 || !id || id >= GROWTH || value > 5 || ncurves == GROWTH) return 0;
++        curves[ncurves].species = (u16)id;
++        curves[ncurves++].curve = (u16)value;
++        return 1;
++    }
++    if (sscanf(rest, "%u %u %u %u %u %u", &id, &slot, &kind, &min, &value, &to) != 6 ||
++        !id || id >= GROWTH || to >= GROWTH || id == to || slot > 4 || kind > 23 + COLO_XD ||
++        min > 100 || value > 65535 || (kind && !to) || nbranches == GROWTH * 5) return 0;
++    branches[nbranches++] = (BranchEdit){ (u16)id, (u16)to, (u16)value, (u8)slot, (u8)kind, (u8)min };
++    return 1;
++}
++
++static void story_balance_frame(void)
++{
++    if (!nattacks && !ncurves && !nbranches) return;
++    extern int colo_types_on(void);
++    extern u32 colo_gen6_z_row_lent(void);
++    const gptr table = rd32(MOVE_COUNT + 4), ptr = rd32(MOVE_COUNT);
++    const u32 count = table && ptr ? rd32(ptr) : 0;
++    const u32 power_at = COLO_XD ? 0x18 : 0x16, effect_at = power_at + 4;
++    const u32 lent = colo_gen6_z_row_lent();
++    /* Read all templates before changing any of them, even if two moves
++     * use each other. Names and animations always belong to the original. */
++    for (u32 i = 0; count && i < nattacks; i++) {
++        AttackEdit* a = &attacks[i];
++        const s32 ref = a->fields[9];
++        if (!a->read && ref > 0 && (u32)ref < count) {
++            a->effect = rd16(table + ref * 0x38 + effect_at);
++            a->read = 1;
++        }
++    }
++    for (u32 i = 0; count && i < nattacks; i++) {
++        const AttackEdit* a = &attacks[i];
++        if (a->id >= count || a->id == lent) continue;
++        const gptr at = table + a->id * 0x38;
++        if (!rd32(at + 0x20)) continue;
++        for (u32 field = 0; field < 8; field++) {
++            const s16 value = a->fields[field];
++            if (value == KEEP || (field == 2 && value == 18 && !colo_types_on())) continue;
++            if (rd8(at + field) != (u8)value) wr8(at + field, (u8)value);
++        }
++        if (a->fields[8] != KEEP) wr16(at + power_at, (u16)a->fields[8]);
++        if (a->read) wr16(at + effect_at, a->effect);
++    }
++    const gptr species = rd32(COLO_XD ? 0x804EA638u : 0x80478F94u);
++    const u32 size = COLO_XD ? 0x124 : 0x11C;
++    if (!species) return;
++    for (u32 i = 0; i < ncurves; i++)
++        if (colo_species_usable(curves[i].species)) wr8(species + size * curves[i].species, (u8)curves[i].curve);
++    for (u32 i = 0; i < nbranches; i++) {
++        const BranchEdit* b = &branches[i];
++        if (!colo_species_usable(b->species) || (b->to && !colo_species_usable(b->to))) continue;
++        const gptr at = species + size * b->species + (COLO_XD ? 0xA6 : 0x9C) + 6 * b->slot;
++        wr8(at, b->kind);
++        wr8(at + 1, b->level);
++        wr16(at + 2, b->condition);
++        wr16(at + 4, b->to);
++    }
++    static gptr logged;
++    if (count && logged != table && getenv("COLO_RANDOMIZER_TRACE")) {
++        logged = table;
++        colo_log("story edits: %u move changes, %u growth curves and %u evolutions\n", nattacks, ncurves, nbranches);
++        for (u32 i = 0; i < nattacks && i < 12; i++) if (attacks[i].id < count) {
++            gptr row = table + attacks[i].id * 0x38;
++            colo_log("story edits: move %u: power %u, PP %u, accuracy %u, effect %u\n", attacks[i].id, rd16(row + power_at),
++                     rd8(row + 1), rd8(row + 4), rd16(row + effect_at));
++        }
++    }
++}
+diff --git a/host/story-cast.inc b/host/story-cast.inc
+new file mode 100644
+--- /dev/null
++++ b/host/story-cast.inc
+@@ -0,0 +1,81 @@
++/* Models generated locally by Customize for this version (story-models.js).
++ * A field actor might appear in both people_archive and a room archive.
++ * Keep the index, and only read the model when the game opens that archive. */
++typedef struct {
++    char archive[64];
++    u8 parts[128];
++    u32 id, length;
++    long offset;
++} CastEntry;
++static CastEntry cast_entries[256];
++static u32 cast_count;
++static int cast_checked;
++static const char* cast_path;
++
++static u32 cast_number(const u8* p)
++{
++    return (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3];
++}
++
++static void cast_index(void)
++{
++    if (cast_checked) return;
++    cast_checked = 1;
++    cast_path = getenv("COLO_STORY_CAST");
++    if (!cast_path || !*cast_path) return;
++    FILE* f = fopen(cast_path, "rb");
++    if (!f) return;
++    u8 head[200];
++    if (fread(head, 1, 4, f) == 4 && !memcmp(head, "SCM1", 4)) {
++        while (cast_count < 256 && fread(head, 1, sizeof head, f) == sizeof head) {
++            u32 n = cast_number(head + 4);
++            long offset = ftell(f);
++            if (offset < 0 || !n || n > 8 * 1024 * 1024 || head[71] || fseek(f, n, SEEK_CUR)) break;
++            CastEntry* item = &cast_entries[cast_count++];
++            item->id = cast_number(head);
++            item->length = n;
++            item->offset = offset;
++            memcpy(item->archive, head + 8, 64);
++            memcpy(item->parts, head + 72, 128);
++        }
++    }
++    fclose(f);
++}
++
++int colo_story_part(u32 id, int index)
++{
++    if (index < 0 || index > 127) return -1;
++    cast_index();
++    for (u32 i = 0; i < cast_count; i++)
++        if (!cast_entries[i].archive[0] && cast_entries[i].id == id)
++            return (s8)cast_entries[i].parts[index];
++    return index;
++}
++
++int colo_story_has_model(const char* name)
++{
++    cast_index();
++    for (u32 i = 0; i < cast_count; i++)
++        if (name ? !strcmp(name, cast_entries[i].archive) : !cast_entries[i].archive[0]) return 1;
++    return 0;
++}
++
++u8* colo_story_model(const char* name, u32 id, u32* resource, u32* length)
++{
++    cast_index();
++    for (u32 i = 0; i < cast_count; i++) {
++        const CastEntry* item = &cast_entries[i];
++        if (name ? strcmp(name, item->archive) : item->archive[0] || id != item->id) continue;
++        FILE* f = fopen(cast_path, "rb");
++        if (!f) return NULL;
++        u8* bytes = malloc(item->length);
++        int ok = bytes && !fseek(f, item->offset, SEEK_SET) && fread(bytes, 1, item->length, f) == item->length;
++        fclose(f);
++        if (!ok) { free(bytes); return NULL; }
++        *length = item->length;
++        if (resource) *resource = item->id;
++        colo_log("story edits: %s %#x uses an imported model\n", name ? name : "field", item->id);
++        return bytes;
++    }
++    return NULL;
++}
+diff --git a/host/story-gifts.inc b/host/story-gifts.inc
+new file mode 100644
+--- /dev/null
++++ b/host/story-gifts.inc
+@@ -0,0 +1,140 @@
++/* Gifts are created in several steps. Only the active script's new Pokemon
++ * receives the edit, after the script sets its moves and before recalculation
++ * and storage. Neither an existing party member nor a box is ever rewritten. */
++#include "mechanics.h"
++
++typedef struct {
++    u32 slot, species, level, item, ability, nature, gender, shiny, moves[4], ivs[6], evs[6];
++} StoryGift;
++
++static StoryGift story_gifts[12];
++static const StoryGift* giving;
++static gptr new_gift;
++static u32 gift_exp, gift_owner;
++
++static int gift_record(const char* rest)
++{
++    StoryGift g;
++    if (sscanf(rest, "%u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u",
++               &g.slot, &g.species, &g.level, &g.item, &g.ability, &g.nature, &g.gender, &g.shiny,
++               &g.moves[0], &g.moves[1], &g.moves[2], &g.moves[3],
++               &g.ivs[0], &g.ivs[1], &g.ivs[2], &g.ivs[3], &g.ivs[4], &g.ivs[5],
++               &g.evs[0], &g.evs[1], &g.evs[2], &g.evs[3], &g.evs[4], &g.evs[5]) != 24) return 0;
++    if (COLO_XD ? g.slot && (g.slot < 7 || g.slot > 11) : g.slot > 3) return 0;
++    if (!g.species || g.species >= 4096 || !g.level || g.level > 100 || g.item > 65535 || g.shiny > 1 ||
++        (g.gender > 2 && g.gender != 255) || (g.nature > 24 && g.nature != 255) || (g.ability > 2 && g.ability != 255)) return 0;
++    for (u32 k = 0; k < 4; k++) if (g.moves[k] > 65535) return 0;
++    for (u32 k = 0; k < 6; k++) if ((g.ivs[k] > 31 && g.ivs[k] != 255) || g.evs[k] > 255) return 0;
++    story_gifts[g.slot] = g;
++    return 1;
++}
++
++static void load(void);
++extern u32 pokemonGetStatus(gptr pokemon, u32 species, u32 field, u32 index);
++extern void pokemonSetStatus(gptr pokemon, u32 species, u32 field, u32 index, u32 value);
++extern void __real_pokemonWazaCreate(gptr pokemon, u32 slot, u32 move);
++extern void __real_pokemonResetBasisStatus(gptr pokemon);
++extern u32 __real_pokemonCreateRndFit(gptr pokemon, s8 sex, s8 nature, s8 rare, u32 id);
++
++u32 colo_story_gift(u32 slot)
++{
++    load();
++    if (slot >= 12 || !story_gifts[slot].species || !colo_species_usable(story_gifts[slot].species)) return 0;
++    return story_gifts[slot].species;
++}
++
++#if COLO_XD
++/* Hordel's script (S1_shop_1F, group 0x1E) asks the species of each
++ * candidate three times: when offering the trade, then checking the
++ * selection. Its own checks for purification, party size etc. still run.
++ * Match Shadow 81, which survives evolution, instead of trading another
++ * Togepi or an unrelated Pokemon of the replacement species. */
++static u32 hordel_name;
++static int hordel_changed(void)
++{
++    extern u32 floorGetCurrentGroupID(void);
++    u32 gift = colo_story_gift(7);
++    return gift && gift != 175 && floorGetCurrentGroupID() == 0x1E;
++}
++
++u32 colo_story_hordel_check(gptr pokemon, u32 species)
++{
++    extern u16 pokemon_GetDarkpokemonDataId(gptr pokemon);
++    if (!hordel_changed()) return species;
++    if (pokemon && pokemon_GetDarkpokemonDataId(pokemon) == 81) {
++        hordel_name = species;
++        return species == colo_story_gift(7) ? 175 : 176;
++    }
++    return species == 175 || species == 176 ? 0 : species;
++}
++
++u32 colo_story_hordel_label(u32 tag, u32 value)
++{
++    if (tag != 0x4E || (value != 175 && value != 176) || !hordel_changed()) return value;
++    return hordel_name ? hordel_name : colo_story_gift(7);
++}
++
++void colo_story_hordel_moves(gptr param)
++{
++    if (!giving || giving->slot != 7 || !giving->moves[0]) return;
++    for (u32 k = 0; k < 4; k++) wr16(param + 8 + k * 2, giving->moves[k]);
++}
++#endif
++
++u32 colo_story_give(u32 slot, u32 owner)
++{
++    new_gift = 0;
++    gift_owner = owner;
++    giving = colo_story_gift(slot) ? &story_gifts[slot] : NULL;
++    return giving ? giving->species : 0;
++}
++
++u32 colo_story_gift_level(u32 level) { return giving ? giving->level : level; }
++
++void colo_story_gift_created(gptr pokemon)
++{
++    if (!giving || (pokemonGetStatus(pokemon, 0, 0x6E, 0) & 0xFFFF) != giving->species) return;
++    new_gift = pokemon;
++    /* The original starter scripts set an absolute amount, even when the
++     * species or level changed. Use the new species' own experience curve. */
++    gift_exp = pokemonGetStatus(pokemon, 0, 0x79, 0);
++}
++
++void __wrap_pokemonResetBasisStatus(gptr p)
++{
++    const StoryGift* g = giving;
++    if (p && p == new_gift && g) {
++        new_gift = 0;
++        extern gptr itemDataBiosGetPtr(u32 item);
++        extern gptr wazaDataBiosGetPtr(u32 move);
++        u32 total = 0;
++        for (u32 k = 0; k < 6; k++) total += g->evs[k];
++        for (u32 k = 0; k < 6; k++) {
++            if (g->ivs[k] <= 31) pokemonSetStatus(p, 0, 0x93 + k, 0, g->ivs[k]);
++            if (total <= 510) pokemonSetStatus(p, 0, 0x8D + k, 0, g->evs[k]);
++        }
++        if (g->ability < 3) {
++            pokemonSetStatus(p, 0, 0xB7, 0, g->ability == 1 && colo_species_ability2(g->species));
++            colo_pokemon_set_hidden(p, g->ability == 2 && colo_species_hidden_of(g->species));
++        }
++        if (g->item && itemDataBiosGetPtr(g->item)) pokemonSetStatus(p, 0, 0x82, 0, g->item);
++        /* Hordel's gift already has its Shadow moves. Its normal set was
++         * supplied to Hero::pokemonGet before pokemonSetDarkPokemonStatus. */
++        if (g->moves[0] && (!COLO_XD || g->slot != 7)) {
++            for (u32 k = 0; k < 4; k++)
++                if (!g->moves[k] || wazaDataBiosGetPtr(g->moves[k])) __real_pokemonWazaCreate(p, k, g->moves[k]);
++        }
++        pokemonSetStatus(p, 0, 0x79, 0, gift_exp);
++        if (g->nature <= 24 || g->gender < 2 || g->shiny) {
++            const u32 id = gift_owner ? gift_owner : pokemonGetStatus(p, 0, 0x75, 0);
++            const u32 prev = pokemonGetStatus(p, 0, 0x6F, 0);
++            const int shiny = g->shiny || (((prev ^ id) ^ ((prev ^ id) >> 16)) & 0xFFFF) < 8;
++            pokemonSetStatus(p, 0, 0x6F, 0, __real_pokemonCreateRndFit(p, g->gender < 2 ? (s8)g->gender : -1,
++                             g->nature <= 24 ? (s8)g->nature : -1, (s8)shiny, id));
++        }
++        colo_log("story edits: gift %u is species %u, level %u, exp %u, move %u, item %u, HP IV %u\n",
++                 g->slot, g->species, pokemonGetStatus(p, 0, 0x7A, 0) & 255, gift_exp, pokemonGetStatus(p, 0, 0x7F, 0) & 65535,
++                 pokemonGetStatus(p, 0, 0x82, 0) & 65535, pokemonGetStatus(p, 0, 0x93, 0) & 255);
++    }
++    __real_pokemonResetBasisStatus(p);
++}
+diff --git a/host/story-overflow.inc b/host/story-overflow.inc
+new file mode 100644
+--- /dev/null
++++ b/host/story-overflow.inc
+@@ -0,0 +1,76 @@
++/* Included by randomizer.c, Colosseum only. Trainer rows have an 8-bit Shadow id.
++ * Leave 0, 0xff, the 96 on-disc entries and Shadowtrade's ids (0x100+) alone.
++ * The extra records travel with the save, in the unused gap before the expanded
++ * Items pocket. The original game's tables, P*DA list and encounter order stay
++ * their original size. Do not index a retail table with one of these ids.
++ *
++ * +00..0F has the layout of shadowtrade.c's side_entry (flags, walking,
++ * species, gauge, personality and place). +10..17 has the same layout as an
++ * ordinary extra's metadata. +18 trainer, +1A marker, +1B slot + 1, +1C IVs.
++ */
++enum { MORE_AT = 0x1C500, MORE_SIZE = 32, MORE_HEAD = 16, MORE_MAGIC = 0x43534531,
++       MORE_BYTES = MORE_HEAD + (EDIT_LAST - DT_MAX) * MORE_SIZE };
++_Static_assert(MORE_AT > 0x1C467 && MORE_AT + MORE_BYTES <= 0x1DA00, "extra Shadow records must fit the save");
++static gptr more_defs;   /* static catch rates for the encounter, outside the save */
++
++static void more_clear(gptr save)
++{
++    memset(G(save + MORE_AT), 0, MORE_BYTES);
++}
++
++/* Old saves may have arbitrary bytes in the gap. Only initialize it when
++ * assigning the first overflow id, never as a side effect of reading a save. */
++static int more_prepare(void)
++{
++    const gptr save = rd32(CURRENT_SAVE);
++    if (!save) return 0;
++    if (!more_defs) more_defs = colo_low_alloc((EDIT_LAST - DT_MAX) * DT_SIZE);
++    if (!more_defs) return 0;
++    if (rd32(save + MORE_AT) != MORE_MAGIC || rd32(save + MORE_AT + 4) != MORE_BYTES) {
++        more_clear(save);
++        wr32(save + MORE_AT, MORE_MAGIC);
++        wr32(save + MORE_AT + 4, MORE_BYTES);
++    }
++    return 1;
++}
++
++gptr colo_story_side_entry(u32 id)
++{
++    const gptr save = rd32(CURRENT_SAVE);
++    if (id <= DT_MAX || id > EDIT_LAST || !save || rd32(save + MORE_AT) != MORE_MAGIC ||
++        rd32(save + MORE_AT + 4) != MORE_BYTES) return 0;
++    return save + MORE_AT + MORE_HEAD + (id - DT_MAX - 1) * MORE_SIZE;
++}
++
++static gptr more_def(u32 id)
++{
++    return more_defs && id > DT_MAX && id <= EDIT_LAST ? more_defs + (id - DT_MAX - 1) * DT_SIZE : 0;
++}
++
++/* Native catch routine dereferences its table entry even past the end.
++ * Persist the six IVs separately too, so repeat encounters use the same ones. */
++extern u8 __real_fn_801EEE44(u16 id);
++u8 __wrap_fn_801EEE44(u16 id)
++{
++    if (id >= 1 && id <= DT_MAX) return __real_fn_801EEE44(id);
++    gptr d = more_def(id);
++    return d && rd8(d) ? rd8(d) : 1;
++}
++
++extern s32 __real_fn_801EE824(u16 id, u16 index);
++s32 __wrap_fn_801EE824(u16 id, u16 index)
++{
++    if (id <= DT_MAX) return __real_fn_801EE824(id, index);
++    gptr r = colo_story_side_entry(id);
++    return r && index < 6 ? (rd32(r + 0x1C) >> (5 * index)) & 31 : 0;
++}
++
++extern void __real_darkPokemonSetFlag24(u16 id, u16 index, s8 value);
++void __wrap_darkPokemonSetFlag24(u16 id, u16 index, s8 value)
++{
++    if (id <= DT_MAX) { __real_darkPokemonSetFlag24(id, index, value); return; }
++    gptr r = colo_story_side_entry(id);
++    if (!r || index >= 6) return;
++    u32 shift = 5 * index;
++    wr32(r + 0x1C, (rd32(r + 0x1C) & ~(31u << shift)) | (((u32)value & 31) << shift));
++}
+diff --git a/host/storyedits.c b/host/storyedits.c
+--- a/host/storyedits.c
++++ b/host/storyedits.c
+@@ -4,7 +4,7 @@
+  *
+  * The launcher works out every byte from the disc, so the game only puts them where they go. Lines:
+  *   storyedits 1
+- *   row DECK ROW HEX [shiny]  a trainer's Pokemon, its whole row: Colosseum's common_rel table of trainers' Pokemon
++ *   row DECK ROW HEX [shiny|plain [timing]]  a trainer's Pokemon, its whole row: Colosseum's common_rel table of trainers' Pokemon
+  *                             (DECK 0, 0x50 bytes), XD's decks' DPKM rows (DECK 1 the story, 2 Mt. Battle, 6 the Orre
+  *                             Colosseum: getDeckResourceID's kinds; 0x20 bytes)
+  *                             A row asks for its Pokemon's hidden ability with Colosseum's ability byte (0x00) 2, or
+@@ -14,6 +14,7 @@
+  *   quote DECK TRAINER SLOT HEX   a battle line (intro, trainer wins, trainer loses), up to 28 UTF-16BE characters
+  *   spot PLACE SPECIES...    XD: the regular visitors, equally likely. Special visitors still use the story's draw.
+  *   chest ID ITEM COUNT      an ordinary item box in floor_tresure_list, leaving its event flag untouched
++ *   bonuskey ID ITEM 1       an extra key item in an ordinary box, explicitly enabled by the author
+  *   tm NUMBER MOVE           what TM01 through TM50 teach, with their original compatibility
+  *   team DECK TRAINER SLOT ROW  XD: a trainer's (DTNR row's) Pokemon SLOT is the deck's ROW (0: none) and not a Shadow id
+  *   dark ID LEVEL M1 M2 M3 M4   XD: Shadow id ID's DDPK row: the level it battles and shows at, and its Shadow moves
+@@ -79,7 +80,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+
+-enum { MAX_ROWS = 8192, MAX_TEAM = 2048, MAX_DARK = 256, MAX_SHOPS = 64, MAX_GOODS = 128, MAX_ADDED_SHADOWS = 96, MAX_PRICES = 1024 };
++enum { MAX_ROWS = 8192, MAX_TEAM = 2048, MAX_DARK = 256, MAX_SHOPS = 64, MAX_GOODS = 128, MAX_ADDED_SHADOWS = COLO_XD ? 44 : 206, MAX_PRICES = 1024 };
+ #if COLO_XD
+ enum { ROW_SIZE = 0x20, TRAINER_ROW = 0x38, TR_DARK_FLAGS = 4, TR_POKEMON = 0x1C, DARK_ROW = 0x18, DD_LEVEL = 2, DD_MOVES = 0x0C };
+ #define SHOP_ROWS 0x804E8864u
+@@ -94,7 +95,7 @@
+ #define SHOP_GOODS 0x80478E44u
+ #endif
+
+-typedef struct { u8 deck, said, shiny; u16 row; u8 bytes[ROW_SIZE]; } Row;   /* (said: its species was logged as not loaded) */
++typedef struct { u8 deck, said, shiny, timing; u16 row; u8 bytes[ROW_SIZE]; } Row;   /* (said: its species was logged as not loaded) */
+ typedef struct { u8 deck, slot; u16 trainer, row; } Team;
+ typedef struct { u8 deck, slot, level; u16 trainer; u16 moves[4]; } AddedShadow;
+ typedef struct { u8 set, level; u16 moves[4]; } Dark;
+@@ -102,12 +103,21 @@
+ typedef struct { u16 item, price, coupons; } Price;
+
+ enum { MAX_CHESTS = 128, TMS = 50, QUOTE_GROUP = 0x7D5, MAX_QUOTES = 3 * 820, QUOTE_BYTES = 56 };
+-typedef struct { u16 id, item, count; } Chest;
++typedef struct { u16 id, item, count, bonus; } Chest;
+ typedef struct { u16 trainer; u8 deck, slot, text[QUOTE_BYTES]; } Quote;
+ static Chest chests[MAX_CHESTS];
+ static u16 tms[TMS];
+ static Quote* quotes;
+ static u32 nchests, ntms, nquotes, nshiny;
++static u8 story_models[7][2048];
++static u32 nmodels, battle_exp = 100;
++static struct { u16 from, to; } people[128];
++static u32 npeople;
++#if !COLO_XD
++typedef struct { u16 trainer, source, first; } Split;
++static Split splits[128];
++static u32 nsplits;
++#endif
+ #if COLO_XD
+ static u32 current_kind;   /* the last deck registered, or 0 for a deck the editor does not change */
+ static u16 spots[3][32];
+@@ -135,12 +145,21 @@
+ static u32 nprices;
+ static AddedShadow added[MAX_ADDED_SHADOWS];
+ static u32 nadded;
++typedef struct { u16 rate, gauge; } Balance;
++static Balance balance[MAX_DARK], added_balance[MAX_ADDED_SHADOWS];
++static u32 has_balance;
++static Row rematches[MAX_ADDED_SHADOWS];
++static u16 scents[3];
+
+ /* host/randomizer.c: whether this play has a species (the game's numbers), its name, and whether it has a second ability */
+ extern int colo_species_usable(u32 id);
+ extern int colo_species_later(u32 id);
+ extern u32 colo_species_name(u32 id);
+ extern int colo_species_ability2(u32 id);
++
++#include "story-gifts.inc"
++#include "story-balance.inc"
++#include "story-cast.inc"
+
+ static int hexbyte(const char* s)
+ {
+@@ -173,9 +192,99 @@
+         if (sscanf(line, "%15s %n", word, &at) < 1 || word[0] == '#') continue;
+         const char* rest = line + at;
+         if (!strcmp(word, "storyedits")) continue;
++        if (!strcmp(word, "npc")) {
++            unsigned from, to;
++            if (sscanf(rest, "%u %u", &from, &to) != 2 || !from || from > 65535 || !to || to > 65535 ||
++                npeople >= sizeof people / sizeof *people) { bad++; continue; }
++            people[npeople].from = (u16)from;
++            people[npeople++].to = (u16)to;
++            continue;
++        }
++        if (!strcmp(word, "mega")) {
++            extern int colo_story_mega_types(const char*);
++            if (!colo_story_mega_types(rest)) bad++;
++            continue;
++        }
++        if (!strcmp(word, "attack")) { if (!attack_record(rest)) bad++; continue; }
++        if (!strcmp(word, "curve") || !strcmp(word, "evolve")) {
++            if (!growth_record(rest, !strcmp(word, "curve"))) bad++;
++            continue;
++        }
++#if !COLO_XD
++        if (!strcmp(word, "split")) {
++            unsigned trainer, source, first;
++            if (sscanf(rest, "%u %u %u", &trainer, &source, &first) != 3 || nsplits >= 128 ||
++                trainer >= 2048 || source >= 65530 || first >= 65530) { bad++; continue; }
++            splits[nsplits++] = (Split){ (u16)trainer, (u16)source, (u16)first };
++            continue;
++        }
++#endif
++        if (!strcmp(word, "scent")) {
++            unsigned item, points, first = COLO_XD ? 513 : 543;
++            if (sscanf(rest, "%u %u", &item, &points) != 2 || item < first || item >= first + 3 ||
++                !points || points > 65535) { bad++; continue; }
++            scents[item - first] = (u16)points;
++            continue;
++        }
++        if (!strcmp(word, "gauge")) {
++            unsigned id, rate, gauge;
++            if (sscanf(rest, "%u %u %u", &id, &rate, &gauge) != 3 || !id || id >= (COLO_XD ? 84u : 97u) ||
++                rate > 255 || gauge > 65535 || (!COLO_XD && gauge % 100)) { bad++; continue; }
++            balance[id] = (Balance){ (u16)rate, (u16)gauge };
++            has_balance = 1;
++            continue;
++        }
++        if (!strcmp(word, "rematch")) {
++            unsigned deck, trainer, slot, rate, gauge;
++            char ref[162], tag[8] = {0};
++            if (sscanf(rest, "%u %u %u %u %u %161s %7s", &deck, &trainer, &slot, &rate, &gauge, ref, tag) < 6 ||
++                !nadded || rate > 255 || gauge > 65535 || (!COLO_XD && gauge % 100)) { bad++; continue; }
++            const u32 i = nadded - 1;
++            if (added[i].trainer != trainer || added[i].deck != deck || added[i].slot != slot) { bad++; continue; }
++            added_balance[i] = (Balance){ (u16)rate, (u16)gauge };
++            if (!strcmp(ref, "-")) continue;
++            Row* row = &rematches[i];
++#if COLO_XD
++            unsigned index;
++            if (sscanf(ref, "%u", &index) != 1 || !index || index > 65535) { bad++; continue; }
++            row->row = (u16)index;
++#else
++            if (strlen(ref) != ROW_SIZE * 2) { bad++; continue; }
++            int ok = 1;
++            for (u32 k = 0; k < ROW_SIZE; k++) {
++                const int v = hexbyte(ref + k * 2);
++                if (v < 0) { ok = 0; break; }
++                row->bytes[k] = (u8)v;
++            }
++            if (!ok || row->bytes[3] || !(row->bytes[10] || row->bytes[11])) { bad++; continue; }
++            row->row = 0xFFFF;   /* waiting for its trainer's ordinary row */
++            row->shiny = !strcmp(tag, "shiny");
++            nshiny += row->shiny;
++#endif
++            continue;
++        }
++        if (!strcmp(word, "exp")) {
++            unsigned rate;
++            if (sscanf(rest, "%u", &rate) != 1 || rate < 10 || rate > 500) { bad++; continue; }
++            battle_exp = rate;
++            colo_log("story edits: battle EXP %u%%\n", rate);
++            continue;
++        }
++        if (!strcmp(word, "gift")) {
++            if (!gift_record(rest)) bad++;
++            continue;
++        }
++        if (!strcmp(word, "model")) {
++            unsigned deck, trainer, model;
++            if (sscanf(rest, "%u %u %u", &deck, &trainer, &model) != 3 || deck > 6 || trainer >= 2048 ||
++                !model || model >= (COLO_XD ? 68u : 76u)) { bad++; continue; }
++            story_models[deck][trainer] = (u8)model;
++            nmodels++;
++            continue;
++        }
+         if (!strcmp(word, "row")) {
+-            unsigned deck, row; char hex[161], flag[8] = {0};
+-            if (sscanf(rest, "%u %u %160s %7s", &deck, &row, hex, flag) < 3 || strlen(hex) != ROW_SIZE * 2 || row >= 0x10000) { bad++; continue; }
++            unsigned deck, row, timing = 0; char hex[161], flag[8] = {0};
++            if (sscanf(rest, "%u %u %160s %7s %u", &deck, &row, hex, flag, &timing) < 3 || timing > 101 || strlen(hex) != ROW_SIZE * 2 || row >= 0x10000) { bad++; continue; }
+             if (!rows) rows = calloc(MAX_ROWS, sizeof *rows);
+             if (!rows || nrows >= MAX_ROWS) { bad++; continue; }
+             Row* r = &rows[nrows];
+@@ -184,6 +293,7 @@
+             if (!ok) { bad++; continue; }
+             r->deck = (u8)deck; r->row = (u16)row;
+             r->shiny = !strcmp(flag, "shiny");
++            r->timing = (u8)timing;
+             nshiny += r->shiny;
+             nrows++;
+         } else if (!strcmp(word, "quote")) {
+@@ -215,11 +325,12 @@
+                 p += used;
+             }
+ #endif
+-        } else if (!strcmp(word, "chest")) {
+-            unsigned id, item, count;
++        } else if (!strcmp(word, "chest") || !strcmp(word, "bonuskey")) {
++            unsigned id, item, count, bonus = !strcmp(word, "bonuskey");
+             if (sscanf(rest, "%u %u %u", &id, &item, &count) != 3 || !id || id >= MAX_CHESTS || !item ||
+                 item > 0xFFFF || !count || count > 99 || nchests >= MAX_CHESTS) { bad++; continue; }
+-            chests[nchests++] = (Chest){ (u16)id, (u16)item, (u16)count };
++            if (bonus && count != 1) { bad++; continue; }
++            chests[nchests++] = (Chest){ (u16)id, (u16)item, (u16)count, (u16)bonus };
+         } else if (!strcmp(word, "tm")) {
+             unsigned number, move;
+             if (sscanf(rest, "%u %u", &number, &move) != 2 || !number || number > TMS || !move || move > 0xFFFF ||
+@@ -286,11 +397,43 @@
+     for (u32 i = 0; i < nrows; i++) hidden += COLO_XD ? (rows[i].bytes[0x1F] & 0x40) != 0 : rows[i].bytes[0] == 2;
+     colo_log("story edits: hidden abilities: %u trainers' Pokemon ask for theirs\n", hidden);
+     colo_log("story edits: encounters: %u quotes, %u shiny opponents, %u chests, %u TMs\n", nquotes, nshiny, nchests, ntms);
++    if (npeople) colo_log("story edits: %u field models exchanged\n", npeople);
++    if (nmodels) colo_log("story edits: %u trainers with new battle models\n", nmodels);
+     if (bad) colo_log("story edits: %u lines the game can't use were left out\n", bad);
++}
++
++/* A walking model in people_archive. Resolve only the original once, so
++ * exchanges and cycles work. id 0 asks if the archive needs preparing. */
++u32 colo_story_actor(u32 id)
++{
++    load();
++    if (!id) return npeople;
++    if ((id & 0xFFFF) == 0x0400)
++        for (u32 i = 0; i < npeople; i++) if (people[i].from == id >> 16) {
++            return (u32)people[i].to << 16 | 0x0400;
++        }
++    return id;
++}
++
++u32 colo_story_person(u32 id)
++{
++    const u32 replacement = colo_story_actor(id);
++    if (id && id != replacement && getenv("COLO_TRAINER_LOG")) colo_log("story edits: field %#x -> %#x\n", id, replacement);
++    return replacement;
+ }
+
+ /* A row line's bytes, if its species is one this play has (0, no Pokemon, too); a later generation's or a pack's gets
+  * its name (Colosseum), and either game's drops the second ability the species hasn't. Logged once when left out. */
++/* After the split between battlers and the rest of the party, before the
++ * game applies its item and trade bonuses. Keep zero (no share) distinct. */
++u32 colo_story_experience(u32 gain)
++{
++    load();
++    if (!gain || battle_exp == 100) return gain;
++    u32 scaled = (u32)(((unsigned long long)gain * battle_exp) / 100);
++    return scaled ? scaled : 1;
++}
++
+ static int row_usable(Row* r)
+ {
+ #if COLO_XD
+@@ -321,6 +464,59 @@
+ static u32 slot_now(u32 deck, u32 trainer, u32 slot);
+ #else
+ static u32 slot_now(u32 deck, u32 trainer, u32 slot) { (void)deck; (void)trainer; return slot; }
++#endif
++
++/* A zero is always the disc's value. The two games measure the gauge in
++ * different units, while story files use the same points as their save editor. */
++u32 colo_story_scent(u32 item)
++{
++    const u32 first = COLO_XD ? 513 : 543;
++    return item >= first && item < first + 3 ? scents[item - first] : 0;
++}
++
++static void balance_row(gptr at, Balance b)
++{
++    if (b.rate) wr8(at + (COLO_XD ? 1 : 0), (u8)b.rate);
++    if (b.gauge) wr16(at + 8, COLO_XD ? b.gauge : b.gauge / 100);
++}
++void colo_story_extra_balance(u32 index, gptr at)
++{
++    if (index < nadded && at) balance_row(at, added_balance[index]);
++}
++
++#if !COLO_XD
++/* The disc's catch table is rebuilt at every link. Adjust the starting gauge
++ * only while the save has yet to meet this Shadow Pokemon. */
++void colo_story_balance(gptr table)
++{
++    extern gptr darkPokemonSaveGetPtr(u32 data);
++    extern u8 darkPokemonCheckFlag16(u32 id);
++    extern u8 darkPokemonCheckFlag12(u32 id);
++    if (!has_balance || !table) return;
++    for (u32 id = 1; id <= 96; id++) {
++        const Balance b = balance[id];
++        if (!b.rate && !b.gauge) continue;
++        balance_row(table + id * 0x38, b);
++        const gptr save = darkPokemonSaveGetPtr(0);
++        if (save && b.gauge && !darkPokemonCheckFlag16(id) && !darkPokemonCheckFlag12(id))
++            wr16(save + 0x490 + id * 0x18 + 0x16, b.gauge / 100);
++    }
++}
++
++void colo_story_rematch(u32 index, u32 row, gptr at, int caught)
++{
++    if (index >= nadded || !rematches[index].row) return;
++    Row* r = &rematches[index];
++    if (caught && row_usable(r)) {
++        if (memcmp(G(at), r->bytes, ROW_SIZE)) memcpy(G(at), r->bytes, ROW_SIZE);
++        r->row = (u16)row;
++    } else if (r->row == row) {
++        const u8* colo_story_edits_row(u32 deck, u32 row);
++        const u8* was = colo_story_edits_row(0, row);
++        if (was) memcpy(G(at), was, ROW_SIZE);
++        r->row = 0xFFFF;
++    }
++}
+ #endif
+
+ /* ---- for host/randomizer.c ---- */
+@@ -408,21 +604,23 @@
+  * already collected flags alone. Wait for the later item and move tables before using them. */
+ static void field_frame(void)
+ {
++    story_balance_frame();
+     extern gptr itemDataBiosGetPtr(u32 item);
+     extern gptr wazaDataBiosGetPtr(u32 move);
+     extern u32 wazaDataBiosGetDoc(gptr move);
+     extern u32 colo_item_end(int all);
++    extern int colo_pack_stone(u32 item);
+     extern int colo_corner_item(u32 item);   /* permanent TM and Ball IDs beyond the regular item table */
+     extern int colo_mint_item(u32 item);     /* and the mints (host/gen4.c) */
+     if (nchests && rd32(BOX_TABLE) && rd32(BOX_TABLE - 4)) {
+         u32 count = rd32(rd32(BOX_TABLE - 4));
+         for (u32 i = 0; i < nchests; i++) {
+             const Chest* c = &chests[i];
+-            if (c->id >= count || (c->item >= colo_item_end(0) && !colo_corner_item(c->item) && !colo_mint_item(c->item))) continue;
++            if (c->id >= count || (c->item >= colo_item_end(0) && !colo_corner_item(c->item) && !colo_mint_item(c->item) && !colo_pack_stone(c->item))) continue;
+             gptr box = rd32(BOX_TABLE) + 28 * c->id;
+             if (rd8(box) != 0x24 || (rd32(box + 12) == c->item && rd8(box + 1) == c->count)) continue;
+             gptr before = itemDataBiosGetPtr(rd32(box + 12)), after = itemDataBiosGetPtr(c->item);
+-            if (!before || !after || rd8(before) == 5 || rd8(after) == 5 || rd8(after) == 7) continue;
++            if (!before || !after || rd8(before) == 5 || (rd8(after) == 5) != c->bonus || rd8(after) == 7) continue;
+             wr32(box + 12, c->item);
+             wr8(box + 1, (u8)c->count);
+             colo_log("story edits: chest %u gives %u of item %u\n", c->id, c->count, c->item);
+@@ -532,10 +730,51 @@
+     { extern void colo_randomizer_rows_edited(void); colo_randomizer_rows_edited(); }
+ }
+
++/* A group of trainers share the same six rows. Split only edited teams before
++ * the randomizer takes its clean copy. Publish a private count too, so linking
++ * common_rel again always starts from the disc's own table and size. */
++void colo_story_split_teams(void)
++{
++    static gptr copy;
++    load();
++    if (!nsplits || (copy && rd32(ROW_TABLE) == copy + 4)) return;
++    const gptr table = rd32(ROW_TABLE), count_at = rd32(ROW_COUNT);
++    const gptr trainers = rd32(0x80478F24u), n_at = rd32(0x80478F20u);
++    if (!table || !count_at || !trainers || !n_at) return;
++    const u32 count = rd32(count_at), n = rd32(n_at), first = splits[0].first;
++    if (!count || !n || count > first || first > count + 1 || first + 6 * nsplits > 65535) return;
++    const u32 size = first + 6 * nsplits;
++    for (u32 i = 0; i < nsplits; i++) {
++        const Split* s = &splits[i];
++        if (s->source + 6u > count || s->first != first + 6 * i || s->trainer >= n ||
++            rd16(trainers + s->trainer * 0x34 + 4) != s->source) return;
++    }
++    if (!copy) copy = colo_low_alloc(4 + size * ROW_SIZE);
++    if (!copy) return;
++    wr32(copy, size);
++    memcpy(G(copy + 4), G(table), count * ROW_SIZE);
++    for (u32 i = 0; i < nsplits; i++) {
++        const Split* s = &splits[i];
++        memcpy(G(copy + 4 + s->first * ROW_SIZE), G(table + s->source * ROW_SIZE), 6 * ROW_SIZE);
++        wr16(trainers + s->trainer * 0x34 + 4, s->first);
++    }
++    wr32(ROW_TABLE, copy + 4);
++    wr32(ROW_COUNT, copy);
++    dirty = 1;
++    colo_log("story edits: separated %u trainers with shared teams (%u rows to %u)\n", nsplits, count, size);
++}
++
+ /* Each frame, on the game's thread, after the randomizer's (host/test.c) */
+ void colo_story_edits_sync(void)
+ {
+     load();
++    colo_story_split_teams();
++    if (nmodels) {
++        const gptr table = rd32(0x80478F24u), count = rd32(0x80478F20u);
++        const u32 n = count ? rd32(count) : 0;
++        for (u32 i = 0; table && i < n && i < 2048; i++)
++            if (story_models[0][i]) wr32(table + i * 0x34 + 0x10, story_models[0][i]);
++    }
+     if (nrows && (dirty || rd32(ROW_TABLE) != applied_table || colo_randomizer_species() != applied_species)) apply_rows();
+     field_frame();
+     shops_frame();
+@@ -647,6 +886,9 @@
+ {
+     load();
+     if (kind >= MAX_KIND) return;
++    if (nmodels && kind < 7 && trainers)
++        for (u32 i = 0; i < ntrainers && i < 2048; i++)
++            if (story_models[kind][i]) wr16(trainers + i * 0x38 + 0x10, story_models[kind][i]);
+     if (disc > count) disc = count;
+     Extra* x = &extra[kind];
+     x->disc = disc;
+@@ -715,11 +957,21 @@
+ }
+
+ /* DeckData_DarkPokemon's DDPK rows, as they are registered */
++u32 colo_story_after_row(u32 index, u32 original)
++{
++    if (index >= nadded || !rematches[index].row) return original;
++    const Extra* x = &extra[1];
++    const u32 at = rematches[index].row;
++    if (!x->rows || at < x->disc || at - x->disc >= x->n || !rd16(x->rows + (at - x->disc) * ROW_SIZE)) return original;
++    return x->count + at - x->disc;
++}
++
+ void colo_story_edits_dark(gptr dark_rows, u32 count)
+ {
+     load();
+     u32 n = 0;
+     for (u32 id = 1; dark_rows && id < count && id < MAX_DARK; id++) {
++        if (id < 84) balance_row(dark_rows + id * DARK_ROW, balance[id]);
+         if (!dark[id].set) continue;
+         gptr at = dark_rows + id * DARK_ROW;
+         if (dark[id].level) wr8(at + DD_LEVEL, dark[id].level);
+@@ -735,6 +987,10 @@
+ extern u32 colo_cheat_shiny_personality(u32 id, u32 rnd);
+ static int shiny_row(u32 deck, u32 row)
+ {
++#if !COLO_XD
++    for (u32 i = 0; i < nadded; i++)
++        if (rematches[i].row == row && row) return rematches[i].shiny;
++#endif
+     for (u32 i = nrows; i-- > 0; )
+         if (rows[i].deck == deck && rows[i].row == row) return rows[i].shiny && row_usable(&rows[i]);
+     return 0;
+@@ -793,3 +1049,25 @@
+     return colo_cheat_shiny_personality(trainer, rnd);
+ }
+ #endif
++
++/* Only the AI uses this. A local practice party comes from party lines, not a deck. */
++u32 colo_story_mega_timing(gptr pokemon)
++{
++    if (!pokemon) return 0;
++    if (getenv("COLO_BATTLE_LAB")) {
++        extern u32 colo_practice_mega_timing(gptr pokemon);
++        return colo_practice_mega_timing(pokemon);
++    }
++    if (!nrows) return 0;
++#if COLO_XD
++    extern u16 pokemon_GetFightTrainerPokemonDataId(gptr pokemon);
++    if (!current_kind) return 0;
++    u32 deck = current_kind, row = xd_editor_row(pokemon_GetFightTrainerPokemonDataId(pokemon));
++#else
++    extern u16 pokemonBiosGetFightTrainerPokemonDataId(gptr pokemon);
++    u32 deck = 0, row = pokemonBiosGetFightTrainerPokemonDataId(pokemon);
++#endif
++    for (u32 i = 0; i < nrows; i++)
++        if (rows[i].timing && rows[i].deck == deck && rows[i].row == row && row_usable(&rows[i])) return rows[i].timing;
++    return 0;
++}
+diff --git a/host/xd/cheathooks.c b/host/xd/cheathooks.c
+--- a/host/xd/cheathooks.c
++++ b/host/xd/cheathooks.c
+@@ -160,7 +160,11 @@
+ void __wrap_pokemonAddDpFormPokemonDpFilterId(gptr pokemon, u16 item, u16 filter)
+ {
+     const f32 before = pokemon ? pokemonGetDp(pokemon) : 0;
++    extern u32 colo_story_scent(u32 item);
++    const f32 points = filter == 4 && pokemon ? (f32)colo_story_scent(item) : 0;
+     __real_pokemonAddDpFormPokemonDpFilterId(pokemon, item, filter);
++    if (points && before > 0 && pokemonGetDp(pokemon) < before)
++        pokemonSetDp(pokemon, before > points ? before - points : 0);
+     if (pokemon) faster(pokemon, before, "filter");
+ }
+
+diff --git a/host/xd/online.c b/host/xd/online.c
+--- a/host/xd/online.c
++++ b/host/xd/online.c
+@@ -594,6 +594,34 @@
+
+ /* Run the same trainer fixtures as Colosseum, offline. The local player's
+  * turn lines use the existing script reader and side 1 uses XD's trainer AI. */
++/* Local Story editor practice. A network room never reads a lab file. */
++static u8 practice_levels[2][TEAM], practice_timings[TEAM];
++static u16 practice_training[TEAM];
++u32 colo_practice_mega_timing(gptr pokemon)
++{
++    const u32 rnd = pokemonGetStatus(pokemon, 0, 0x6F, 0);
++    for (int i = 0; i < TEAM; i++) {
++        const Member* m = &o.members[1][i];
++        if (m->set && m->rnd == rnd) return practice_timings[i];
++    }
++    return 0;
++}
++static int practice_line(const char* line)
++{
++    unsigned side, slot, level, timing = 0, training = 0;
++    if (sscanf(line, "level %u %u %u %u %u", &side, &slot, &level, &timing, &training) < 3) return 0;
++    if (side < 2 && slot < TEAM && level && level <= 100) {
++        practice_levels[side][slot] = (u8)level;
++        if (side && timing <= 101) practice_timings[slot] = (u8)timing;
++        if (!side && ((training >= 0x4D00 && training < 0x4D19) ||
++            ((training & ~0x7FFu) == 0xD000 && (training & 0x7E0) && ((training & 31) < 25 || (training & 31) == 31))))
++            practice_training[slot] = (u16)training;
++        if (!side && !slot) colo_log("story practice: individual levels\n");
++    }
++    return 1;
++}
++
++static int practice_menu;
+ static void lab_load(const char* file)
+ {
+     FILE* f = fopen(file, "r");
+@@ -603,7 +631,9 @@
+     int cpu = 0;
+     while (fgets(line, sizeof line, f)) {
+         line[strcspn(line, "\r\n")] = 0;
+-        if (!strcmp(line, "cpu 1")) cpu = 1;
++        if (practice_line(line)) continue;
++        if (!strcmp(line, "menu 0")) practice_menu = 1;
++        else if (!strcmp(line, "cpu 1")) cpu = 1;
+         else if (!strcmp(line, "double")) o.rules.doubles = 1;
+         else if (!strncmp(line, "config ", 7) || !strncmp(line, "start ", 6) ||
+                  !strncmp(line, "member ", 7) || !strncmp(line, "rules ", 6)) take_line(line);
+@@ -855,9 +885,10 @@
+             continue;
+         }
+         memset(G(o.pokemon), 0, POKEMON_SIZE);
+-        pokemonCreate(o.pokemon, colo_xd_species(o.party[side][j]), (u32)o.level, attest);
++        pokemonCreate(o.pokemon, colo_xd_species(o.party[side][j]), practice_levels[side][j] ? practice_levels[side][j] : (u32)o.level, attest);
+         if (m->set && m->species == o.party[side][j]) {
+             make_theirs(o.pokemon, m);
++            if (!side && practice_training[j]) wr16(o.pokemon + 0x0a, practice_training[j]);
+             pokemonResetBasisStatus(o.pokemon);
+             heroAddPokemon(hero, o.pokemon);
+             log_pokemon(side, j, o.pokemon);
+@@ -1845,6 +1876,9 @@
+             extern void fightTrainerAiSelectFightAction(gptr trainer, u32 side);
+             fightTrainerAiSelectFightAction(trainer, side);
+             colo_log("battle lab: side 1 chose by the trainer AI\n");
++        } else if (practice_menu) {
++            o.nrecords = 0; o.recording = 1; o.quiet++; choice_begins();
++            return 0;
+         } else if (script_on()) script_action(trainer, side);
+         return 1;
+     }
+@@ -2028,6 +2062,7 @@
+ {
+     { extern s32 colo_netcoop_irekae(gptr trainer); const s32 c = colo_netcoop_irekae(trainer); if (c != -2) return c; }
+     if (!o.enabled) return -2;
++    if (o.sock < 0 && practice_menu && side_of(trainer) == 0) { o.quiet++; choice_begins(); return -2; }
+     if (o.sock < 0) return script_replace(trainer);
+     if (o.watching) {
+         /* a spectator's game: whichever player it is, their choice from their game */
+diff --git a/host/xd/packs.c b/host/xd/packs.c
+--- a/host/xd/packs.c
++++ b/host/xd/packs.c
+@@ -306,6 +306,14 @@
+         if (tag == TAG_MOVE && !read_moves(d, size)) goto bad;
+         if (tag == TAG_MECH) colo_mechanics_load(d, size);
+         if (tag == TAG_TYPE) colo_types_load(d, size);
++        if (tag == 0x4D454741) { /* MEGA */
++            extern int colo_pack_megas_load(const u8*, u32);
++            if (!colo_pack_megas_load(d, size)) goto bad;
++        }
++        if (tag == 0x41424C54) { /* ABLT */
++            extern int colo_pack_abilities_load(const u8*, u32);
++            if (!colo_pack_abilities_load(d, size)) goto bad;
++        }
+         if (tag == TAG_SPCH) colo_species_load(d, size);
+         if (tag == TAG_SPEX) colo_species_exp_load(d, size);
+         if (tag == TAG_FROW) colo_form_rows_load(d, size);
+@@ -1257,6 +1265,7 @@
+     u32 to = substitute(getenv("COLO_XD_TEST_SPECIES"), species, -1);
+     if (to != species) colo_log("test species: %u made as %u (level %u)\n", species, to, level);
+     __real_pokemonCreate(pokemon, to, level, trainer);
++    { extern void colo_story_gift_created(gptr pokemon); colo_story_gift_created((gptr)(uintptr_t)pokemon); }
+     { extern void colo_form_move_give(gptr pokemon); colo_form_move_give((gptr)(uintptr_t)pokemon); }   /* (a Rotom form's own move: host/randomizer.c) */
+     { extern void colo_pokemon_size_roll(gptr pokemon); colo_pokemon_size_roll((gptr)(uintptr_t)pokemon); }   /* (host/pokemonsize.c) */
+ }
+diff --git a/host/xd/player.c b/host/xd/player.c
+--- a/host/xd/player.c
++++ b/host/xd/player.c
+@@ -100,6 +100,8 @@
+     }
+     return paths[hero][0] ? paths[hero] : NULL;
+ }
++extern int colo_story_has_model(const char* name);
++extern u8* colo_story_model(const char* name, u32 id, u32* resource, u32* length);
+ static int added;   /* people_archive has the heroes' field models (or never will) */
+
+ static int logging(void)
+@@ -296,6 +298,8 @@
+ u32 colo_player_object(u32 id)
+ {
+     if (coop_opening) return id;
++    extern u32 colo_story_person(u32 id);
++    if (id && (id & 0xFFFF) == 0x0400) id = colo_story_person(id);
+     int hero = chosen();
+     if (hero == MICHAEL || added < 0 || !field_file(hero)) return id;
+     for (u32 i = 0; i < sizeof RINTO / sizeof RINTO[0]; i++) if (id == RINTO[i]) {
+@@ -479,6 +483,7 @@
+         u32 r = be32(toc + list + k * 4), n = 0;
+         if (r + 0x28 > toc_n) continue;
+         u8* data = vehicle_file(archive, be32(toc + r), &n);
++        if (!data && !strcmp(archive, "people_archive.fsys")) data = colo_story_model(NULL, be32(toc + r), NULL, &n);
+         if (!data) continue;
+         u32 place = align32(*tail_n);
+         *tail = realloc(*tail, place + n);
+@@ -545,7 +550,11 @@
+     u8* files[HEROES] = {0};
+     u32 sizes[HEROES] = {0}, added = 0;
+     for (int i = 0; model && i < HEROES; i++) if (field_file(i) && (files[i] = read_file(field_file(i), &sizes[i]))) added++;
+-    if (!added) { free(toc); return 0; }
++    if (!added) {
++        free(toc);
++        if (colo_story_has_model(NULL)) serve_vehicles(entry, "people_archive.fsys");
++        return 0;
++    }
+     u32 new_list = (toc_n + 15) & ~15u, records = (new_list + (count + added) * 4 + 15) & ~15u, names = records + added * FIELD_RECORD;
+     u32 toc2 = align32(names + added * 16), delta = toc2 - toc_n;
+     u8* head = calloc(1, toc2);
+@@ -646,6 +655,19 @@
+ void colo_xd_player_open(int entry, const char* name)
+ {
+     extern u8* colo_xd_serve_pkx(int entry, u32 resource, const u8* pkx, u32 pkx_n, const char* label);   /* host/xd/online.c */
++    if (colo_story_has_model(name)) {
++        static int done[256];
++        static u32 count;
++        for (u32 k = 0; k < count; k++) if (done[k] == entry) return;
++        if (count >= 256) return;
++        u32 id = 0, n = 0;
++        u8* pkx = colo_story_model(name, 0, &id, &n);
++        if (pkx) {
++            if (colo_xd_serve_pkx(entry, id, pkx, n, "story_trainer")) done[count++] = entry;
++            free(pkx);
++        }
++        return;
++    }
+     static u8* served[HEROES];
+     for (int i = 0; i < HEROES; i++) {
+         if (served[i] || strcmp(name, BATTLE_ARCHIVE[i])) continue;
+diff --git a/patches/series-xd/982-story-hyper-training.patch b/patches/series-xd/982-story-hyper-training.patch
+new file mode 100644
+--- /dev/null
++++ b/patches/series-xd/982-story-hyper-training.patch
+@@ -0,0 +1,16 @@
++# Use Hyper Training for calculated stats only. Leave IV reads for Hidden Power intact.
++diff --git a/src/game/pxdvs/app/pokemon/pokemon.cpp b/src/game/pxdvs/app/pokemon/pokemon.cpp
++--- a/src/game/pxdvs/app/pokemon/pokemon.cpp
+++++ b/src/game/pxdvs/app/pokemon/pokemon.cpp
++@@ -860,4 +860,5 @@
++ }
++
+++extern "C" unsigned int colo_trained_iv(void*, unsigned int, unsigned int);
++ static u16 _pokemonGetLevelOneStatus(Pokemon* pokemon, u8 level, u16 kind, u16 basisKind, u16 rndKind, u16 effortKind, s32 add)
++ {
++@@ -870,4 +871,5 @@
++     basis = pokemonGetStatus(0, basis, basisKind, 0);
++     rnd = pokemonGetStatus(pokemon, 0, rndKind, 0);
+++    rnd = (u16)colo_trained_iv(pokemon, rndKind - 0x93, rnd);
++     u16 effort = pokemonGetStatus(pokemon, 0, effortKind, 0);
++     u32 value = pokemonCreateBasisStatus(basis, rnd, effort, level, add);
+diff --git a/patches/series-xd/983-story-display-names.patch b/patches/series-xd/983-story-display-names.patch
+new file mode 100644
+--- /dev/null
++++ b/patches/series-xd/983-story-display-names.patch
+@@ -0,0 +1,67 @@
++# Use the same display label as the battle HUD for XD send-outs and snag messages.
++diff --git a/src/game/pxdvs/app/fight/fightActionFlow.cpp b/src/game/pxdvs/app/fight/fightActionFlow.cpp
++--- a/src/game/pxdvs/app/fight/fightActionFlow.cpp
+++++ b/src/game/pxdvs/app/fight/fightActionFlow.cpp
++@@ -1,5 +1,6 @@
+++extern "C" unsigned int colo_pokemon_display_name(void*, void*);
++ extern "C" unsigned int colo_story_quote(unsigned int trainer, unsigned int slot, unsigned int original);
++ /* port: Illusion: the name and the model of the Pokemon one in disguise looks like (host/gen6_abilities.inc) */
++-extern "C" unsigned int colo_gen6_illusion_name(void* pokemon);
+++extern "C" void* fightOutPokemonGetNicknamePtr(void* out);
++ extern "C" unsigned int colo_gen6_illusion_disguise(void* trainer, void* fightPokemon);
++ /* port: a later generation's battle rules, which the player opts into (host/gen4.c, host/mechanics.c; COLO_POKEMON_PACKS) */
++@@ -824,5 +825,5 @@
++             u32 msg = 0x5002;
++             msg = fightSeqItemSeq_AddPoke(pokemon, ball, hostTrainer, fightTrainer_GetHeroPtr(hostTrainer)) == 1 ? 0x4f86 : msg;
++-            char* nick = pokemon_GetNicknamePtr(pokemon);
+++            u32 nick = colo_pokemon_display_name(pokemon, pokemon_GetNicknamePtr(pokemon));
++             fightMsgctrlSetValue(0x16, (GCuptr)nick);
++             fightMenuOpenMsg(msg);
++@@ -888,5 +889,5 @@
++                 dark->setEscapeTime(step);
++                 if (name != 0x17d7) {
++-                    char* nick = pokemon_GetNicknamePtr(pokemon);
+++                    u32 nick = colo_pokemon_display_name(pokemon, pokemon_GetNicknamePtr(pokemon));
++                     fightMsgctrlSetValue(0x16, (GCuptr)nick);
++                     fightMenuOpenMsg(0x500b);
++@@ -1757,11 +1758,5 @@
++         tuusin = 1;
++     }
++-    new_var = (u32)pokemon_GetNicknamePtr(fightOutPokemonGetPokemonPtr(fop));
++-    {   /* port: Illusion: one in disguise is sent out by the disguise's name (host/gen6_abilities.inc) */
++-        unsigned int shown = colo_gen6_illusion_name(fop);
++-        if (shown != 0) {
++-            new_var = shown;
++-        }
++-    }
+++    new_var = (u32)fightOutPokemonGetNicknamePtr(fop);
++     u32 nick = new_var;
++     if (mode == 0) {
++diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqItemseq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqItemseq.cpp
++--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqItemseq.cpp
+++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqItemseq.cpp
++@@ -1,2 +1,3 @@
+++extern "C" unsigned int colo_pokemon_display_name(void*, void*);
++ extern "C" unsigned int colo_ball_rate(unsigned int, unsigned int, unsigned int);
++ #include <dolphin/types.h>
++@@ -248,5 +249,5 @@
++     if ((u8)fightFloor_GetFightKind(0) == 0xC) {
++         WildPokemonCatchFlag = 1;
++-        fightMsgctrlSetValue(0x16, (GCuptr)pokemon_GetNicknamePtr(pokemon));
+++        fightMsgctrlSetValue(0x16, colo_pokemon_display_name(pokemon, pokemon_GetNicknamePtr(pokemon)));
++         winMsgOpenField(0x4F85, 1, 1);
++         if (menuSubOpenYesNoField() == 0) {
++diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
++--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
+++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
++@@ -1,2 +1,3 @@
+++extern "C" unsigned int colo_pokemon_display_name(void*, void*);
++ /* port: Generation 4's replacements at the turn's end (host/gen4.c) */
++ extern "C" {
++@@ -1470,5 +1471,5 @@
++         u32 did = (u32)figthOutPokemonGetPokemonDataId(def);
++         u8 dlv = figthOutPokemonGetLevel(def);
++-        fightMsgctrlSetValue(0xD, (GCuptr)pokemon_GetNicknamePtr(pk));
+++        fightMsgctrlSetValue(0xD, colo_pokemon_display_name(pk, pokemon_GetNicknamePtr(pk)));
++         dmg = fightSeqGetHukuroDatakiDamage(waza, pid, lv, did, dlv);
++         if (fightOutPokemonIsJoutaiDataId(atk, 0x32) == 1 && !colo_gen4_rules()) {   /* port: Generation 4's after the critical hit (host/gen4.c) */
+diff --git a/patches/series-xd/984-story-hordel.patch b/patches/series-xd/984-story-hordel.patch
+new file mode 100644
+--- /dev/null
++++ b/patches/series-xd/984-story-hordel.patch
+@@ -0,0 +1,29 @@
++# Hordel recognizes his edited gift through purification and evolution.
++diff --git a/src/game/pxdvs/app/script/appScript.cpp b/src/game/pxdvs/app/script/appScript.cpp
++--- a/src/game/pxdvs/app/script/appScript.cpp
+++++ b/src/game/pxdvs/app/script/appScript.cpp
++@@ -1,2 +1,3 @@
+++extern "C" unsigned int colo_story_hordel_check(void*, unsigned int);
++ #include <dolphin/types.h>
++ #include <game/pcret.h>
++@@ -818,5 +819,5 @@
++     case 0x1A: result->setInteger(pokemonBiosGetHp(pokemon)); break;
++     case 0x1B: result->setInteger(pokemonBiosGetDp(pokemon)); break;
++-    case 0x1C: result->setInteger(pokemonBiosGetPokemonDataId(pokemon)); break;
+++    case 0x1C: result->setInteger(colo_story_hordel_check(pokemon, pokemonBiosGetPokemonDataId(pokemon))); break;
++     case 0x1D: result->setInteger(pokemon->isLegend()); break;
++     case 0x1E: result->setInteger(pokemonBiosGetFriend(pokemon)); break;
++diff --git a/src/game/pxdvs/app/script/objMenu.cpp b/src/game/pxdvs/app/script/objMenu.cpp
++--- a/src/game/pxdvs/app/script/objMenu.cpp
+++++ b/src/game/pxdvs/app/script/objMenu.cpp
++@@ -1,2 +1,3 @@
+++extern "C" unsigned int colo_story_hordel_label(unsigned int, unsigned int);
++ #include <dolphin/types.h>
++ #include <game/pcret.h>
++@@ -185,5 +186,5 @@
++             } else if (args[2].type == 1) {
++                 s32 a = args[1].getInteger();
++-                msgctrlSetValue(a, args[2].getInteger());
+++                msgctrlSetValue(a, colo_story_hordel_label(a, args[2].getInteger()));
++             } else if (args[2].type == 8) {
++                 s32 a = args[1].getInteger();
+diff --git a/patches/series-xd/985-story-people-parts.patch b/patches/series-xd/985-story-people-parts.patch
+new file mode 100644
+--- /dev/null
++++ b/patches/series-xd/985-story-people-parts.patch
+@@ -0,0 +1,34 @@
++# Scripted look targets and attachments follow the replacement model’s joints.
++diff --git a/src/game/pxdvs/app/people/peopleInfoBios.cpp b/src/game/pxdvs/app/people/peopleInfoBios.cpp
++--- a/src/game/pxdvs/app/people/peopleInfoBios.cpp
+++++ b/src/game/pxdvs/app/people/peopleInfoBios.cpp
++@@ -128,16 +128,27 @@
++     return 0.0f;
++ }
++
+++u32 colo_story_actor(u32);
+++int colo_story_part(u32, int);
+++PeopleInfo* peopleInfoBiosGetPtr(u32);
+++
+++static PeopleInfo* storyActor(PeopleInfo* info) {
+++    u32 id = colo_story_actor(info->modelResID);
+++    return id == info->modelResID ? info : peopleInfoBiosGetPtr(id);
+++}
+++
++ s32 peopleInfoBiosGetNeckIndex(PeopleInfo* info) {
++     if (info != NULL) {
++-        return (s8)info->neckIndex;
+++        info = storyActor(info);
+++        return info ? colo_story_part(info->modelResID, (s8)info->neckIndex) : -1;
++     }
++     return -1;
++ }
++
++ s32 peopleInfoBiosGetChestIndex(PeopleInfo* info) {
++     if (info != NULL) {
++-        return (s8)info->chestIndex;
+++        info = storyActor(info);
+++        return info ? colo_story_part(info->modelResID, (s8)info->chestIndex) : -1;
++     }
++     return -1;
++ }
+diff --git a/patches/series/982-story-hyper-training.patch b/patches/series/982-story-hyper-training.patch
+new file mode 100644
+--- /dev/null
++++ b/patches/series/982-story-hyper-training.patch
+@@ -0,0 +1,11 @@
++# Use Hyper Training for calculated stats only. Leave IV reads for Hidden Power intact.
++diff --git a/src/game/pokemon_range_8012795C.c b/src/game/pokemon_range_8012795C.c
++--- a/src/game/pokemon_range_8012795C.c
+++++ b/src/game/pokemon_range_8012795C.c
++@@ -76,4 +76,6 @@
++     base = (u16)pokemonGetStatus(NULL, species, baseSel, 0);
++     rnd = (u16)pokemonGetStatus(obj, 0, rndSel, 0);
+++    extern u32 colo_trained_iv(void*, u32, u32);
+++    rnd = (u16)colo_trained_iv(obj, rndSel - 0x93, rnd);
++     effort = (pokemonGetStatus(obj, 0, effortSel, 0) >> 2) & 0x3FFF;
++     if (kind == 0) {
+diff --git a/patches/series/985-story-people-parts.patch b/patches/series/985-story-people-parts.patch
+new file mode 100644
+--- /dev/null
++++ b/patches/series/985-story-people-parts.patch
+@@ -0,0 +1,21 @@
++# Scripted look targets and attachments follow the replacement model’s joints.
++diff --git a/src/game/people/people_exact_8018F5B4.c b/src/game/people/people_exact_8018F5B4.c
++--- a/src/game/people/people_exact_8018F5B4.c
+++++ b/src/game/people/people_exact_8018F5B4.c
++@@ -70,7 +70,15 @@
++ s8 charModelGetHeadPart(const PeopleInfoBiosEntry* info)
++ {
++     if (info != NULL) {
++-        return (s8)info->raw_09;
+++        extern u32 colo_story_actor(u32);
+++        extern int colo_story_part(u32, int);
+++        extern PeopleInfoBiosEntry* peopleInfoBiosGetPtr(void*);
+++        u32 id = colo_story_actor((u32)info->scriptRef);
+++        if (id != (u32)info->scriptRef) {
+++            info = peopleInfoBiosGetPtr((void*)id);
+++            if (!info) return -1;
+++        }
+++        return (s8)colo_story_part(id, (s8)info->raw_09);
++     }
++     return -1;
++ }
+diff --git a/tools/link.py b/tools/link.py
+--- a/tools/link.py
++++ b/tools/link.py
+@@ -113,6 +113,9 @@
+ INCLUDES['tms.c'] = [P + '/host/' + name for name in ('species_table.h', 'tm_items.inc', 'tm_learners.inc', 'tmbag.h')]
+ INCLUDES['gen4.c'] += [P + '/host/tm_items.inc', P + '/host/tm_docs.h', P + '/host/tmbag.h']
+ INCLUDES['gen4.c'] += [P + '/host/shadowmoves.h', P + '/host/shadowbattle.inc']
++INCLUDES['gen4.c'] += [P + '/host/pack-abilities.inc', P + '/host/pack-megas.inc', P + '/host/gen6_abilities.inc']
++INCLUDES['randomizer.c'] += [P + '/host/story-overflow.inc']
++INCLUDES['storyedits.c'] = [P + '/host/story-gifts.inc', P + '/host/story-balance.inc', P + '/host/story-cast.inc', P + '/host/mechanics.h']
+ INCLUDES['pokemonpacks.c'] = [P + '/host/shadowmoves.h', P + '/host/shadowmoves.inc']
+ INCLUDES['mechanics.c'] = [P + '/host/shadowmoves.h']
+ INCLUDES['gen4.c'] += [P + '/host/effortberries.h']
+@@ -459,6 +462,7 @@
+        '--wrap=wsCmd03,--wrap=GSsndGetStatus,--wrap=soundKill,--wrap=wazaSequenceEntryUpdate,--wrap=pokemonBiosSetHp,--wrap=fightTrainerKindDataBiosGetSyoukinBairitu,--wrap=pokemonAddDpFormPokemonDpFilterId,--wrap=heroMoveMain,' \
+        '--wrap=menuDaemon,--wrap=menuFightDrawWaza,--wrap=menuFightDrawCmdMsg,--wrap=menuFightDrawType,--wrap=fn_8001501C,--wrap=fn_8002B088,--wrap=GSinputGetRightStickXData,--wrap=GSinputGetRightStickYData,--wrap=windowGetKeyInfo,--wrap=wazaSequenceSysStartWaza,--wrap=pcboxGetNbPokemonBox,--wrap=pcboxGetPokemonBoxNbEmptySlot,--wrap=getPokemonBoxNbUsedSlot__5PCBOXFSc,--wrap=pcboxSetPokemonBoxName,--wrap=pcboxGetPokemonBoxName,--wrap=delPokemon__5PCBOXFScSc,--wrap=setPokemon__5PCBOXFP7PokemonScSc,--wrap=getPokemon__5PCBOXFScSc,--wrap=pcboxAddPokemon,--wrap=pcboxInit,--wrap=menuOffScreenDraw'
+ # The battle status panel's item draw (host/battletypes.c)
++WRAP += ',--wrap=pokemonResetBasisStatus'
+ WRAP += ',--wrap=menuFightDrawParam' if game.XD else ',--wrap=fn_80011EA4'
+ # Play as (host/player.c): the battle model of a trainer who'd be Wes, and a menu's model of Wes
+ if not game.XD: WRAP += ',--wrap=wazaSequenceTrainerCreate,--wrap=menuPokemonModelRequestById,--wrap=heroMoveInit,--wrap=GSgfxDrawScene,--wrap=fn_80191118,--wrap=GSmodelDrawAll,--wrap=gsParticleDraw,--wrap=peopleFindTalkTarget,--wrap=fightMenuFightTrainerGcHeroOpenMenu,--wrap=fightFloorSetMenuFightAction,--wrap=fightMenuFightTrainerGcHeroSelectIrekaeFightPokemon,--wrap=fightOutPokemonCheckFightActionSelect,--wrap=fightStartEncount,--wrap=fightFloorIsGcHeroWin,--wrap=fightOutPokemonCreateFightActionUseItem,--wrap=peopleSetSpeedFromAmount,--wrap=floorEventCtrlDoor'
+@@ -484,7 +488,7 @@
+ WRAP += ',--wrap=GSmodelLoad,--wrap=GSmodelFree,--wrap=GSmodelEnableAnimBlend,--wrap=HSD_JObjDispAll'
+ if game.XD: WRAP += ',--wrap=GSmodelDisableAnimBlend'
+ # the P*DA's Snag List with More Shadow Pokemon's extras (host/snaglist.c)
+-if not game.XD: WRAP += ',--wrap=fn_801EEFAC,--wrap=darkPokemonSaveGet49C,--wrap=darkPokemonSaveGetName,--wrap=pdaSnagListDrawDetail,--wrap=pdaSnagListGetTrainerName'
++if not game.XD: WRAP += ',--wrap=fn_801EEE44,--wrap=fn_801EE824,--wrap=darkPokemonSetFlag24,--wrap=fn_801EEFAC,--wrap=darkPokemonSaveGet49C,--wrap=darkPokemonSaveGetName,--wrap=pdaSnagListDrawDetail,--wrap=pdaSnagListGetTrainerName'
+ # e-Reader cards from dumps (host/ecard.c): the scan answered without a GBA, the card save's wcscpy the game's own, and
+ # Phenac Stadium's left door to the reception
+ if not game.XD: WRAP += ',--wrap=gbaBootPrepare,--wrap=gbaBootRun,--wrap=gbaBootWaitThread,--wrap=cardeDecode,--wrap=wcscpy,--wrap=winMsgOpenField,--wrap=winMsgOpen'

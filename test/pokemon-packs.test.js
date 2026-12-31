@@ -132,7 +132,8 @@ test('what a pokemon.json gets wrong is said plainly', () => {
   wrong({ name: 'X' }, /"base" is missing/);
   wrong({ base: 'Mewthree', name: 'X' }, /base "Mewthree" isn't a Pokémon/);
   wrong({ base: 'Umbreon' }, /"name" is missing/);
-  wrong({ base: 'Umbreon', name: 'Elevenletter' }, /^Error: "name" is 12 letters, and the game has room for 10: a Pokémon's name is kept as its nickname, which holds 10 letters in the game and its saves\. Shorten it to 10 or fewer/);
+  assert.equal(packs.buildRow({ base: 'Umbreon', name: 'Elevenletter' }, game, noTarget).name, 'ELEVENLETTER');
+  wrong({ base: 'Umbreon', name: 'X'.repeat(33) }, /up to 32/);
   assert.equal(packs.buildRow({ base: 'Umbreon', name: 'Tenletters' }, game, noTarget).name, 'TENLETTERS');
   wrong({ base: 'Umbreon', name: 'Moon<b>' }, /letters, numbers/);
   wrong({ base: 'Umbreon', name: 'X', types: ['Sound'] }, /type "Sound"/);
@@ -1246,4 +1247,20 @@ test('EGGS carries National numbers and full move IDs in both games', () => {
   assert.equal(file.toString('ascii', 16, 20), 'EGGS');
   assert.equal(file.readUInt32BE(20), 14);
   assert.deepEqual(Array.from({ length: 7 }, (_, i) => file.readUInt16BE(24 + i * 2)), [133, 2, 174, 503, 470, 1, 174]);
+});
+
+test('long pack and later-generation names use the form label without widening the default nickname in saves', () => {
+  for (const [name, saveName, nick] of [['Polar Blossom', null, 'POLAR BLOS'], ['Fletchinder', 'FLETCHINDR', 'FLETCHINDR'],
+    ['Blacephalon', 'BLACEPHALO', 'BLACEPHALO'], ['A'.repeat(32), null, 'A'.repeat(10)]]) {
+    const built = packs.buildRow({ base: 'Umbreon', name }, tables(), noTarget);
+    const file = packs.compile({ pokemon: [{ id: 252, ...built, saveName, assets: {} }] });
+    const text = (at, n) => Buffer.from(file.subarray(at, at + n * 2)).swap16().toString('utf16le');
+    const spec = file.indexOf('SPEC') + 8, labels = file.indexOf('FFAC') + 8;
+    assert.ok(spec >= 24 && labels > spec);
+    assert.equal(text(spec + 12 + built.row.length, file.readUInt16BE(spec + 8)), nick);
+    assert.equal(file.readUInt32BE(labels), 1);
+    assert.equal(file.readUInt16BE(labels + 4), 252);
+    assert.equal(file.readUInt16BE(labels + 6), 0);
+    assert.equal(text(labels + 12, file.readUInt16BE(labels + 8)), name.toUpperCase());
+  }
 });

@@ -366,10 +366,17 @@ test('only a port that reads the C library from Debian\'s directory gets the lau
   assert.equal(await checkedOut('gcc finds it\n'), 'gcc finds it\n');
 });
 
-test('the C library patch ships with the launcher', () => {
+test('each game patch ships with the launcher, refreshes Beta and invalidates the shared build cache', () => {
   const packaged = require('../package.json').build.extraResources[0].filter;
-  assert.ok(packaged.includes('port-launcher-libc.patch'));
-  assert.ok(fs.statSync(path.resolve(__dirname, '..', 'scripts', 'port-launcher-libc.patch')).size > 0);
+  const build = require('../scripts/game-build-inputs').SHARED_FILES;
+  const workflow = fs.readFileSync(path.resolve(__dirname, '..', '.github/workflows/refresh-beta.yml'), 'utf8');
+  const trigger = new RegExp(workflow.match(/packaged='([^']+)'/)[1]);
+  for (const name of ['port-launcher.patch', 'port-launcher-libc.patch', 'port-story-editor.patch']) {
+    assert.ok(packaged.includes(name));
+    assert.ok(fs.statSync(path.resolve(__dirname, '..', 'scripts', name)).size > 0);
+    assert.ok(build.includes('scripts/' + name));
+    assert.match('scripts/' + name, trigger);
+  }
 });
 
 test('this release\'s patch applies to the port commit it pins', () => {
@@ -443,4 +450,18 @@ test('buildSafely retries when Windows briefly locks the previous build folder',
   await build(root, saves, async () => { fs.mkdirSync(path.dirname(binary)); fs.writeFileSync(binary, 'new game'); }, { rename });
   assert.equal(blocked, 4); // 2 EPERM retries + 1 succeeded build move + 1 metadata rename
   assert.equal(fs.readFileSync(binary, 'utf8'), 'new game');
+});
+
+test('unfinished managed checkouts must have the current story changes before resuming a build', t => {
+  const { root } = fixture(t);
+  const marker = path.join(root, 'launcher-source.json');
+  assert.equal(game.matchesSource(root), true);
+  assert.equal(game.preparedSource(root), false);
+  for (const record of [source, { ...source, storyPatch: 'old' }]) {
+    fs.writeFileSync(marker, JSON.stringify(record));
+    assert.equal(game.preparedSource(root), false);
+  }
+  fs.writeFileSync(marker, JSON.stringify({ ...source, storyPatch: game.identity().storyPatch }));
+  assert.equal(game.preparedSource(root), true);
+  assert.equal(game.preparedSource(root, { ...source, custom: true }), true);
 });
