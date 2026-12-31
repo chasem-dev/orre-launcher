@@ -204,6 +204,20 @@ test('the shiny settings are on unless turned off, and on leaves them to the gam
   }
 });
 
+test('Give Trainer Pokémon IVs is opt-in and independent of cheats and story team changes', () => {
+  for (const game of ['colosseum', 'xd']) {
+    const env = settings => port.buildEnvironment(port.normalizeSettings(settings), 'disc', '/port', { game });
+    assert.equal(port.normalizeSettings({}).trainerIvs, false);
+    assert.equal(env({ smartTrainers: true }).COLO_TRAINER_IVS, undefined);
+    assert.equal(env({ trainerIvs: true }).COLO_TRAINER_IVS, '1');
+    assert.equal(env({ trainerIvs: true }).COLO_DIFFICULTY, undefined);
+    assert.equal(env({ trainerIvs: true }).COLO_CHEATS, undefined);
+    const both = env({ trainerIvs: true, difficultySets: true });
+    assert.equal(both.COLO_TRAINER_IVS, '1');
+    assert.equal(both.COLO_DIFFICULTY, '0:0:0:0:0:1');
+  }
+});
+
 test('Smarter trainers changes decisions independently of team generation in both games', () => {
   for (const game of ['colosseum', 'xd']) {
     const env = settings => port.buildEnvironment(port.normalizeSettings(settings), 'disc', '/port', { game });

@@ -468,6 +468,7 @@ test('an upgraded installation keeps new settings unread until seen, independent
   runtime.handlers['select-game'](null, 'xd');
   assert.equal(runtime.getConfig().game, 'xd');
   assert.ok(!runtime.state().newSettings.includes('smartTrainers'));
+  assert.ok(runtime.state().newSettings.includes('trainerIvs'));
   assert.equal(runtime.getConfig().settings.smartTrainers, false);
 });
 

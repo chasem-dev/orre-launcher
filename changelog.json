@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "Find Give Trainer Pokémon IVs under Settings → Battles → Difficulty in Colosseum and XD.",
       "On Windows, the launcher now reinstalls its build tools once if Python keeps crashing while preparing XD.",
       "Choose where to install each Orre Expanded adventure and its build tools under Install location during setup.",
       "Open Play → Orre Expanded to start Shadow Legacy, a new fan-made Pokémon adventure.",
@@ -16,6 +17,7 @@
       "If Windows blocks the launcher from creating a backup folder in your home folder, it now backs up your saves in AppData before starting the game."
     ],
     "game": [
+      "With Give Trainer Pokémon IVs on, each non-Shadow trainer Pokémon gets six random IVs from 0 to 31 that stay the same in rematches and when you snag it.",
       "Fixed an XD co-op crash when the other player reappeared after leaving a building in Gateon Port."
     ]
   },
