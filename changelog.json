@@ -15,6 +15,7 @@
       "If Windows blocks the launcher from creating a backup folder in your home folder, it now backs up your saves in AppData before starting the game."
     ],
     "game": [
+      "In Colosseum and XD, turn on boss level caps under Settings → Level caps to stop EXP at the current limit and keep trainers and locations hidden until you fight them or reveal their row.",
       "Fixed an XD co-op crash when the other player reappeared after leaving a building in Gateon Port."
     ]
   },
