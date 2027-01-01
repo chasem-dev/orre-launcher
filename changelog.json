@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "Shadow Legacy setup now retries if Windows briefly blocks the build tools installer from starting.",
       "Fixed Shadow Legacy and other XD adventures failing to set up with your own MSYS2 when its package list no longer includes SciPy and other required libraries.",
       "On Windows, the launcher now reinstalls its build tools once if Python keeps crashing while preparing XD.",
       "Choose where to install each Orre Expanded adventure and its build tools under Install location during setup.",

@@ -96,6 +96,22 @@ async function clearWindowsTools(msys, progress, wait) {
   }
 }
 
+// Windows can still have the verified self-extractor open when we first try
+// to start it. Retry only a busy spawn, never an extraction that already ran.
+async function unpackWindowsTools(archive, root, run, progress, wait) {
+  const busy = error => error.code === 'EBUSY' && /^spawn\b/.test(error.syscall || '');
+  try {
+    await retrying(() => run(archive, ['-y', `-o${root}`], { cwd: root }, 'Unpack build tools'), {
+      tries: 6, wait, delay: n => 500 * n,
+      permanent: error => !busy(error),
+      onRetry: () => progress(null, 'Waiting for Windows to release the build tools installer…')
+    });
+  } catch (error) {
+    if (busy(error)) error.message = `Windows kept the build tools installer busy (${archive}). Wait a moment and try again. (EBUSY)`;
+    throw error;
+  }
+}
+
 // Only touch the private copy unpacked for this setup. Keep the server
 // templates from MSYS2 since each repository uses different placeholders.
 function resetPacmanDownloads(msys) {
@@ -183,7 +199,7 @@ async function prepareFromUpstream(userData, { platform = process.platform, run,
     await ensureArchive(archive, MSYS2, progress);
     const msys = path.join(root, 'msys64');
     await clearWindowsTools(msys, progress);
-    await run(archive, ['-y', `-o${root}`], { cwd: root }, 'Unpack build tools');
+    await unpackWindowsTools(archive, root, run, progress);
     const bash = path.join(msys, 'usr', 'bin', 'bash.exe');
     if (!fs.existsSync(bash)) throw new Error('Portable MSYS2 did not unpack correctly.');
     const target = legacyRoot ? 'ucrt64' : 'mingw64';
@@ -223,4 +239,4 @@ async function prepareFromUpstream(userData, { platform = process.platform, run,
 }
 
 
-module.exports = { prepareFromUpstream, clearWindowsTools, installWindowsPackages, ZIG, LLVM_MINGW };
+module.exports = { prepareFromUpstream, clearWindowsTools, unpackWindowsTools, installWindowsPackages, ZIG, LLVM_MINGW };
