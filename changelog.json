@@ -19,6 +19,7 @@
       "If Windows blocks the launcher from creating a backup folder in your home folder, it now backs up your saves in AppData before starting the game."
     ],
     "game": [
+      "Rebuild your Battle Revolution models for smoother reflections on Wailord and Gardevoir.",
       "New games in Colosseum now show Wes’s escape at your game’s resolution and frame rate using the original models and cameras on your disc.",
       "Fixed an XD co-op crash when the other player reappeared after leaving a building in Gateon Port."
     ]
