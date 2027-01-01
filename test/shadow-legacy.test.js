@@ -105,6 +105,8 @@ test('play uses the campaign profile and both discs without building or requirin
   outputs();
   write(paths.marker, legacy.source.commit);
   let launches = 0;
+  config.settings.resolution = 1;
+  config.settings.msaa = 0;
   await legacy.play(paths, config, { settingsFile: 'sound.json', bindings: { COLO_BINDINGS: 'pad.txt' },
     run: async (_command, args, { cwd, env }, label, isGame) => {
       assert.equal(cwd, path.resolve(__dirname, '../scripts/managed'));
@@ -113,6 +115,8 @@ test('play uses the campaign profile and both discs without building or requirin
       assert.equal(env.ORRE_COLOSSEUM, config.games.colosseum.rom.replaceAll('\\', '/'));
       assert.equal(env.ORRE_PROFILE, paths.profile.replaceAll('\\', '/'));
       assert.equal(env.COLO_MUSIC_VOLUME, '45');
+      assert.equal(env.SMS_GX_SCALE, '1');
+      assert.equal(env.SMS_MSAA, '0');
       assert.equal(env.COLO_BINDINGS, 'pad.txt');
       assert.equal(label, legacy.playLabel);
       assert.equal(isGame, true);
