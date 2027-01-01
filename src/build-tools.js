@@ -575,22 +575,32 @@ function driveName(folder, platform) {
   return platform === 'win32' ? path.win32.parse(path.win32.resolve(folder)).root.replace(/[\\/]+$/, '') : '';
 }
 
-// The error to show for a step that ran out of disk space, or null. It names the
-// launcher's data folder (where the build tools, and, by default,
-// the game go) and the game folder when that is on another drive.
+// Expanded builds write to the selected adventure folder. Classics uses the
+// launcher's data folder and the game folder, which can be on separate drives.
 // A step whose writes failed (or that failed unpacking the build tools) counts when either drive has less free
 // space than the build tools need (spaceShortage; `free` and `needed` are for tests).
-function outOfSpaceError(error, { dataFolder, gameFolder, platform = process.platform, free = freeSpace,
+function outOfSpaceError(error, { dataFolder, gameFolder, adventureFolder, platform = process.platform, free = freeSpace,
   needed = toolsSpaceNeeded(platform) } = {}) {
   if (error?.buildHint) return null;
   const said = error?.code === 'ENOSPC' || saidLine(DISK_FULL, error);
-  const short = !said && spaceShortage(error, { folders: [dataFolder, gameFolder], free, needed });
+  const destinations = adventureFolder ? [adventureFolder] : [dataFolder, gameFolder];
+  const short = !said && spaceShortage(error, { folders: destinations, free, needed });
   if (!said && !short) return null;
-  const why = saidLine(DISK_FULL, error) || (short ? `only ${sizeText(short.free)} free` : 'ENOSPC');
   const where = (folder, what) => {
     const drive = driveName(folder, platform);
     return drive ? `your ${drive} drive (${what}, ${folder})` : `the drive holding ${what} (${folder})`;
   };
+  if (adventureFolder) {
+    // A child process can report ENOSPC without a path. The failed step
+    // may already have removed its partial output or used temporary space.
+    const available = short ? short.free : free(adventureFolder);
+    const now = available == null ? '' : ` It has ${sizeText(available)} free now.`;
+    const problem = short ? 'There may not be enough space for adventure setup.' : 'Adventure setup ran out of disk space.';
+    const message = `${problem} Check ${where(adventureFolder, 'the adventure install folder')}.${now} ` +
+      'If there is enough room there, check the drive used for temporary files. Free up space and retry setup to reuse completed work.';
+    return Object.assign(new Error(message), { buildHint: 'disk-full', noReport: true });
+  }
+  const why = saidLine(DISK_FULL, error) || (short ? `only ${sizeText(short.free)} free` : 'ENOSPC');
   const folders = [where(dataFolder, "the launcher's data folder")];
   if (gameFolder && !sameDrive(dataFolder, gameFolder, platform)) folders.push(where(gameFolder, 'the game folder'));
   const full = folders.join(' or ');
@@ -602,8 +612,9 @@ function outOfSpaceError(error, { dataFolder, gameFolder, platform = process.pla
 // A clearer error for a failed step whose cause the player can fix, or null.
 // The full-drive, fork and DLL errors need only the player to act, so no Send logs offer comes with them (noReport),
 // wherever they reach main.js's exclusive(): a build step rethrows one it already made, so exclusive() doesn't make it again.
-function hintedError(error, { dataFolder, gameFolder, platform = process.platform, free, needed } = {}) {
-  return outOfSpaceError(error, { dataFolder, gameFolder, platform, free, needed }) || forkFailedError(error, platform) ||
+function hintedError(error, options = {}) {
+  const { dataFolder, platform = process.platform } = options;
+  return outOfSpaceError(error, options) || forkFailedError(error, platform) ||
     dllInitFailedError(error, platform) || brokenPythonError(error, { dataFolder, platform });
 }
 
