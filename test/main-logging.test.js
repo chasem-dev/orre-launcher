@@ -390,6 +390,13 @@ test('a file of Pokémon the drive has no room for stops the game, and what was 
     assert.equal(fs.existsSync(file), false, `${game}: the cut-short file is gone`);
   }
   assert.doesNotMatch(runtime.activityLog.snapshot().map(entry => entry.text).join('\n'), /weren't loaded/);
+  // An allocation failure must not fall through to a game without the pack either.
+  const compile = t.mock.method(pokemonPacks, 'compileWithin', () => { throw new Error('Failed to allocate memory'); });
+  for (const game of ['xd', 'colosseum']) {
+    runtime.setConfig({ game, rom: game === 'xd' ? xd : colosseum, settings: { battleRules: 4, generationPokemon: [4] }, games: { colosseum: { rom: colosseum } } });
+    assert.throws(() => runtime.preparePlayPacks(game === 'xd' ? xd : colosseum, folder), { stopsPlay: true, message: /memory.*protect your save/ });
+  }
+  compile.mock.restore();
   // with room again the file is written and played
   full = false;
   assert.equal(runtime.preparePlayPacks(colosseum, folder).file, file);

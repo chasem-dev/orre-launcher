@@ -974,11 +974,25 @@ function loadPacks(dir, tables, registry, { preview = false } = {}) {
 // Pokémon remember a move too.
 function compile(contents) {
   const { pokemon = [], moves = [], rules = null, ownRows: own = [], eggMoves = new Map(), relearner = false, looks = [], types = null, speciesChanges = [], forms: formLooks = [] } = Array.isArray(contents) ? { pokemon: contents } : contents;
-  const padded = buffer => Buffer.concat([buffer, Buffer.alloc((4 - buffer.length % 4) % 4)]);
+  const padding = length => (4 - length % 4) % 4;
+  const padded = buffer => padding(buffer.length) ? Buffer.concat([buffer, Buffer.alloc(padding(buffer.length))]) : buffer;
   const utf16 = text => { const out = Buffer.alloc(text.length * 2); [...text].forEach((c, i) => out.writeUInt16BE(c.charCodeAt(0), i * 2)); return out; };
   const u32 = value => { const out = Buffer.alloc(4); out.writeUInt32BE(value >>> 0, 0); return out; };
   const chunks = [], hd = new Set();
-  const chunk = (tag, parts) => { const body = Buffer.concat(parts); chunks.push(Buffer.from(tag, 'latin1'), u32(body.length), padded(body)); };
+  // Keep model data by reference until the final file is assembled. A full set
+  // of generations can put hundreds of MB into just the SPEC chunk.
+  let chunkCount = 0;
+  function chunk(tag, parts) {
+    const length = parts.reduce((sum, part) => sum + part.length, 0);
+    chunks.push(Buffer.from(tag, 'latin1'), u32(length));
+    for (const part of parts) chunks.push(part);
+    if (padding(length)) chunks.push(Buffer.alloc(padding(length)));
+    chunkCount++;
+  }
+  function blob(parts, data) {
+    parts.push(u32(data.length), data);
+    if (padding(data.length)) parts.push(Buffer.alloc(padding(data.length)));
+  }
   // a sprite going into the file, noted when it can be HD (hdSprites)
   const sprite = data => { if (data && HD_SPRITES.has(data)) hd.add(data); return data; };
   // a box icon's two images as ICON has them (normal, then shiny): u16 colours (0: none), u16 0, the colours (RGB5A3)
@@ -1004,7 +1018,7 @@ function compile(contents) {
       parts.push(head, each.row, padded(utf16(each.name)));
       for (const asset of ASSETS) {
         const data = (asset === 'model' || asset === 'modelShiny' ? each.assets[asset] : sprite(each.assets[asset])) || Buffer.alloc(0);
-        parts.push(u32(data.length), padded(data));
+        blob(parts, data);
       }
     }
     chunk('SPEC', parts);
@@ -1138,7 +1152,7 @@ function compile(contents) {
       const head = Buffer.alloc(4);
       head.writeUInt16BE(form.id, 0); head.writeUInt16BE(form.form, 2);
       parts.push(head);
-      for (const data of [form.model, form.modelShiny || Buffer.alloc(0)]) parts.push(u32(data.length), padded(data));
+      for (const data of [form.model, form.modelShiny || Buffer.alloc(0)]) blob(parts, data);
     }
     chunk('FORM', parts);
   }
@@ -1179,7 +1193,7 @@ function compile(contents) {
       const head = Buffer.alloc(4), size = Buffer.alloc(4);
       head.writeUInt16BE(form.id, 0); head.writeUInt16BE(form.form, 2);
       parts.push(head);
-      for (const data of [sprite(form.body) || Buffer.alloc(0), sprite(form.bodyShiny) || Buffer.alloc(0)]) parts.push(u32(data.length), padded(data));
+      for (const data of [sprite(form.body) || Buffer.alloc(0), sprite(form.bodyShiny) || Buffer.alloc(0)]) blob(parts, data);
       if (form.icon) { size[0] = form.icon.width; size[1] = form.icon.height; }
       parts.push(size, ...(form.icon ? iconImages(form.icon) : []));
     }
@@ -1206,12 +1220,12 @@ function compile(contents) {
       const head = Buffer.alloc(4);
       head.writeUInt16BE(each.id, 0);
       parts.push(head);
-      for (const data of [each.model, each.modelShiny || Buffer.alloc(0)]) parts.push(u32(data.length), padded(data));
+      for (const data of [each.model, each.modelShiny || Buffer.alloc(0)]) blob(parts, data);
     }
     chunk('LOOK', parts);
   }
   const header = Buffer.alloc(16);
-  header.writeUInt32BE(MAGIC, 0); header.writeUInt32BE(VERSION, 4); header.writeUInt32BE(chunks.length / 3, 8);
+  header.writeUInt32BE(MAGIC, 0); header.writeUInt32BE(VERSION, 4); header.writeUInt32BE(chunkCount, 8);
   const file = Buffer.concat([header, ...chunks]);
   const outlinedBoxes = new Set();
   function rememberBox({ body, bodyShiny }, icon) {

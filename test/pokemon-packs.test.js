@@ -1247,3 +1247,17 @@ test('EGGS carries National numbers and full move IDs in both games', () => {
   assert.equal(file.readUInt32BE(20), 14);
   assert.deepEqual(Array.from({ length: 7 }, (_, i) => file.readUInt16BE(24 + i * 2)), [133, 2, 174, 503, 470, 1, 174]);
 });
+
+test('pack compilation copies even an unaligned model only into the finished file', t => {
+  const model = Buffer.alloc(65537, 0xab);
+  const concat = t.mock.method(Buffer, 'concat');
+  const file = packs.compile({ eggMoves: new Map([[1, [2]]]), looks: [{ id: 25, model }] });
+  concat.mock.restore();
+  assert.equal(concat.mock.calls.filter(call => call.result.length >= model.length).length, 1);
+  assert.equal(file.readUInt32BE(8), 2);
+  assert.equal(file.readUInt32BE(20), 6);
+  assert.equal(file.toString('ascii', 32, 36), 'LOOK');
+  assert.equal(file.readUInt32BE(48), model.length);
+  assert.deepEqual(file.subarray(52, 52 + model.length), model);
+  assert.deepEqual(file.subarray(52 + model.length), Buffer.alloc(7));
+});

@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "The launcher uses less memory to prepare Pokémon packs and stops before starting the game if it runs out of memory loading them.",
       "Fixed a Windows crash while starting audio in Shadow Legacy and other Orre Expanded adventures.",
       "Fixed Shadow Legacy and other Orre Expanded adventures failing to finish setup on Windows with newer versions of SDL2 in your own MSYS2 installation.",
       "Fixed Orre Expanded setup pointing to the launcher’s drive when an adventure ran out of space on another drive.",
