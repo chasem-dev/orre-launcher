@@ -211,7 +211,7 @@ function normalizeSettings(input = {}, platform = process.platform, arch = gameA
       : choiceSetting(input.display, ['launcher', 'primary'], 'launcher'),
     vsync: choiceSetting(input.vsync, ['off', 'on', 'adaptive'], 'off'),
     skipMovies: Boolean(input.skipMovies),
-    realtimeIntro: input.realtimeIntro === true,
+    realtimeIntro: input.realtimeIntro !== false,
     // How fast messages print (host/textspeed.c): normal is the game's own speed, fast three times that, instant a page at once.
     textSpeed: choiceSetting(input.textSpeed, ['normal', 'fast', 'instant'], 'normal'),
     // Fast-forward (L + R, or its own binding) runs while held, or a press turns it on and the next off; and how fast.
@@ -604,7 +604,7 @@ function buildEnvironment(settings, disc, root, { shadowAnimations = null, custo
     SMS_GX_SHADER_WARMUP: settings.shaderWarmup === false ? '0' : '1'
   };
   if (settings.skipMovies) env.COLO_SKIP_MOVIES = '1';
-  if (settings.realtimeIntro && env.COLO_SKIP_MOVIES === undefined) env.COLO_REALTIME_INTRO = '1';
+  if (env.COLO_SKIP_MOVIES === undefined) env.COLO_REALTIME_INTRO = settings.realtimeIntro === false ? '0' : '1';
   else delete env.COLO_REALTIME_INTRO;
   // Unset is the game's own text speed.
   if (settings.textSpeed === 'fast' || settings.textSpeed === 'instant') env.COLO_TEXT_SPEED = settings.textSpeed;

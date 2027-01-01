@@ -676,21 +676,23 @@ test('a failed version copy shows a message without marking the activity log fai
   assert.equal(ui.run('consoleFailed'), false);
 });
 
-test('Skip movies disables the real-time intro without losing the choice', async () => {
+test('Real-time intro starts on and Skip movies preserves the choice', async () => {
   const ui = await renderer();
   const intro = ui.elements.get('realtimeIntro'), skip = ui.elements.get('skipMovies');
   assert.equal(intro.disabled, false);
-  intro.checked = true;
+  assert.equal(intro.checked, true);
+  intro.checked = false;
   intro.dispatch('change');
   await new Promise(setImmediate);
-  assert.equal(ui.calls.at(-1)[1].realtimeIntro, true);
+  assert.equal(ui.calls.at(-1)[1].realtimeIntro, false);
   skip.checked = true;
   skip.dispatch('input');
   assert.equal(intro.disabled, true);
-  assert.equal(intro.checked, true);
+  assert.equal(intro.checked, false);
   skip.checked = false;
   skip.dispatch('input');
   assert.equal(intro.disabled, false);
+  assert.equal(intro.checked, false);
 });
 
 test('skipping battle animations, or a running task, greys out their speed', async () => {

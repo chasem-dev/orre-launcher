@@ -150,7 +150,7 @@ The defaults are **HD textures on**, **4×** picture sharpness, **60 fps** and a
 
 The launcher also works with a game controller: move with the left stick or d-pad and press **A** to select, **B** to go back and **Start** for Settings. The launcher ignores the controller while the game is running.
 
-In **Settings → Gameplay → Story**, turn on **Real-time intro** to see Wes’s escape rendered by the game when you start a new Colosseum story. It uses the scenes on your disc and follows your graphics settings. For a 4K display, choose 16:9, 60 fps and 5× resolution on a graphics card that can keep up. Leave **Skip movies** off. The original movie plays by default.
+A new Colosseum story now starts with Wes’s escape rendered in real time from the scenes on your disc. Turn off **Real-time intro** in **Settings → Gameplay → Story** to use the original movie. For a 4K display, choose 16:9, 60 fps and 5× resolution on a graphics card that can keep up. Leave **Skip movies** off to watch either version.
 
 In the game, hold **L + R** (Q + E on the keyboard) to fast-forward at 4×, and **A** skips a movie. Under Settings → Gameplay → Speed, fast-forward can instead turn on with one press and off with the next, and run at 2× to 8×.
 

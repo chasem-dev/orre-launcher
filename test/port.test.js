@@ -155,16 +155,17 @@ test('settings reach the variables the game reads', () => {
   assert.equal(env.SMS_GAMMA, '1.50');
 });
 
-test('the real-time opening is opt-in for Colosseum and Skip movies takes priority', () => {
+test('new Colosseum games use the real-time opening by default and Skip movies takes priority', () => {
   const env = (settings, game) => port.buildEnvironment(port.normalizeSettings(settings), 'disc', '/port', { game });
   const saved = process.env.COLO_REALTIME_INTRO;
   const savedSkip = process.env.COLO_SKIP_MOVIES;
   process.env.COLO_REALTIME_INTRO = 'watch';
   delete process.env.COLO_SKIP_MOVIES;
   try {
-    assert.equal(port.normalizeSettings({}).realtimeIntro, false);
-    assert.equal(env({}).COLO_REALTIME_INTRO, undefined);
-    assert.equal(env({ realtimeIntro: 'false' }).COLO_REALTIME_INTRO, undefined);
+    assert.equal(port.normalizeSettings({}).realtimeIntro, true);
+    assert.equal(env({}).COLO_REALTIME_INTRO, '1');
+    assert.equal(env({ realtimeIntro: false }).COLO_REALTIME_INTRO, '0');
+    assert.equal(env({ realtimeIntro: false }, 'xd').COLO_REALTIME_INTRO, undefined);
     assert.equal(env({ realtimeIntro: true }).COLO_REALTIME_INTRO, '1');
     const skip = env({ realtimeIntro: true, skipMovies: true });
     assert.equal(skip.COLO_SKIP_MOVIES, '1');
