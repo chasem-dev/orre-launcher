@@ -706,6 +706,26 @@ test('a step that runs out of disk space says which drive is full instead of bla
   assert.equal(tools.hintedError(new Error('Access is denied.'), { dataFolder, platform: 'win32' }), null);
 });
 
+test('adventure write failures check the install folder independently of Classics and launcher storage', () => {
+  const adventureFolder = 'H:\\0000U\\shadow-legacy';
+  const options = { dataFolder: 'C:\\Launcher', gameFolder: 'D:\\Classics', adventureFolder, platform: 'win32',
+    free(folder) {
+      assert.equal(folder, adventureFolder);
+      return 200 * 1024 ** 2;
+    } };
+  const full = Object.assign(new Error('write'), { code: 'ENOSPC' });
+  const hint = tools.hintedError(full, options);
+  assert.match(hint.message, /H: drive .*200 MB free now/);
+  assert.doesNotMatch(hint.message, /C:|D:|HD textures/);
+  assert.equal(tools.hintedError(hint, options), null);
+  const write = new Error('Write failed');
+  assert.equal(tools.hintedError(write, options).buildHint, 'disk-full');
+  assert.equal(tools.hintedError(write, { ...options, free: folder => folder === adventureFolder ? 50 * 1024 ** 3 : 0 }), null);
+  const unknown = tools.hintedError(full, { ...options, platform: 'linux', adventureFolder: '/games/quest', free: () => null });
+  assert.match(unknown.message, /\/games\/quest/);
+  assert.doesNotMatch(unknown.message, /free now|undefined|null/);
+});
+
 test('tar writes that failed on a drive short of space say the drive is full, not antivirus', () => {
   const dataFolder = 'C:\\Users\\me\\AppData\\Roaming\\colosseum-launcher';
   // Report a620df08: Windows' tar on a full C: drive says only "Write failed", 55,620 times.

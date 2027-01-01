@@ -1,6 +1,8 @@
 {
   "beta": {
     "launcher": [
+      "Fixed Orre Expanded setup pointing to the launcher’s drive when an adventure ran out of space on another drive.",
+      "Turn off Real-time intro under Settings → Gameplay → Story if you prefer the original movie when starting a new game in Colosseum.",
       "Fixed Shadow Legacy and other XD adventures failing to set up with your own MSYS2 when its package list no longer includes SciPy and other required libraries.",
       "On Windows, the launcher now reinstalls its build tools once if Python keeps crashing while preparing XD.",
       "Choose where to install each Orre Expanded adventure and its build tools under Install location during setup.",
@@ -18,6 +20,7 @@
     ],
     "game": [
       "XD now ends a move instead of crashing if its battle script is missing a command.",
+      "New games in Colosseum now show Wes’s escape at your game’s resolution and frame rate using the original models and cameras on your disc.",
       "Fixed an XD co-op crash when the other player reappeared after leaving a building in Gateon Port."
     ]
   },
