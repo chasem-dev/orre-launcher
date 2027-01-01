@@ -55,9 +55,18 @@ function script(root, env, action, run, label, expected, platform = process.plat
   const command = platform === 'win32' ? path.win32.join(env.MSYS2_ROOT, 'usr', 'bin', 'bash.exe') : 'bash';
   const cwd = path.dirname(launcherScript('managed/run.sh'));
   const folder = platform === 'win32' ? root.replaceAll('\\', '/') : root;
-  const args = ['--noprofile', '--norc', './run.sh', action, folder, expected.commit, recipe(expected)];
-  if (action === 'build' && recipe(expected) === 'shadow') args.push(expected.sourceTree);
-  return run(command, args, { cwd, env, argv0: 'bash' }, label, action === 'play');
+  const adapter = recipe(expected);
+  const args = ['--noprofile', '--norc', './run.sh', action, folder, expected.commit, adapter];
+  if (action === 'build' && adapter === 'shadow') args.push(expected.sourceTree);
+  const options = { cwd, env, argv0: 'bash' };
+  if (platform === 'win32' && action === 'build' && env.COLO_MSYS2_ROOT && engineFor(expected) === 'xd') {
+    // The SDK normally reuses deps/venv. Never mix an existing UCRT64
+    // environment with the player's MINGW64, or compile SciPy from source.
+    options.env = { ...env, ORRE_VENV: env.ORRE_DEPS + '/venv-mingw64', PIP_ONLY_BINARY: 'numpy,scipy,pillow,cffi' };
+    return run(command, ['--noprofile', '--norc', './own-msys2.sh', adapter], options, 'Check MSYS2 adventure tools')
+      .then(() => run(command, args, options, label, false));
+  }
+  return run(command, args, options, label, action === 'play');
 }
 
 module.exports = { validate, read, complete, script };

@@ -910,7 +910,10 @@ async function capture(command, args, cwd, env = process.env) {
 // The clearer error for a failed step that ran out of disk space or couldn't
 // fork() on Windows, or null (build-tools.js hintedError). exclusive() logs it.
 function hintedError(error) {
-  try { return buildTools.hintedError(error, { dataFolder: app.getPath('userData'), gameFolder: config?.repo }); }
+  try {
+    return buildTools.hintedError(error, { dataFolder: app.getPath('userData'), gameFolder: config?.repo,
+      adventureFolder: error?.adventureFolder, platform: process.platform });
+  }
   catch (_) { return null; }
 }
 
@@ -5748,11 +5751,19 @@ async function buildLegacy() {
     const found = await checkTools(true);
     if (!found.appleReady) throw new Error(found.message);
   }
-  return legacy.build(adventureFolders(legacy), config, { run: launch, capture, stopped: wasStopped,
-    progress(percent, detail = `Downloading ${legacy.name} build tools…`) {
-      Object.assign(operation, { detail, percent });
-      broadcast('activity', activityState());
-    } });
+  const paths = adventureFolders(legacy);
+  try {
+    return await legacy.build(paths, config, { run: launch, capture, stopped: wasStopped,
+      progress(percent, detail = `Downloading ${legacy.name} build tools…`) {
+        Object.assign(operation, { detail, percent });
+        broadcast('activity', activityState());
+      } });
+  } catch (error) {
+    // Build & play also comes through here. Keep this location scoped to
+    // setup failures, since the save profile can be on another drive.
+    error.adventureFolder = paths.install;
+    throw error;
+  }
 }
 
 async function playLegacy() {

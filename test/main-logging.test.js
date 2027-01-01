@@ -661,6 +661,41 @@ test('only enabled manual registrations are selectable and the last project surv
   assert.throws(() => empty.handlers['play-shadow-legacy'](), /available/);
 });
 
+test('Expanded setup reports the selected adventure drive for Build only and Build & play', async t => {
+  const projects = { revision: 1, projects: [{ id: 'quest', repository: 'https://github.com/example/quest.git',
+    engine: 'xd', enabled: true }] };
+  const expanded = require('../src/expanded');
+  const create = expanded.create;
+  t.mock.method(expanded, 'create', (...args) => {
+    const project = create(...args);
+    project.build = async () => {
+      throw Object.assign(new Error('Build quest exited with code 1'), {
+        activityLogged: true, output: ['▶ write pack', 'Error: ENOSPC: no space left on device, write', "  code: 'ENOSPC'"]
+      });
+    };
+    return project;
+  });
+  const runtime = main(t, { platform: 'win32', projects });
+  runtime.loadConfig();
+  await runtime.loadProjects();
+  runtime.registerHandlers();
+  runtime.handlers['select-game'](null, 'expanded:quest');
+  runtime.getConfig().expandedLocations.quest = 'H:\\0000U';
+  runtime.getConfig().repo = 'D:\\Classics';
+  for (const action of ['build-shadow-legacy', 'play-shadow-legacy']) {
+    await assert.rejects(runtime.handlers[action](), error => {
+      assert.equal(error.buildHint, 'disk-full');
+      assert.equal(error.noReport, true);
+      assert.match(error.message, /H: drive .*H:\\0000U[\\/]quest/);
+      assert.doesNotMatch(error.message, /D:|launcher's data folder|HD textures|Manage game/);
+      return true;
+    });
+    runtime.handlers['copy-activity-log']();
+    assert.match(runtime.copied.at(-1), /✕ .*quest: .*H: drive/);
+    assert.equal(runtime.getReportOffer(), null);
+  }
+});
+
 test('Expanded remembers install locations per adventure across channels, restarts and cancellation', async t => {
   const projects = { revision: 1, projects: ['first', 'second'].map(id => ({
     id, repository: 'https://github.com/example/' + id + '.git', engine: 'xd', enabled: true

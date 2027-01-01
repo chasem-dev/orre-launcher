@@ -150,6 +150,8 @@ The defaults are **HD textures on**, **4×** picture sharpness, **60 fps** and a
 
 The launcher also works with a game controller: move with the left stick or d-pad and press **A** to select, **B** to go back and **Start** for Settings. The launcher ignores the controller while the game is running.
 
+A new Colosseum story now starts with Wes’s escape rendered in real time from the scenes on your disc. Turn off **Real-time intro** in **Settings → Gameplay → Story** to use the original movie. For a 4K display, choose 16:9, 60 fps and 5× resolution on a graphics card that can keep up. Leave **Skip movies** off to watch either version.
+
 In the game, hold **L + R** (Q + E on the keyboard) to fast-forward at 4×, and **A** skips a movie. Under Settings → Gameplay → Speed, fast-forward can instead turn on with one press and off with the next, and run at 2× to 8×.
 
 ### Controllers
@@ -332,6 +334,8 @@ npm run dist -- --linux --x64     # or --win --x64, --mac --universal
 See [docs/build-tools.md](docs/build-tools.md).
 
 **Your own MSYS2 (Windows, advanced).** Set the environment variable `COLO_MSYS2_ROOT` to an MSYS2 folder (the one containing `usr` and `mingw64`) and restart the launcher. It then uses that MSYS2 for every build and never downloads its own Windows tools. This is for setups the prepared tools cannot run on. Install the packages from MinGW64: `pacman -S --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-SDL2 mingw-w64-x86_64-ninja mingw-w64-x86_64-python patch git rsync curl unzip`. The game's build downloads llvm-mingw into the game folder for its clang. To use another clang 19 or newer, set `COLO_CLANG` to the command (such as `"C:/llvm/bin/clang-19.exe"`) and `COLO_CLANG_INC` to its headers (such as `C:/llvm/lib/clang/19/include`). Unset `COLO_MSYS2_ROOT` to go back to the prepared tools.
+
+When you use your own MSYS2 for Shadow Legacy or another XD adventure, setup checks for missing packages without running a full MSYS2 update. With MINGW64 Python 3.14, the launcher can fetch prebuilt libraries such as SciPy from the [MSYS2 archive](https://repo.msys2.org/mingw/mingw64/) even after pacman stops listing them. It verifies each download and keeps those files in the adventure's Python environment. Setup still uses pacman for missing build tools such as make and libpng. Other Python versions require a compatible MSYS2 package repository.
 
 ### Build caches
 

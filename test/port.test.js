@@ -155,6 +155,33 @@ test('settings reach the variables the game reads', () => {
   assert.equal(env.SMS_GAMMA, '1.50');
 });
 
+test('new Colosseum games use the real-time opening by default and Skip movies takes priority', () => {
+  const env = (settings, game) => port.buildEnvironment(port.normalizeSettings(settings), 'disc', '/port', { game });
+  const saved = process.env.COLO_REALTIME_INTRO;
+  const savedSkip = process.env.COLO_SKIP_MOVIES;
+  process.env.COLO_REALTIME_INTRO = 'watch';
+  delete process.env.COLO_SKIP_MOVIES;
+  try {
+    assert.equal(port.normalizeSettings({}).realtimeIntro, true);
+    assert.equal(env({}).COLO_REALTIME_INTRO, '1');
+    assert.equal(env({ realtimeIntro: false }).COLO_REALTIME_INTRO, '0');
+    assert.equal(env({ realtimeIntro: false }, 'xd').COLO_REALTIME_INTRO, undefined);
+    assert.equal(env({ realtimeIntro: true }).COLO_REALTIME_INTRO, '1');
+    const skip = env({ realtimeIntro: true, skipMovies: true });
+    assert.equal(skip.COLO_SKIP_MOVIES, '1');
+    assert.equal(skip.COLO_REALTIME_INTRO, undefined);
+    assert.equal(env({ realtimeIntro: true }, 'xd').COLO_REALTIME_INTRO, undefined);
+    assert.equal(games.supports('xd', 'realtimeIntro'), false);
+    process.env.COLO_SKIP_MOVIES = '1';
+    assert.equal(env({ realtimeIntro: true }).COLO_REALTIME_INTRO, undefined);
+  } finally {
+    if (saved === undefined) delete process.env.COLO_REALTIME_INTRO;
+    else process.env.COLO_REALTIME_INTRO = saved;
+    if (savedSkip === undefined) delete process.env.COLO_SKIP_MOVIES;
+    else process.env.COLO_SKIP_MOVIES = savedSkip;
+  }
+});
+
 test('resolution goes up to 6x for 4K and larger screens, and past that falls back to 4x', () => {
   for (const scale of [1, 2, 3, 4, 5, 6]) {
     const settings = port.normalizeSettings({ resolution: scale });
