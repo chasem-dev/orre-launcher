@@ -461,3 +461,19 @@ test('Egg Moves follow learnsets and evolution families, with only playable move
   const fallback = generations.eggMoves(3, [], [{ number: 470, generation: 4 }]);
   assert.ok(fallback.get(470).includes(174));
 });
+
+test('instant attacks use single-turn animations and retain their own battle effects', () => {
+  const game = tables(), data = generations.load(4);
+  // Doom Desire delays its impact and Sky Attack charges first.
+  for (const [name, id] of Object.entries({ 'Doom Desire': 353, 'Sky Attack': 143,
+    'Aerial Ace': 332, Psybeam: 60, 'Aurora Beam': 62, 'Double-Edge': 38, Octazooka: 190, Psychic: 94 })) {
+    game.moves.set(key(name), id);
+    game.moveRows[id].writeUInt32BE(id, 0x30);
+    game.moveRows[id].writeUInt16BE(id, 0x1a);
+  }
+  for (const [number, animation, effect] of [[413, 332, 38], [429, 60, 190], [430, 62, 94]]) {
+    const [move] = generations.newMoves(game, { ...data, newMoves: [number, number] });
+    assert.equal(move.row.readUInt32BE(0x30), animation, move.name);
+    assert.equal(move.row.readUInt16BE(0x1a), effect, move.name);
+  }
+});

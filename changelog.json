@@ -3,6 +3,7 @@
     "launcher": [
       "Fixed a Windows crash while starting audio in Shadow Legacy and other Orre Expanded adventures.",
       "Fixed Shadow Legacy and other Orre Expanded adventures failing to finish setup on Windows with newer versions of SDL2 in your own MSYS2 installation.",
+      "Fixed missing hit reactions for Mirror Shot, Flash Cannon and Brave Bird by switching to single-turn attack animations.",
       "Fixed Orre Expanded setup pointing to the launcher’s drive when an adventure ran out of space on another drive.",
       "Turn off Real-time intro under Settings → Gameplay → Story if you prefer the original movie when starting a new game in Colosseum.",
       "Fixed Shadow Legacy and other XD adventures failing to set up with your own MSYS2 when its package list no longer includes SciPy and other required libraries.",
