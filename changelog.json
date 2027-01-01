@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "Fixed a Windows graphics startup crash in Shadow Legacy and other XD adventures.",
       "Fixed a Windows crash while starting audio in Shadow Legacy and other Orre Expanded adventures.",
       "Fixed Shadow Legacy and other Orre Expanded adventures failing to finish setup on Windows with newer versions of SDL2 in your own MSYS2 installation.",
       "Fixed Orre Expanded setup pointing to the launcher’s drive when an adventure ran out of space on another drive.",
@@ -21,6 +22,7 @@
       "If Windows blocks the launcher from creating a backup folder in your home folder, it now backs up your saves in AppData before starting the game."
     ],
     "game": [
+      "Fixed a Windows crash before the XD title screen when starting the graphics engine.",
       "Fixed a Windows startup crash in Colosseum and XD when large Pokémon packs left too little memory for audio.",
       "Fixed a Windows setup error when building Colosseum or XD with a recent version of SDL2 in your own MSYS2 installation.",
       "New games in Colosseum now show Wes’s escape at your game’s resolution and frame rate using the original models and cameras on your disc.",
