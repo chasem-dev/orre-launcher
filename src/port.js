@@ -211,6 +211,7 @@ function normalizeSettings(input = {}, platform = process.platform, arch = gameA
       : choiceSetting(input.display, ['launcher', 'primary'], 'launcher'),
     vsync: choiceSetting(input.vsync, ['off', 'on', 'adaptive'], 'off'),
     skipMovies: Boolean(input.skipMovies),
+    realtimeIntro: input.realtimeIntro !== false,
     // How fast messages print (host/textspeed.c): normal is the game's own speed, fast three times that, instant a page at once.
     textSpeed: choiceSetting(input.textSpeed, ['normal', 'fast', 'instant'], 'normal'),
     // Fast-forward (L + R, or its own binding) runs while held, or a press turns it on and the next off; and how fast.
@@ -520,6 +521,7 @@ const FEATURE_ENVIRONMENT = {
   widescreen: ['COLO_WIDESCREEN', 'COLO_WIDESCREEN_HUD'],
   hdTextures: ['SMS_TEXTURE_PACKS', 'SMS_TEXTURE_PACK_PRELOAD', 'SMS_TEXTURE_PACK_MB'],
   skipMovies: ['COLO_SKIP_MOVIES'],
+  realtimeIntro: ['COLO_REALTIME_INTRO'],
   fastForward: ['COLO_FAST_FORWARD', 'COLO_FAST_FORWARD_SPEED', 'COLO_FAST_FORWARD_SOUND'],
   randomizer: ['COLO_RANDOMIZER'],
   hdModels: ['COLO_HD_MODELS'],
@@ -602,6 +604,8 @@ function buildEnvironment(settings, disc, root, { shadowAnimations = null, custo
     SMS_GX_SHADER_WARMUP: settings.shaderWarmup === false ? '0' : '1'
   };
   if (settings.skipMovies) env.COLO_SKIP_MOVIES = '1';
+  if (env.COLO_SKIP_MOVIES === undefined) env.COLO_REALTIME_INTRO = settings.realtimeIntro === false ? '0' : '1';
+  else delete env.COLO_REALTIME_INTRO;
   // Unset is the game's own text speed.
   if (settings.textSpeed === 'fast' || settings.textSpeed === 'instant') env.COLO_TEXT_SPEED = settings.textSpeed;
   // Unset is hold at 4x, as in a game built before these settings.
