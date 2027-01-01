@@ -21,6 +21,7 @@
       "If Windows blocks the launcher from creating a backup folder in your home folder, it now backs up your saves in AppData before starting the game."
     ],
     "game": [
+      "Fixed an XD crash when switching rooms in co-op after the scene with Jovi at the lab.",
       "Fixed a Windows startup crash in Colosseum and XD when large Pokémon packs left too little memory for audio.",
       "Fixed a Windows setup error when building Colosseum or XD with a recent version of SDL2 in your own MSYS2 installation.",
       "New games in Colosseum now show Wes’s escape at your game’s resolution and frame rate using the original models and cameras on your disc.",
