@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "Turn on Real-time intro under Settings → Gameplay → Story to watch Wes’s escape with your own graphics settings when you start a new game in Colosseum.",
       "Fixed Shadow Legacy and other XD adventures failing to set up with your own MSYS2 when its package list no longer includes SciPy and other required libraries.",
       "On Windows, the launcher now reinstalls its build tools once if Python keeps crashing while preparing XD.",
       "Choose where to install each Orre Expanded adventure and its build tools under Install location during setup.",
@@ -17,6 +18,7 @@
       "If Windows blocks the launcher from creating a backup folder in your home folder, it now backs up your saves in AppData before starting the game."
     ],
     "game": [
+      "Colosseum can now draw the opening scene at your game’s resolution and frame rate using the original models and cameras on your disc.",
       "Fixed an XD co-op crash when the other player reappeared after leaving a building in Gateon Port."
     ]
   },
