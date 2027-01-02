@@ -1062,9 +1062,12 @@
               <button id="github-beta" aria-pressed="false">Beta</button>
             </div>
           </div>
+          <details class="engine-options" id="github-options" hidden>
+            <summary id="github-summary"></summary><pre id="github-functions"></pre>
+          </details>
           <label class="github-consent"><input id="github-trust" type="checkbox">
-            <span><strong>I trust this repository and its updates.</strong>
-            <small>This adventure runs native code with your permissions. Only add projects from authors you trust.</small></span>
+            <span><strong>I trust this repository.</strong>
+            <small>This adventure runs native code with your permissions. You’ll be asked before building each update.</small></span>
           </label>
           <div class="actions pbr-offer-actions">
             <button class="subtle" data-close-modal>Cancel</button>
@@ -1083,6 +1086,9 @@
           <button id="personal-remove" class="subtle">Remove from shelf</button>
         </div>
         <p class="pbr-offer-lead" id="expanded-requirements"></p>
+        <details class="engine-options" id="adventure-options" hidden>
+          <summary id="adventure-summary"></summary><pre id="adventure-functions"></pre>
+        </details>
         <div class="legacy-file" id="adventure-updates">
           <div><strong>Adventure updates</strong><small class="helper" id="adventure-channel-note"></small></div>
           <div class="binding-modes" role="group" aria-label="Adventure updates" aria-describedby="adventure-channel-note">

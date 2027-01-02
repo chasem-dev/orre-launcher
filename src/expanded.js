@@ -104,6 +104,7 @@ function create(campaign, personalKey) {
     const chosen = files(config);
     const discs = campaign.play.every(key => Boolean(chosen[key].file));
     return { id, name, title, personal, channel: campaign.channel || 'stable', hasArt: Boolean(campaign.logo || campaign.background), version: campaign.version, status: campaign.status, description: campaign.description,
+      wraps: campaign.wraps, graphics: campaign.graphics,
       installedVersion: ready ? campaign.version : previous?.version || null,
       installedCommit: ready ? source.commit : previous?.commit || null, availableCommit: source.commit,
       needsUpdate: Boolean(previous), files: chosen, installed: ready, canBuild: campaign.build.every(key => Boolean(chosen[key].file)), discs };
@@ -146,11 +147,17 @@ function create(campaign, personalKey) {
     return sdk.script(root, env, action, run, action === 'play' ? playLabel : 'Build ' + name, campaign, platform);
   }
 
-  async function build(paths, config, { run, capture, stopped, progress }) {
+  async function build(paths, config, { run, capture, stopped, progress, confirmCommunity }) {
     const { canBuild, files } = status(paths, config);
     if (!canBuild) throw new Error(campaign.build.includes('ultra')
       ? 'Choose the required US discs and a decrypted Ultra Sun or Ultra Moon ROM first.'
       : 'Choose the required US disc images first.');
+    if (campaign.graphics?.includes('light') && process.platform !== 'win32')
+      throw new Error('This adventure requires scene lighting, currently available only on Windows.');
+    // A new community revision needs its own decision even if its version
+    // and declared overrides have not changed. Cancel before touching files.
+    if (personalKey && (await confirmCommunity?.({ name, ...source, version: campaign.version,
+      wraps: campaign.wraps || [], graphics: campaign.graphics || [] })) !== true) return false;
     if (config.expandedLocations?.[id]) prepareInstall(paths.install);
     if (!(process.platform === 'win32' && process.env.COLO_MSYS2_ROOT) &&
         !fs.existsSync(path.join(paths.tools, 'ready.json')))
@@ -184,6 +191,7 @@ function create(campaign, personalKey) {
     await script(paths.root, env, 'build', run);
     if (!sdk.complete(paths.root, project)) throw new Error(`${name} did not finish installing. Build again to resume.`);
     fs.writeFileSync(paths.marker, source.commit);
+    return true;
   }
 
   async function play(paths, config, { run, bindings, settingsFile }) {

@@ -5632,7 +5632,7 @@ async function inspectAdventure(url) {
   projectPreview = { options, token };
   return { token, repository: repository.slice('https://github.com/'.length, -4),
     builds: options.map(({ item }) => ({ name: item.name, engine: item.engine, channel: item.channel,
-      version: item.version, commit: item.commit, inputs: item.build })) };
+      version: item.version, commit: item.commit, inputs: item.build, wraps: item.wraps, graphics: item.graphics })) };
 }
 
 async function addAdventure(token, channel, trusted) {
@@ -5754,6 +5754,17 @@ async function buildLegacy() {
   const paths = adventureFolders(legacy);
   try {
     return await legacy.build(paths, config, { run: launch, capture, stopped: wasStopped,
+      async confirmCommunity({ name, version, repository, commit, wraps, graphics }) {
+        const { response } = await dialog.showMessageBox(window, {
+          type: 'question', buttons: ['Cancel', 'Build this version'], defaultId: 0, cancelId: 0,
+          message: 'Trust this community adventure build?',
+          detail: `${repository}\nCommit ${commit.slice(0, 12)}\n${name} · v${version}\n` +
+            `${wraps.length} declared engine override${wraps.length === 1 ? '' : 's'}` +
+            (graphics.length ? ' · ' + graphics.join(', ') : '') +
+            '\n\nThis adventure runs native code with your permissions. Only build versions you trust.'
+        });
+        return response === 1;
+      },
       progress(percent, detail = `Downloading ${legacy.name} build tools…`) {
         Object.assign(operation, { detail, percent });
         broadcast('activity', activityState());
@@ -5769,7 +5780,7 @@ async function buildLegacy() {
 async function playLegacy() {
   const legacy = requireProject();
   const paths = adventureFolders(legacy);
-  if (!legacy.status(paths, config).installed) await buildLegacy();
+  if (!legacy.status(paths, config).installed && !(await buildLegacy())) return;
   const settingsFile = path.join(paths.profile, 'game-settings.json');
   const started = Date.now();
   broadcast('jukebox-stop');

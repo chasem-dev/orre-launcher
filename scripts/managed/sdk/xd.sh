@@ -123,6 +123,8 @@ orre_compile() {
     local host_objects='build/xd-game/host/*.o'
     if [[ $orre_host == colosseum ]]; then host_objects='build/host/*.o'; fi
     target_exe=$exe
+    local vulkan=OFF
+    if [[ ${orre_graphics:-} == *" vulkan "* ]]; then vulkan=ON; fi
     # macOS: the engine's universal SDL2.framework and Apple's clang, as its own build.sh configures them.
     # Apple silicon also gets the Metal renderer, which XD draws with there (play.sh). Intel Macs keep OpenGL only, as on Linux.
     mac=()
@@ -149,7 +151,7 @@ orre_compile() {
         step "sync build tree" python3 -B "$sdk/sync_tree.py" --invalidate "$host_objects" \
             "$work" "$tree" "${engine_parts[@]}"
         if [[ $(uname) == Darwin ]]; then step "macOS libraries" env P="$tree" "$tree/tools/macos_deps.sh"; fi
-        step "configure graphics" in_tree cmake -G Ninja -S ext/sms_gx -B build/sms_gx -DSMS_GX_VULKAN=OFF \
+        step "configure graphics" in_tree cmake -G Ninja -S ext/sms_gx -B build/sms_gx -DSMS_GX_VULKAN=$vulkan \
             -DCMAKE_BUILD_TYPE=Release -DSMS_GX_BUILD_TESTS=OFF ${mac[@]+"${mac[@]}"}
         step "compile engine" in_tree take_lock "${ORRE_BUILD_LOCK:-$deps/build.lock}" ./build.sh
         if [[ $(uname) == Darwin ]]; then
