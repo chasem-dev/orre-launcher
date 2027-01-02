@@ -461,3 +461,21 @@ test('Egg Moves follow learnsets and evolution families, with only playable move
   const fallback = generations.eggMoves(3, [], [{ number: 470, generation: 4 }]);
   assert.ok(fallback.get(470).includes(174));
 });
+
+test('Seed Flare and Grass Pledge play a single-turn animation while Solar Blade still charges', () => {
+  const game = tables();
+  for (const [name, id] of [['SolarBeam', 76], ['Magical Leaf', 345]]) {
+    game.moves.set(key(name), id);
+    game.moveRows[id].writeUInt32BE(id, 0x30);
+  }
+  for (const generation of [4, 6, 7]) {
+    const data = generations.load(generation);
+    for (const [number, effect] of [[465, 224], [520, 352]]) {
+      if (number > data.newMoves[1]) continue;
+      const [move] = generations.newMoves(game, { ...data, newMoves: [number, number] });
+      assert.equal(move.row.readUInt32BE(0x30), 345, move.name);
+      assert.equal(move.row.readUInt16BE(0x1a), effect, move.name);
+    }
+  }
+  assert.equal(generations.load(7).colosseum.moves['Solar Blade'].as, 'SolarBeam');
+});

@@ -111,7 +111,7 @@
     "Crush Grip": { "as": "Strength", "effect": 0, "exact": true },
     "Magma Storm": { "as": "Fire Spin", "exact": true },
     "Dark Void": { "as": "Hypnosis", "exact": true },
-    "Seed Flare": { "as": "SolarBeam", "effect": 224, "exact": true },
+    "Seed Flare": { "as": "Magical Leaf", "effect": 224, "exact": true },
     "Ominous Wind": { "as": "Night Shade", "effectAs": "AncientPower", "exact": true },
     "Shadow Force": { "as": "Shadow Punch", "effect": 255, "exact": true }
   },
