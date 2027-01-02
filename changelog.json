@@ -17,6 +17,8 @@
       "To set up Shadow Legacy, you’ll need your US Colosseum and XD disc images and a decrypted copy of Ultra Sun or Ultra Moon.",
       "On Windows, Shadow Legacy setup now retries from the main MSYS2 server if a mirror refuses to resume a download.",
       "Shadow Legacy setup now retries when Windows temporarily locks build tools left over from an interrupted installation.",
+      "If a Windows game closes during startup while OpenGL is running on the CPU, the launcher now suggests checking your graphics driver.",
+      "Send logs now identifies the Orre Expanded adventure that stopped during play and includes its crash or freeze report when available.",
       "Send logs now includes the crash report when the game recovered from an earlier startup delay.",
       "For each adventure, choose Stable for published releases or Beta for the latest changes.",
       "Use the Add from GitHub disc to try other adventures from creators you trust.",

@@ -837,7 +837,7 @@ async function launch(command, args, options = {}, label = 'Task', isGame = fals
     // Where the compiler crashed (build-tools.js compilerCrashSite): a build can crash at more places than `recent` holds
     const crashSites = new Set();
     // The crash report's FATAL line can be more than 80 lines back by the time the game has closed
-    let stopReason = '';
+    let stopReason = '', gameStarted = false, softwareGL = false;
     // The game's [presence] lines go to Discord, not the activity log; a
     // partial line that could become one waits for the rest.
     function output(text, stream, entry) {
@@ -850,6 +850,9 @@ async function launch(command, args, options = {}, label = 'Task', isGame = fals
       completeOutput(value, stream, entry);
       if (!value) return;
       if (isGame && !stopReason) stopReason = gameStopReason(value);
+      // Startup can scroll out of the last 80 lines during a hang report.
+      if (isGame && /^(?:DOL loaded,|\[sms_gx\])/.test(value)) gameStarted = true;
+      if (windowsGame && /^\[sms_gx\] OpenGL .*renderer (?:llvmpipe|softpipe)\b/i.test(value)) softwareGL = true;
       if (recent.push(value) > 80) recent.shift();
       const crashSite = isGame ? null : buildTools.compilerCrashSite(value);
       if (crashSite && crashSites.size < 500) crashSites.add(crashSite);
@@ -869,7 +872,10 @@ async function launch(command, args, options = {}, label = 'Task', isGame = fals
       return { ok: true, softReset: true };
     }
     if (code !== 0 || signal) {
-      throw Object.assign(new Error(failureMessage(label, { code, signal }, recent, { game: isGame, stopReason })), { exitCode: code, output: recent.slice(),
+      let message = failureMessage(label, { code, signal }, recent, { game: isGame, stopReason });
+      if (softwareGL && !stopReason && code === 127)
+        message += ' OpenGL was running on the CPU, which can make startup very slow. Check that your graphics driver supports hardware OpenGL.';
+      throw Object.assign(new Error(message), { exitCode: code, gameStarted, output: recent.slice(),
         ...(crashSites.size ? { crashSites: [...crashSites] } : {}) });
     }
     log(`✓ ${label} finished`);
@@ -2671,13 +2677,13 @@ async function ensureLanguage(settings) {
 }
 
 // A game that closed with an error says where its crash report is, when it left one.
-function noteCrashReport(error, since) {
+function noteCrashReport(error, since, folder = crashReports.directory()) {
   error.gameCrash = true; // Send logs calls it a crash, not a failed step
-  const report = crashReports.newestSince(crashReports.directory(), since);
+  const report = folder && crashReports.newestSince(folder, since);
   if (!report) return;
   error.crashReport = report.file;
   log(`Crash report: ${report.file}`);
-  error.message += ' Settings → Launcher can copy its crash report for a bug report.';
+  if (!error.adventure) error.message += ' Settings → Launcher can copy its crash report for a bug report.';
 }
 
 // --- OpenGL, offered where the game's error shows after Vulkan lost the graphics device: the message and Send logs each
@@ -2779,8 +2785,10 @@ function publicOffer(offer = reportOffer) {
 }
 function offerReport(label, error) {
   if (!config?.settings?.offerLogReports || error.noReport) return;
-  const offer = { id: logReport.newId(), kind: error.gameCrash ? 'crash' : 'step', label, message: String(error.message || error),
-    crashReport: error.crashReport || null, game: config.game, gameName: gameName(), at: Date.now() };
+  const adventure = error.adventure;
+  const offer = { id: logReport.newId(), kind: error.gameCrash ? 'crash' : 'step', label: adventure?.playLabel || label, message: String(error.message || error),
+    crashReport: error.crashReport || null, game: config.game, gameName: adventure?.title || gameName(), at: Date.now(),
+    adventureVersion: adventure && `${adventure.title} ${adventure.version} (${adventure.source.commit.slice(0, 10)})` };
   if (declinedReports.has(reportKey(offer))) return;
   reportOffer = offer;
   broadcast('report-offer', publicOffer());
@@ -2818,6 +2826,7 @@ async function sendReport({ id, note, contact } = {}) {
   if (offer.crashReport) { try { crashReport = crashReports.read(offer.crashReport); } catch (_) { /* gone since */ } }
   const report = { id: offer.id, kind: offer.kind, label: offer.label, error: clean(offer.message), at: offer.at,
     note: clean(String(note || '').trim()), contact: String(contact || '').trim(), ...reportVersions(offer.game) };
+  if (offer.adventureVersion) report.game = offer.adventureVersion;
   const settings = JSON.parse(clean(JSON.stringify(config.settings)));
   const sent = await logReport.send({ fetch: (...args) => net.fetch(...args), url: logReport.endpoint(), report,
     log: clean(logText), crashReport: crashReport && clean(crashReport), settings });
@@ -5776,7 +5785,16 @@ async function playLegacy() {
   try {
     await legacy.play(paths, config, { run: launch, bindings: bindingsEnvironment(config.settings), settingsFile });
   } catch (error) {
-    if (!wasStopped(started)) throw error;
+    if (!wasStopped(started)) {
+      // The SDK shell can fail before the game starts. Only look for a report
+      // after seeing the engine itself, never for a failed setup or disc check.
+      if (error.gameStarted) {
+        const { title, playLabel, version, source } = legacy;
+        error.adventure = { title, playLabel, version, source };
+        noteCrashReport(error, started, crashReports.adventureDirectory(paths.profile, legacy.engine, process.platform));
+      }
+      throw error;
+    }
     log(`Stopped ${legacy.name}.`);
   } finally { keepGameSettings(settingsFile); }
 }

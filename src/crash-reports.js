@@ -21,6 +21,14 @@ function directory({ platform = process.platform, env = process.env, home = os.h
   return path.posix.join(env.XDG_STATE_HOME || path.posix.join(home, '.local', 'state'), 'colo-port', 'crashes');
 }
 
+// Match orre_profile in scripts/managed/sdk/campaign.sh. Windows XD keeps
+// its original LOCALAPPDATA, even when the launcher itself is portable.
+function adventureDirectory(profile, engine, platform = process.platform, env = process.env) {
+  if (platform !== 'win32') return path.posix.join(profile, 'state', 'colo-port', 'crashes');
+  const local = engine === 'colosseum' ? path.win32.join(profile, 'cache') : env.LOCALAPPDATA;
+  return local ? path.win32.join(local, 'colo-port', 'crashes') : null;
+}
+
 function isHang(report) {
   return report.name.endsWith('-hang.log');
 }
@@ -56,4 +64,4 @@ function summary(folder, files = fs) {
   return { folder, count: reports.length, newest: reports[0]?.time ?? null };
 }
 
-module.exports = { directory, list, newestSince, read, summary };
+module.exports = { directory, adventureDirectory, list, newestSince, read, summary };
