@@ -195,3 +195,44 @@ test('Shadow Legacy initializes without consulting campaign graphics for build a
       execFileSync('bash', ['run.sh', action, project, 'b'.repeat(40), 'shadow'], { cwd: root });
     }
   });
+
+test('Shadow updates share only matching immutable packs and recheck scenery against the new tree', { skip: !python }, t => {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'Shadow update ')));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const commit = 'a'.repeat(40), old = path.join(home, commit), current = path.join(home, 'b'.repeat(40));
+  const file = (root, name) => path.join(root, 'preview', name);
+  for (const root of [old, current]) {
+    fs.mkdirSync(path.join(root, 'preview'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'src'));
+  }
+  fs.writeFileSync(file(old, '.launcher-build'), commit);
+  const run = (name, key) => execFileSync(python, ['-I', '-B', path.join(runner, 'shadow/reuse.py'), current, commit, name, key],
+    { env: { ...process.env, LEGACY_XD: path.join(home, 'XD.iso'), LEGACY_COLO: path.join(home, 'Colosseum.iso') } });
+  const key = 'f'.repeat(64);
+  fs.writeFileSync(file(old, 'pokemon.bin'), 'old models');
+  fs.writeFileSync(file(old, '.pokemon.sources'), key);
+  run('pokemon', '0'.repeat(64));
+  assert.equal(fs.existsSync(file(current, 'pokemon.bin')), false);
+  run('pokemon', key);
+  assert.equal(fs.statSync(file(current, 'pokemon.bin')).ino, fs.statSync(file(old, 'pokemon.bin')).ino);
+  fs.writeFileSync(file(current, '.pokemon.sources'), 'another stamp');
+  assert.equal(fs.readFileSync(file(old, '.pokemon.sources'), 'utf8'), key);
+  const script = path.join(current, 'src', 'fingerprint.py');
+  fs.writeFileSync(script, `import hashlib,pathlib,sys
+print(hashlib.sha256(pathlib.Path(sys.argv[2]).read_bytes() + sys.argv[3].encode()).hexdigest())
+`);
+  fs.writeFileSync(path.join(old, 'src', 'fingerprint.py'), 'raise RuntimeError("never run old code")');
+  const stamp = root => execFileSync(python, ['-I', '-B', script, '--list', file(root, '.places.inputs'), '=' + root], { encoding: 'utf8' });
+  fs.writeFileSync(path.join(old, 'src', 'map'), '123');
+  fs.writeFileSync(file(old, '.places.inputs'), 'f ' + path.join(old, 'src', 'map') + '\n');
+  fs.writeFileSync(file(old, 'places.bin'), 'map pack');
+  fs.writeFileSync(file(old, '.places.sources'), stamp(old));
+  fs.writeFileSync(path.join(current, 'src', 'map'), '234');
+  run('places', current);
+  assert.equal(fs.existsSync(file(current, 'places.bin')), false);
+  fs.writeFileSync(path.join(current, 'src', 'map'), '123');
+  run('places', current);
+  assert.equal(fs.readFileSync(file(current, '.places.sources'), 'utf8').trim(), stamp(current).trim());
+  fs.unlinkSync(file(old, 'places.bin'));
+  assert.equal(fs.readFileSync(file(current, 'places.bin'), 'utf8'), 'map pack');
+});

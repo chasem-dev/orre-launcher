@@ -7,6 +7,7 @@ const games = require('./games');
 const port = require('./port');
 const usum = require('./usum-rom');
 const game = require('./game-version');
+const storage = require('./shadow-storage');
 const tools = require('./build-tools');
 const sdk = require('./orre-project');
 const { prepareFromUpstream } = require('../scripts/bootstrap-build-tools');
@@ -74,9 +75,9 @@ function create(campaign, personalKey) {
     } catch { return false; }
   }
 
-  // Previous builds are display-only. An older marker can offer an update
-  // but never authorizes running a checkout outside the approved pin.
-  function previousBuild(paths) {
+  // The shelf can show a previous version even with missing packs. Only a
+  // complete build can supply cached data. Never run an older checkout.
+  function previousBuild(paths, requireOutputs = false) {
     const managed = path.dirname(paths.root);
     let entries;
     try { entries = fs.readdirSync(managed, { withFileTypes: true }); } catch { return null; }
@@ -92,6 +93,9 @@ function create(campaign, personalKey) {
         const manifest = JSON.parse(fs.readFileSync(path.join(root, 'orre.json'), 'utf8'));
         if (manifest.id !== campaign.id || typeof manifest.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(manifest.version)) continue;
         if (manifest.engine !== engine || !sdk.complete(root, { id: campaign.id, engine, outputs: [] })) continue;
+        if (requireOutputs && (!storage.owned(root) || !Array.isArray(manifest.outputs) ||
+            !manifest.outputs.every(file => typeof file === 'string' && file.split('/').every(part => /^[a-z0-9_][a-z0-9_.-]*$/i.test(part))) ||
+            !sdk.complete(root, manifest))) continue;
         last = { time, version: manifest.version, commit: entry.name };
       } catch { /* Partial or removed installation. */ }
     }
@@ -116,7 +120,7 @@ function create(campaign, personalKey) {
     // Do not inherit unrelated project paths from the process environment.
     for (const key of ['ORRE_XD', 'ORRE_COLOSSEUM', 'ORRE_ULTRA', 'LEGACY_COLO', 'LEGACY_3DS', 'BASH_ENV', 'ENV', 'CDPATH',
       'PYTHONPATH', 'PYTHONHOME', 'NODE_OPTIONS', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_OBJECT_DIRECTORY',
-      'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_REPLACE_REF_BASE', 'ORRE_ENGINE_REPO', 'ORRE_TREE', 'ORRE_VENV', 'XD_DECOMP', 'LEGACY_MAC_LIB']) delete env[key];
+      'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_REPLACE_REF_BASE', 'ORRE_ENGINE_REPO', 'ORRE_TREE', 'ORRE_VENV', 'ORRE_PREVIOUS_SHADOW', 'XD_DECOMP', 'LEGACY_MAC_LIB']) delete env[key];
     if (selected.colosseum) env.ORRE_COLOSSEUM = native(selected.colosseum.file);
     if (selected.xd) env.ORRE_XD = native(selected.xd.file);
     env.ORRE_PROFILE = native(paths.profile);
@@ -147,7 +151,11 @@ function create(campaign, personalKey) {
     return sdk.script(root, env, action, run, action === 'play' ? playLabel : 'Build ' + name, campaign, platform);
   }
 
-  async function build(paths, config, { run, capture, stopped, progress, confirmCommunity }) {
+  async function clean(paths, options) {
+    if (isShadow && installed(paths)) await storage.prune(paths, options);
+  }
+
+  async function build(paths, config, { run, capture, stopped, progress, confirmCommunity, cleanup }) {
     const { canBuild, files } = status(paths, config);
     if (!canBuild) throw new Error(campaign.build.includes('ultra')
       ? 'Choose the required US discs and a decrypted Ultra Sun or Ultra Moon ROM first.'
@@ -159,10 +167,15 @@ function create(campaign, personalKey) {
     if (personalKey && (await confirmCommunity?.({ name, ...source, version: campaign.version,
       wraps: campaign.wraps || [], graphics: campaign.graphics || [] })) !== true) return false;
     if (config.expandedLocations?.[id]) prepareInstall(paths.install);
+    // Reclaim older copies before downloading to a nearly full drive. Keep
+    // both the last complete build and any progress on the requested one.
+    const previous = isShadow && !installed(paths) && previousBuild(paths, true);
+    if (previous) await storage.prune(paths, { ...cleanup, previous: previous.commit });
     if (!(process.platform === 'win32' && process.env.COLO_MSYS2_ROOT) &&
         !fs.existsSync(path.join(paths.tools, 'ready.json')))
       await prepareFromUpstream(null, { legacyRoot: paths.tools, run, stopped, progress });
     const env = environment(paths, files, true);
+    if (previous) env.ORRE_PREVIOUS_SHADOW = previous.commit;
     if (process.platform === 'win32') {
       // Git for Windows may otherwise turn executable shell scripts into CRLF files.
       env.GIT_CONFIG_COUNT = '1';
@@ -191,6 +204,7 @@ function create(campaign, personalKey) {
     await script(paths.root, env, 'build', run);
     if (!sdk.complete(paths.root, project)) throw new Error(`${name} did not finish installing. Build again to resume.`);
     fs.writeFileSync(paths.marker, source.commit);
+    await clean(paths, cleanup);
     return true;
   }
 
@@ -208,7 +222,7 @@ function create(campaign, personalKey) {
     while ((await script(paths.root, env, 'play', run))?.softReset) { /* restart after B+X+Start */ }
   }
 
-  return { id, name, title, source, artwork: fetch => artwork(campaign, fetch), inputs: campaign.build, playLabel, folders, prepareInstall, validate, status, environment, script, build, play };
+  return { id, name, title, source, artwork: fetch => artwork(campaign, fetch), inputs: campaign.build, playLabel, folders, prepareInstall, validate, status, environment, script, build, play, clean };
 }
 
 module.exports = { create, validate };

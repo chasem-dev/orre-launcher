@@ -70,9 +70,15 @@ for p in sys.argv[1:]:
     s = os.stat(p); print(os.path.realpath(p), s.st_size, int(s.st_mtime))' "$LEGACY_3DS" "$LEGACY_COLO"
     } | sha256sum | cut -d' ' -f1
 }
+reuse_pack() {
+    if [[ -n ${ORRE_PREVIOUS_SHADOW:-} && -z ${LEGACY_REBUILD_ASSETS:-} && ! -e "$game/$1.bin" ]]; then
+        python3 -I -B "$runner/shadow/reuse.py" "$project" "$ORRE_PREVIOUS_SHADOW" "$1" "$2"
+    fi
+}
 pokemon_pack() {
     local roster="$game/pokemon.bin" stamp="$game/.pokemon.sources" sources
     sources=$(pack_sources)
+    reuse_pack pokemon "$sources"
     # Packs from before the fingerprint: keep one that is newer than what it was made from.
     if [[ ! -f $stamp && -s $roster && ! "$here/pokemon.cjs" -nt "$roster" && ! "$here/install.py" -nt "$roster" &&
           ! "$LEGACY_3DS" -nt "$roster" && ! "$LEGACY_COLO" -nt "$roster" ]]; then
@@ -95,6 +101,7 @@ roaming_walks() {
     local output="$game/walks.bin" stamp="$game/.walks.sources" sources
     # The roster stamp already covers the model converter, follower code and ROM.
     sources=$(cat "$game/.pokemon.sources" "$here/roaming-walks.cjs" | sha256sum | cut -d' ' -f1)
+    reuse_pack walks "$sources"
     if [[ -s $output && $(cat "$stamp" 2>/dev/null) == "$sources" ]]; then
         echo "Pokémon walks are up to date"
         return
@@ -249,6 +256,7 @@ publish_scenery() {
     pending_pack=
 }
 step "roadside" cached roadside "${fonts[@]}" "$game/roadside.bin" -- publish_scenery roadside.py roadside.bin
+reuse_pack places "$tool_versions"
 step "places" cached places "${fonts[@]}" "$game/places.bin" -- publish_scenery places.py places.bin
 trail_grids() {
     c++ -std=c++17 -O3 "$here/trailgrid.cpp" -o "$work/trailgrid"

@@ -1592,8 +1592,6 @@ function refresh(data) {
     : 'Your game is up to date.';
   $('play-installed').hidden = legacySelected || !data.binaryReady || (!data.game.needsUpdate && !needsTextureDownload(data));
   $('play-installed').disabled = Boolean(data.active) || !data.romReady || setupPending;
-  $('play-previous').hidden = legacySelected || !data.game.previousReady;
-  $('play-previous').disabled = Boolean(data.active);
   for (const part of document.querySelectorAll('.save-slots-part')) part.hidden = !data.saveSlotsSupported;
   renderSaveSlots(data.saveSlots || [], Boolean(data.active));
   $('save-path').textContent = `Saved games: ${data.saveDirectory}\nBackups: ${data.backupDirectory}`;
@@ -1930,7 +1928,7 @@ async function action(method) {
   setMessage('');
   // In a folder too deep for Windows, explain instead of starting a build that would fail.
   if (current?.pathProblem && needsBuild(method)) { showPathProblem(); return; }
-  const launching = ['launchGame', 'updateAndPlay', 'play', 'playPrevious', 'playShadowLegacy'].includes(method);
+  const launching = ['launchGame', 'updateAndPlay', 'play', 'playShadowLegacy'].includes(method);
   const disc = launching ? $('disc-' + (method === 'playShadowLegacy' ? 'legacy' : chosenGame(current).id)) : null;
   disc?.classList.add('spinning');
   try {
@@ -2449,7 +2447,7 @@ function resetLog(sequence) {
 for (const [id, method] of Object.entries({
   'choose-rom': 'chooseRom', 'choose-rom-settings': 'chooseRom',
   'choose-repo-settings': 'chooseRepo', 'choose-location': 'chooseLocation',
-  'play-installed': 'play', 'play-previous': 'playPrevious', 'build': 'build',
+  'play-installed': 'play', 'build': 'build',
   'clean-preview': 'cleanPreview', clean: 'clean', 'remove-build-tools': 'removeBuildTools', 'backup-saves': 'backupSaves',
   'open-backups': 'openBackups', stop: 'stop'
 })) $(id).addEventListener('click', () => action(method));
