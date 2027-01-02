@@ -39,7 +39,7 @@
       "Fixed a Windows startup crash in Colosseum and XD when large Pokémon packs left too little memory for audio.",
       "Fixed a Windows setup error when building Colosseum or XD with a recent version of SDL2 in your own MSYS2 installation.",
       "New games in Colosseum now show Wes’s escape at your game’s resolution and frame rate using the original models and cameras on your disc.",
-      "XD now ends a move instead of crashing if its battle script is missing a command.",
+      "XD now ends a move instead of crashing if its battle script is missing a command or jumps outside game memory.",
       "Fixed an XD co-op crash when the other player reappeared after leaving a building in Gateon Port.",
       "On Windows, if the compiler stops without an error message during installation, the game now retries the affected files one at a time."
     ]
