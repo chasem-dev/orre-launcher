@@ -149,7 +149,7 @@ test('community builds require consent for the current commit even without overr
   fs.mkdirSync(path.join(paths.root, '.git'), { recursive: true });
   fs.writeFileSync(path.join(paths.root, '.git', 'HEAD'), commit);
   fs.writeFileSync(path.join(paths.root, 'orre.json'), JSON.stringify(manifest));
-  fs.mkdirSync(paths.tools, { recursive: true });
+  fs.mkdirSync(path.join(paths.tools, 'msys64'), { recursive: true });
   fs.writeFileSync(path.join(paths.tools, 'ready.json'), '{}');
   const confirmCommunity = async info => {
     assert.deepEqual(info, { name: manifest.name, repository, commit, version: '1.0.0', wraps: [], graphics: [] });
