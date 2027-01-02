@@ -895,3 +895,28 @@ test('successful setups retire old XD and Colosseum rollbacks and preserve the a
     assert.equal(fs.readFileSync(executable, 'utf8'), 'current');
   }
 });
+
+test('Colosseum imports XD cries only with a valid second disc and the setting enabled', t => {
+  const runtime = main(t), { gcm } = require('./disc-fixture');
+  const rom = path.join(runtime.root, 'colo.iso'), xd = path.join(runtime.root, 'xd.iso');
+  fs.writeFileSync(rom, gcm());
+  fs.writeFileSync(xd, gcm('GXXE01', 0, 'Pokemon XD'));
+  const packs = require('../src/pokemon-packs'), cries = require('../src/pokemon-cries');
+  const species = [{ id: 1, national: 1 }];
+  t.mock.method(packs, 'readGameTables', () => ({ species }));
+  const recordings = [{ id: 1, form: 0, cry: { rate: 32000, samples: Int16Array.of(123) } }];
+  t.mock.method(cries, 'xdRecordings', (file, rows) => {
+    assert.equal(file, xd);
+    assert.equal(rows, species);
+    return recordings;
+  });
+  const play = (file, settings) => {
+    runtime.setConfig({ game: 'colosseum', rom, games: { xd: { rom: file } }, settings });
+    return runtime.preparePlayPacks(rom, runtime.root, { rules: { battleRules: 3 } }).file;
+  };
+  assert.deepEqual(fs.readFileSync(play(xd, {})), packs.compile({ xdCries: recordings }));
+  assert.equal(play(xd, { xdCries: false }), null);
+  assert.equal(play(rom, {}), null);
+  fs.unlinkSync(xd);
+  assert.equal(play(xd, {}), null);
+});

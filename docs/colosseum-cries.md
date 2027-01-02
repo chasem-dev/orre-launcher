@@ -1,0 +1,5 @@
+# Colosseum cry recordings
+
+On 2027-01-02 we checked the [Bulbasaur distortion report](https://discord.com/channels/1567744987410468894/1588500060797272309) against US and Japanese Colosseum disc images. Both contained identical compressed Bulbasaur audio and DSP coefficients. Decoding the raw frames independently with FFmpeg’s ADPCM THP decoder reproduced the clipping. Both decoders reached the 16-bit limit on 73 of 10,176 samples at 11,025 Hz. They differed by at most four units per sample. The noisy launcher and summary recordings closely matched this waveform. Physical GameCube output was not tested.
+
+The clipping is present in the original recording. XD’s 32,000 Hz recording had no clipped samples. With both supported discs configured, Settings → Sound → Use XD Pokémon cries defaults on. Colosseum uses XD recordings for the original 386 species by National Pokédex number. Missing recordings fall back individually. Packs and special forms retain their own cries. Neither disc image is modified.

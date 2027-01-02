@@ -1,9 +1,9 @@
 // The Pokédex's Cry button: plays the chosen Pokémon's cry, as the game plays it, decoded from the player's disc in
-// the main process (pokemon-cries.js). Only the chosen Pokémon's cry is kept.
+// the main process (pokemon-cries.js). The selected disc or sound setting can change between clicks.
 const message = error => String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
 export function createCry(button, { onError = () => {} } = {}) {
-  let context = null, entry = null, kept = null, playing = null;
+  let context = null, entry = null, playing = null;
 
   function stop() {
     const source = playing;
@@ -18,16 +18,12 @@ export function createCry(button, { onError = () => {} } = {}) {
     stop();
     try {
       context ||= new AudioContext();
-      if (kept?.key !== mine.key) {
-        const wav = await window.colo.pokedexCry(mine.key);
-        const audio = await context.decodeAudioData(wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength));
-        if (entry !== mine) return;
-        kept = { key: mine.key, audio };
-      }
+      const wav = await window.colo.pokedexCry(mine.key);
+      const audio = await context.decodeAudioData(wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength));
       if (entry !== mine) return;
       await context.resume();
       const source = context.createBufferSource();
-      source.buffer = kept.audio;
+      source.buffer = audio;
       source.connect(context.destination);
       source.onended = () => { if (playing === source) stop(); };
       stop();
@@ -46,7 +42,6 @@ export function createCry(button, { onError = () => {} } = {}) {
     show(next) {
       stop();
       entry = next;
-      if (kept?.key !== next?.key) kept = null;
       button.hidden = !next?.hasCry;
     },
     stop,
