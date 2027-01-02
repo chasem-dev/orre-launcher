@@ -342,10 +342,14 @@ function decodeStream(head, data, most = Infinity) {
 }
 
 // A stream's two entries: an archive's own (a song's archive has just its header and data), or the ones a cry's row names.
-function streamEntries(disc, names, stream) {
+function streamEntries(disc, names, stream, archives) {
   const name = names.get(stream.archive);
   if (!name) return null;
-  const entries = fsys.entries(disc.file(name));
+  let entries = archives?.get(name);
+  if (!entries) {
+    entries = fsys.entries(disc.file(name));
+    archives?.set(name, entries);
+  }
   const pick = (id, type) => (id ? entries.find(entry => entry.id === id) : entries.find(entry => entry.type === type));
   const head = pick(stream.head, 0x14), data = pick(stream.data, 0x15);
   return head && data ? { name, head: Buffer.from(head.data()), data: Buffer.from(data.data()) } : null;
@@ -369,8 +373,8 @@ function locateCry(tables, sound) {
 }
 
 // A cry as XD plays it, mono: { samples, rate }, or null.
-function decodeCry(disc, tables, sound) {
-  const stream = locateCry(tables, sound), entries = stream && streamEntries(disc, tables.names, stream);
+function decodeCry(disc, tables, sound, archives) {
+  const stream = locateCry(tables, sound), entries = stream && streamEntries(disc, tables.names, stream, archives);
   if (!entries) return null;
   const { rate, channels } = decodeStream(entries.head, entries.data, 48000 * 10);
   const samples = channels.length === 1 ? channels[0] : channels[0].map((value, i) => (value + channels[1][i]) >> 1);

@@ -1132,6 +1132,11 @@ function compile(contents) {
   const forms = allForms.filter(form => { const k = `${form.id}:${form.form}`; if (seen.has(k) || !form.model) return false; seen.add(k); return true; });
   const crying = pokemon.filter(each => each.cry).map(({ id, cry }) => ({ id, form: 0, cry }));
   for (const form of forms) if (form.cry) crying.push(form);
+  // Keep pack and form cries first. The port accepts up to 4095 entries.
+  for (const recording of contents.xdCries || []) {
+    if (crying.length >= 4095) break;
+    crying.push(recording);
+  }
   if (crying.length) {
     // u32 count, then each: u16 species, u16 form (0 for the base cry), u32 rate, u32 sample count, its samples (16-bit, big-endian), padded to 4
     const parts = [u32(crying.length)];
@@ -1244,6 +1249,8 @@ function compile(contents) {
 // been with them (0 when they're in, or there are none). bytes can still be over the limit: the caller doesn't start the game.
 function compileWithin(contents, limit) {
   const bytes = compile(contents), looks = contents.looks || [], forms = contents.forms || [];
+  if (bytes.length > limit && contents.xdCries?.length)
+    return compileWithin({ ...contents, xdCries: [] }, limit);
   // (a later generation's Pokémon's female models: Battle Revolution's, ownLooks')
   const pokemon = contents.pokemon || [], female = pokemon.some(each => (each.forms || []).some(form => form.form & FORM_FEMALE));
   if (bytes.length <= limit || (!looks.length && !forms.length && !female)) return { bytes, looks, withLooks: 0, withForms: 0 };

@@ -164,3 +164,31 @@ test('the Pokédex keeps the last cry and knows a sound that isn\'t one', withDi
   assert.equal(dex.has(rom, 0), false);
   assert.equal(dex.wav(rom, 0), null);
 });
+
+test('XD recordings follow National numbers and retain Colosseum species IDs', {
+  skip: !rom || !process.env.XD_TEST_DISC
+}, () => {
+  const packs = require('../src/pokemon-packs');
+  const { species } = packs.readGameTables(rom);
+  const xd = process.env.XD_TEST_DISC, bank = cries.create();
+  const recordings = cries.xdRecordings(xd, species);
+  assert.equal(recordings.length, 386);
+  for (const national of [1, 252, 358, 386]) {
+    const { id } = species.find(row => row.national === national);
+    const { cry } = recordings.find(row => row.id === id);
+    assert.deepEqual(cries.wav(cry.samples, cry.rate), bank.wav(xd, bank.soundOf(xd, national)));
+  }
+});
+
+test('XD cries default on, respect opt-out and yield to the pack size limit', () => {
+  const port = require('../src/port'), packs = require('../src/pokemon-packs');
+  assert.equal(port.normalizeSettings({}).xdCries, true);
+  assert.equal(port.normalizeSettings({ xdCries: false }).xdCries, false);
+  assert.deepEqual(cries.xdRecordings(null, []), []);
+  const xdCries = [{ id: 277, form: 0, cry: { rate: 32000, samples: Int16Array.of(-42, 42) } }];
+  const bytes = packs.compile({ xdCries });
+  assert.equal(bytes.toString('ascii', 16, 20), 'CRYS');
+  assert.equal(bytes.readUInt16BE(28), 277);
+  assert.equal(bytes.readInt16BE(40), -42);
+  assert.deepEqual(packs.compileWithin({ xdCries }, 16).bytes, packs.compile({}));
+});

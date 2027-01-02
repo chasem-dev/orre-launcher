@@ -2065,7 +2065,7 @@ async function makeHdSprites(packsFile, folder, game) {
 // The file of packs for the game to load, or null when there are none, and how many of its Pokémon are packs' own
 // (not a later generation's). Each Pokémon keeps its row of the species table from then on (pokemon-packs.json, beside
 // the saves).
-function preparePokemonPacks(rom, folder, settings = config.settings) {
+function preparePokemonPacks(rom, folder, settings = config.settings, xdCries = []) {
   const loaded = readPokemonPacks(rom, settings);
   for (const problem of loaded.problems) log(`Pokémon pack ${packLabel(problem)}: ${problem.message}`);
   for (const name of loaded.missing) log(`Pokémon pack ${name} isn't in the packs folder: Pokémon of it in your saves stay hidden until it's back.`);
@@ -2079,11 +2079,11 @@ function preparePokemonPacks(rom, folder, settings = config.settings) {
   // TM compatibility also reads EGGS when the Move Relearner is disabled.
   const eggMoves = generations.eggMoves(generations.learnsetGeneration(chosen), moves, loaded.built.species);
   const ownLooks = ownModelLooks(loaded.tables);
-  if (!eggMoves.size && !pokemon.length && !moves.length && !rules && !ownRows.length && !ownLooks.length && !relearner && !types && !speciesChanges.length && !formModelsFor(loaded.tables, pokemon).length) return { file: null, own: 0 };
+  if (!xdCries.length && !eggMoves.size && !pokemon.length && !moves.length && !rules && !ownRows.length && !ownLooks.length && !relearner && !types && !speciesChanges.length && !formModelsFor(loaded.tables, pokemon).length) return { file: null, own: 0 };
   if (loaded.registryChanged) pokemonPacks.writeRegistry(currentSaveDirectory(), loaded.registry);
   const file = path.join(folder, 'pokemon-packs.bin');
   const forms = formModelsFor(loaded.tables, pokemon);
-  logOwnModels(writePacksFile(file, { pokemon, moves, rules, ownRows, relearner, eggMoves, looks: ownLooks, types, speciesChanges, forms }));
+  logOwnModels(writePacksFile(file, { pokemon, moves, rules, ownRows, relearner, eggMoves, xdCries, looks: ownLooks, types, speciesChanges, forms }));
   logFormModels(forms);
   if (loaded.pokemon.length) log(`Pokémon packs: ${loaded.pokemon.map(each => `${pokedexNames.displayName(each.name)}${each.form ? ` (${each.form})` : ''} from ${each.key}`).join(', ')}.`);
   if (chosen.generationPokemon.length) log(`Later generations: ${generationCounts(chosen.generationPokemon, loaded.generationPokemon)}, and ${moves.length} new moves.`);
@@ -2096,7 +2096,7 @@ function preparePokemonPacks(rom, folder, settings = config.settings) {
 // An online room's battle rules for its game: the generation's rules, moves and Pokémon (which a party of that generation
 // can have: src/team-sets.js), and no packs' Pokémon. Both games have the same rows; each looks as the player's own
 // Battle Revolution models make it, or as its stand-in does, which changes nothing in the battle.
-function prepareBattleRules(rom, folder, battleRules, fairyType = false, mechanicChanges = {}) {
+function prepareBattleRules(rom, folder, battleRules, fairyType = false, mechanicChanges = {}, xdCries = []) {
   if (packTables?.rom !== rom) packTables = { rom, tables: pokemonPacks.readGameTables(rom) };
   // the generation's Pokémon and each earlier one's: generation 6's rules play the fourth's, fifth's and sixth's
   const generationPokemon = battleRules > generations.COLOSSEUM_RULES ? generations.pokemonGenerations(battleRules) : [];
@@ -2105,7 +2105,7 @@ function prepareBattleRules(rom, folder, battleRules, fairyType = false, mechani
   for (const problem of problems) log(`Generation ${battleRules} Pokémon ${packLabel(problem)}: ${problem.message}`);
   const file = path.join(folder, 'online-rules.bin');
   const forms = formModelsFor(packTables.tables, pokemon);
-  const looks = writePacksFile(file, { pokemon, moves: built.moves, rules: built.rules, looks: ownModelLooks(packTables.tables), types: built.types, speciesChanges: built.speciesChanges, forms });
+  const looks = writePacksFile(file, { pokemon, xdCries, moves: built.moves, rules: built.rules, looks: ownModelLooks(packTables.tables), types: built.types, speciesChanges: built.speciesChanges, forms });
   logFormModels(forms);
   log(`Battle rules: generation ${battleRules}, the room's, with its ${pokemon.length} Pokémon${built.types ? ', with Gen 6 types' : ''}${mechanicsLogText(battleRules, built.mechanics)}.`);
   logOwnModels(looks);
@@ -2121,15 +2121,14 @@ function mechanicsLogText(battleRules, chosen) {
 // An online battle by Colosseum's own rules: no packs and no later generation, only the player's Battle Revolution or 3DS
 // models of the game's own Pokémon where Pokémon models chooses them (how a Pokémon looks is each player's own: it changes nothing
 // in the battle). null when there are none.
-function prepareOwnModels(rom, folder) {
-  if (!ownModelsOn() || !supports('pbrAssets')) return null;
+function prepareOwnModels(rom, folder, xdCries) {
   if (packTables?.rom !== rom) packTables = { rom, tables: pokemonPacks.readGameTables(rom) };
-  const looks = ownModelLooks(packTables.tables);
-  if (!looks.length) return null;
+  const looks = ownModelsOn() && supports('pbrAssets') ? ownModelLooks(packTables.tables) : [];
+  if (!looks.length && !xdCries.length) return null;
   const file = path.join(folder, 'online-rules.bin');
-  const written = writePacksFile(file, { looks });
+  const written = writePacksFile(file, { looks, xdCries });
   logOwnModels(written);
-  return written.length ? file : null;
+  return written.length || xdCries.length ? file : null;
 }
 
 // "107 Generation 4 Pokémon and 254 Generation 6 Pokémon", for the log: each generation chosen, with its Pokémon
@@ -2186,17 +2185,34 @@ function prepareGenerations(rom, folder, settings = config.settings) {
 // The disc a game's packs and later generations are made from: Colosseum's own, or for another game Colosseum's disc,
 // whose rows its game turns into its own (XD: host/xd/packs.c).
 function packsDisc(rom, what) { return config.game === games.DEFAULT ? rom : teamDisc(what); }
+function xdCryDisc(settings) {
+  if (config.game !== 'colosseum' || settings?.xdCries === false) return null;
+  const file = games.allFields(config).xd?.rom;
+  if (!file) return null;
+  try { return port.validateRom(file, 'xd'); }
+  catch (_) { return null; }
+}
+
 function preparePlayPacks(rom, folder, battle = null, settings = config.settings) {
+  const xd = xdCryDisc(settings);
+  let xdCries = [];
+  if (xd) {
+    try {
+      if (packTables?.rom !== rom) packTables = { rom, tables: pokemonPacks.readGameTables(rom) };
+      xdCries = pokemonCries.xdRecordings(xd, packTables.tables.species, log);
+      log(`Using XD recordings for ${xdCries.length} Pokémon cries.`);
+    } catch (error) { log(`Using Colosseum cries: ${error.message}`); }
+  }
   if (battle) {
     if ((battle.rules?.battleRules > generations.COLOSSEUM_RULES || battle.rules?.fairy || battle.rules?.mechanics) && supports('generations'))
       return { file: prepareBattleRules(packsDisc(rom, 'The room\'s battle rules are made'), folder, battle.rules.battleRules, Boolean(battle.rules.fairy),
-        { ...(battle.rules.mechanics || {}), gen6Types: Boolean(battle.rules.fairy) }), own: 0 };
-    if (!ownModelsOn() || !supports('pbrAssets')) return { file: null, own: 0 };
-    try { return { file: prepareOwnModels(packsDisc(rom, 'Your models of the game\'s own Pokémon are given to the game'), folder), own: 0 }; }
+        { ...(battle.rules.mechanics || {}), gen6Types: Boolean(battle.rules.fairy) }, xdCries), own: 0 };
+    if (!xdCries.length && (!ownModelsOn() || !supports('pbrAssets'))) return { file: null, own: 0 };
+    try { return { file: prepareOwnModels(packsDisc(rom, 'Your models of the game\'s own Pokémon are given to the game'), folder, xdCries), own: 0 }; }
     catch (error) { if (error.stopsPlay) throw error; log(`Your models of the game's own Pokémon weren't loaded: ${error.message}`); return { file: null, own: 0 }; }
   }
   if (supports('pokemonPacks')) {
-    try { return preparePokemonPacks(packsDisc(rom, `${activeGame().shortName}'s Pokémon packs and later generations are made`), folder, settings); }
+    try { return preparePokemonPacks(packsDisc(rom, `${activeGame().shortName}'s Pokémon packs and later generations are made`), folder, settings, xdCries); }
     catch (error) {
       if (error.stopsPlay) throw error;
       // A partial set of moves and species isn't safe to save over an existing party.
@@ -6486,7 +6502,13 @@ function registerHandlers() {
     if (Buffer.isBuffer(own)) return own;
     // (a later generation's Pokémon's file, played as the game would: its disc cry when the file isn't a cry it can read)
     if (own) try { const wav = fs.readFileSync(own); pokemonPacks.readCry(wav); return wav; } catch (_) { /* its row's */ }
-    const rom = port.validateRom(config.rom, config.game), wav = pokedexCries.wav(rom, pokedexCry(rom, key));
+    const rom = port.validateRom(config.rom, config.game);
+    const xd = !String(key).startsWith('pack:') && xdCryDisc(config.settings);
+    if (xd) {
+      const [recording] = pokemonCries.xdRecordings(xd, [{ national: Number(key) }], log);
+      if (recording) return pokemonCries.wav(recording.cry.samples, recording.cry.rate);
+    }
+    const wav = pokedexCries.wav(rom, pokedexCry(rom, key));
     if (!wav) throw new Error('That Pokémon has no cry on this disc.');
     return wav;
   });

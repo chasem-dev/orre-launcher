@@ -382,6 +382,7 @@ function normalizeSettings(input = {}, platform = process.platform, arch = gameA
     muteUnfocused: Boolean(input.muteUnfocused),
     // Pokémon cries at a volume of their own (COLO_CRY_VOLUME). Off, they keep the volume they always had: the music's in
     // XD, which streams them as it streams its songs, and the sound effects' in Colosseum.
+    xdCries: input.xdCries !== false,
     cryVolumeOwn: input.cryVolumeOwn === true,
     volumeCries: numberSetting(input.volumeCries, 100, 0, 100),
     // What a new save randomizes (randomizer.js): a save keeps the seed it starts with.

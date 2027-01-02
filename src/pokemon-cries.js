@@ -204,4 +204,26 @@ function create() {
   };
 }
 
-module.exports = { SOUNDS, SOUND_EFFECT, create, readTables, locate, decodeCry, decodeAdpcm, wav, fxTable, macros, macroSample, sampleDirectory, VOICE };
+// Colosseum's internal IDs skip the old Unown slots. Match discs by National
+// number and send the port its own species IDs, never XD sound IDs.
+function xdRecordings(rom, species, log = () => {}) {
+  if (!rom) return [];
+  const recordings = [];
+  let disc;
+  try {
+    disc = new Disc(rom);
+    const tables = xdDisc.readCryTables(disc), archives = new Map();
+    for (const { id, national } of species) {
+      if (!tables.voices.has(national)) continue;
+      try {
+        const cry = xdDisc.decodeCry(disc, tables, tables.voices.get(national), archives);
+        if (cry?.samples.length && cry.samples.length <= 128000 && cry.rate > 0 && cry.rate <= 48000)
+          recordings.push({ id, form: 0, cry });
+      } catch (error) { log(`XD cry #${national} unavailable: ${error.message}`); }
+    }
+  } catch (error) { log(`XD cries unavailable: ${error.message}`); }
+  finally { disc?.close(); }
+  return recordings;
+}
+
+module.exports = { xdRecordings, SOUNDS, SOUND_EFFECT, create, readTables, locate, decodeCry, decodeAdpcm, wav, fxTable, macros, macroSample, sampleDirectory, VOICE };
