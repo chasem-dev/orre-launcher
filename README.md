@@ -89,7 +89,7 @@ Windows portable previews follow their own pull request or Beta channel. Choose 
 
 In **Play → Orre Expanded**, select the **Add from GitHub** disc beside your adventure. If no adventures are available, opening Orre Expanded takes you directly to the repository dialog. Paste the public repository URL, such as `https://github.com/chasem-dev/orre-launcher-sdk` for the starter project, then select **Check**. The launcher reads the SDK manifest without downloading or running the game. Check the author, engine, version and commit, then choose an available channel.
 
-Unofficial adventures run native code with your permissions. Only add a repository if you trust the author and future updates. Confirm your choice and select **Add adventure**. Choose **Set up** on its shelf to build it. Private repositories, individual files, forks without a compatible manifest and custom build commands are unsupported.
+Unofficial adventures run native code with your permissions. Only add repositories from authors you trust. Review the declared engine overrides and graphics options in the GitHub preview or adventure setup. The launcher checks for updates automatically and asks before building each community revision, even when the version number stays the same. Confirm your choice and select **Add adventure**. Choose **Set up** on its shelf to build it. Private repositories, individual files, forks without a compatible manifest and custom build commands are unsupported.
 
 Personal additions stay on your computer. They have separate saves, settings for game images, builds and caches, even when two projects use the same SDK ID. Choose **Remove from shelf** in setup or the **•••** menu to stop checking that repository. Local files and saves stay in place for when you add it again.
 
@@ -107,7 +107,7 @@ From a launcher checkout with Node.js 22, register a publisher using its project
 npm run register:project -- shadow-legacy https://git.softwareauralabs.com/chase/shadow-legacy.git xd beta
 ```
 
-The command checks the default channel and its manifest without credentials, updates the local catalog and increments its revision. It runs no project code. GitHub, GitLab.com and git.softwareauralabs.com are supported. Use the [Orre SDK Beta 3](https://github.com/chasem-dev/orre-launcher-sdk/releases/tag/v1.0.0-beta.3) `game` recipe with engine `xd` or `colosseum`. Existing adventures pinned to `1.0.0-beta.2` remain compatible. Colosseum campaigns require just the US revision 0 Colosseum disc.
+The command checks the default channel and its manifest without credentials, updates the local catalog and increments its revision. It runs no project code. GitHub, GitLab.com and git.softwareauralabs.com are supported. Use the [Orre SDK](https://github.com/chasem-dev/orre-launcher-sdk) Beta 4 `game` recipe with engine `xd` or `colosseum`. Existing Beta 2 and Beta 3 adventures remain compatible. Pin Beta 4 to use `wraps` and `graphics`. Scene lighting requires XD and Vulkan on Windows. Colosseum campaigns require just the US revision 0 Colosseum disc.
 
 For the default stable channel, publish a release tagged `vMAJOR.MINOR.PATCH` matching the version in `orre.json`. Drafts and prereleases are skipped. A lower version or replaced stable tag cannot supersede a cached Stable release. Beta follows the exact head of `main` on GitHub or GitLab without requiring a release. Shadow Legacy’s protected `main` pipeline also publishes source Beta notes independently.
 

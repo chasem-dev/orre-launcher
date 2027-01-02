@@ -984,6 +984,7 @@ function renderLegacy(data) {
     ' · ' + campaignVersion(legacy.version, legacy.availableCommit);
   $('expanded-description').textContent = legacy.needsUpdate ? campaignUpdate(legacy) : legacy.description || '';
   $('legacy-title').textContent = legacy.title;
+  showEngineOptions('adventure', legacy);
   $('expanded-name').textContent = $('expanded-mark').textContent = legacy.name;
   $('game-legacy').setAttribute('aria-label', legacy.name + ' · ' + stage);
   if (legacySelected) campaignArtwork(legacy);
@@ -1018,6 +1019,17 @@ function renderLegacy(data) {
     : 'The first build downloads the tools and game source, then prepares all 807 Pokémon and the scenery. Plan for about 15 GB of free space. You can stop and resume the build.';
 }
 
+function showEngineOptions(prefix, { wraps = [], graphics = [] }) {
+  const options = $(prefix + '-options');
+  options.hidden = !wraps.length && !graphics.length;
+  const summary = [];
+  if (wraps.length) summary.push(`${wraps.length} declared engine override${wraps.length === 1 ? '' : 's'}`);
+  if (graphics.includes('vulkan')) summary.push('Vulkan');
+  if (graphics.includes('light')) summary.push('Scene lighting (Windows only)');
+  $(prefix + '-summary').textContent = summary.join(' · ');
+  $(prefix + '-functions').textContent = wraps.join('\n') || 'No engine overrides declared.';
+}
+
 let githubPreview = null, githubChannel, githubRequest = 0;
 function resetGithubPreview() {
   githubRequest++;
@@ -1040,6 +1052,7 @@ function previewGithubChannel(channel) {
   if (!build) return;
   githubChannel = channel;
   $('github-name').textContent = build.name;
+  showEngineOptions('github', build);
   $('github-repo').textContent = githubPreview.repository;
   $('github-engine').textContent = build.engine === 'xd' ? 'XD engine' : 'Colosseum engine';
   $('github-version').textContent = 'v' + build.version;

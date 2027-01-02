@@ -326,6 +326,9 @@ pre { height: 120px; margin: 0; padding: 12px; overflow: auto; border-radius: 8p
 .github-details { display: flex; gap: 10px; margin-top: 13px; font-weight: 600; font-size: 12px; }
 .github-details span + span { padding-left: 10px; border-left: 1px solid #a47d9b66; }
 .github-details code { margin-left: auto; opacity: .8; }
+.engine-options { margin-block: 10px; font-size: 13px; }
+.engine-options summary { cursor: pointer; font-weight: 700; }
+.engine-options pre { max-height: 9em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .github-consent { display: flex; align-items: start; gap: 10px; margin: 17px 0 18px; cursor: pointer; }
 .github-consent input { margin: 1px 0; width: 17px; height: 17px; flex: none; accent-color: #85266b; }
 .github-consent small { display: block; margin-top: 3px; }

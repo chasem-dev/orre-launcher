@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "Orre Expanded shows which game functions an adventure changes and asks before building updates from GitHub adventures you added.",
       "Fixed Windows setup failing when downloading older versions of Colosseum or XD with a custom Git configuration.",
       "Fixed a Windows graphics startup crash in Shadow Legacy and other XD adventures.",
       "Fixed a Windows crash while starting audio in Shadow Legacy and other Orre Expanded adventures.",

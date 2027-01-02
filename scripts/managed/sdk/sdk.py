@@ -18,6 +18,8 @@ MODULE = r"game(?:[.]c|/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.](?:h|inc))"
 ASSET = r"assets/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.](?:bin|dat|png|rgba)"
 ARTWORK = {"logo", "background"}
 PHASES = ("check", "build", "play")
+GRAPHICS = ("vulkan", "light")
+WRAP = r"[A-Za-z_][A-Za-z0-9_]{0,199}"
 ID = r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
 RESERVED = r"con|prn|aux|nul|com[0-9]|lpt[0-9]|colosseum|xd|legacy|constructor|shadow-legacy"
 
@@ -76,14 +78,14 @@ def project(root):
     require(not (root / "orre.json").is_symlink(), "Unexpected manifest link")
     data = json.loads((root / "orre.json").read_text(encoding="utf-8"), object_pairs_hook=unique)
     fields = {"sdkRelease", "sdkVersion", "id", "name", "version", "status", "engine", "recipe", "inputs", "outputs"}
-    require(isinstance(data, dict) and set(data) - ARTWORK == fields,
+    require(isinstance(data, dict) and set(data) - ARTWORK - {"wraps", "graphics"} == fields,
             f"Expected fields: {', '.join(sorted(fields))}")
     artwork_paths(data)
     require(type(data["sdkVersion"]) is int and data["sdkVersion"] == API, f"Expected sdkVersion {API}")
     check_release(data["sdkRelease"])
-    # Beta 3 adds optional artwork without changing the Beta 2 game recipe.
-    compatible = VERSION == "1.0.0-beta.3" and data["sdkRelease"] == "1.0.0-beta.2"
-    require(data["sdkRelease"] == VERSION or compatible, f"Expected SDK {VERSION}")
+    require(data["sdkRelease"] in ("1.0.0-beta.2", "1.0.0-beta.3", VERSION), f"Expected SDK {VERSION}")
+    if "wraps" in data or "graphics" in data:
+        require(data["sdkRelease"] == "1.0.0-beta.4", "wraps and graphics require SDK Beta 4")
     require(data["engine"] in ("xd", "colosseum") and data["recipe"] == "game",
             "Expected a registered XD or Colosseum game recipe")
     require(isinstance(data["id"], str) and re.fullmatch(ID, data["id"]) and len(data["id"]) <= 64, "Invalid project id")
@@ -108,6 +110,16 @@ def project(root):
     require(all(isinstance(name, str) and re.fullmatch(ASSET, name) for name in data["outputs"]),
             "Outputs must be data files in assets/")
     require(len(set(data["outputs"])) == len(data["outputs"]), "Duplicate output")
+    wraps = data.get("wraps", [])
+    require(isinstance(wraps, list) and len(wraps) <= 256 and len(set(map(str, wraps))) == len(wraps)
+            and all(isinstance(name, str) and re.fullmatch(WRAP, name) for name in wraps),
+            "wraps must list up to 256 different engine function names")
+    graphics = data.get("graphics", [])
+    require(isinstance(graphics, list) and all(isinstance(name, str) and name in GRAPHICS for name in graphics)
+            and len(set(graphics)) == len(graphics), "graphics may list: " + ", ".join(GRAPHICS))
+    require("light" not in graphics or ("vulkan" in graphics and data["engine"] == "xd"),
+            "The scene light needs vulkan and the XD engine")
+    # The linker checks the actual compiled wrappers, including macros and headers.
     sources(root, data)
     return data
 
@@ -243,7 +255,7 @@ def main():
     check_release(VERSION)
     cli = argparse.ArgumentParser(description="Orre SDK · XD and Colosseum campaigns")
     cli.add_argument("--version", action="version", version=f"Orre Launcher SDK {VERSION}")
-    cli.add_argument("action", choices=["validate", "init", "package", "check", "build", "play", "verify", "overlay", "engine"])
+    cli.add_argument("action", choices=["validate", "init", "package", "check", "build", "play", "verify", "overlay", "engine", "graphics"])
     cli.add_argument("directory", nargs="?")
     cli.add_argument("work", nargs="?")
     cli.add_argument("--engine", choices=["xd", "colosseum"], help="Select the game host when creating a project")
@@ -259,6 +271,9 @@ def main():
     data = project(root)
     if args.action == "engine":
         print(data["engine"])
+        return
+    if args.action == "graphics":
+        print(" ".join(data.get("graphics", [])))
         return
     if args.action == "overlay":
         return overlay(root, data, Path(args.work))
