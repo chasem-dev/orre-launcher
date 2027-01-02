@@ -101,8 +101,8 @@ without a model, a cry or sprites of its own looks and sounds like its base.
 | `height`, `weight` | In metres and kilograms. |
 | `cry` | Another Pokémon whose cry it uses, when it has no `cry.wav` of its own: any of the seven generations'. |
 | `moves` | The moves it learns by level, up to 20, as `[level, "Move"]`, the move by name or number. Replaces its base's list. A later generation's move works when your settings bring it into the game (see below), and is left out when they don't; with none left, it keeps its base's. |
-| `tms` | The TMs and HMs it can learn, such as `"TM06"` or `"HM01"`. Replaces its base's. |
-| `tmMoves` | Moves it can learn from a TM or HM in any game, by name or number: it can learn those this game's TMs and HMs teach, and the rest are let go. Replaces its base's, unless `tms` is there too. |
+| `tms` | Replaces the base's original TM and HM list. A code such as `"TM06"` grants the move that TM teaches on the original disc, even if the Story editor moves it to another TM. HM codes such as `"HM01"` keep their original meaning. |
+| `tmMoves` | Lists original TM and HM moves by name or number. Replaces the base's list unless `tms` is also present. For moves outside the original 50 TMs, the game uses the Pokémon's National number and the active generation and history settings. Level-up and Egg Moves also qualify for TMs. |
 | `evolutions` | Up to 5, replacing its base's. Each has `into`, and one of the ways below. |
 | `evolvesFrom` | Up to 5 of the game's own Pokémon, or a later generation's your settings bring, that evolve into this one. Each has `from`, the Pokémon by name or number, and one of the ways below, such as `{ "from": "Kirlia", "item": "Moon Stone" }`. That Pokémon keeps its own evolutions, and this one is added to them. |
 

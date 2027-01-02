@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "Fixed regional forms sharing their base Pokémon’s Egg Moves and Colosseum losing Egg Moves for TMs when the Move Relearner was off.",
       "After a successful update, the launcher keeps only the current version of Colosseum, XD and Shadow Legacy to save disk space.",
       "Shadow Legacy updates can reuse unchanged Pokémon and scenery files on drives that support hard links, including when Windows shortens folder names.",
       "Orre Expanded shows which game functions an adventure changes and asks before building updates from GitHub adventures you added.",
@@ -26,7 +27,7 @@
       "If Windows blocks the launcher from creating a backup folder in your home folder, it now backs up your saves in AppData before starting the game."
     ],
     "game": [
-      "Changing a TM in the Story editor now updates which Pokémon can learn it, including those that learn the new move by level, as an Egg Move or through Historical TM compatibility.",
+      "Changing a TM in the Story editor now checks the new move against each Pokémon’s TM, level-up and Egg Move lists, including expanded TMs for Pokémon copied into packs.",
       "Fixed Colosseum and XD builds stopping with a patch error on Windows, even after a clean install.",
       "Fixed a Windows crash before the XD title screen when starting the graphics engine.",
       "Fixed a Windows startup crash in Colosseum and XD when large Pokémon packs left too little memory for audio.",

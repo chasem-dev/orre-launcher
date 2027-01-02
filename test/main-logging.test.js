@@ -303,6 +303,22 @@ test('the game\'s Discord presence lines stay out of the activity log, and other
   assert.deepEqual(stdout, ['floor loaded', presenceLine]);
 });
 
+test('Colosseum sends the same Egg Moves for TMs with the Move Relearner on or off', t => {
+  const runtime = main(t), rom = path.join(runtime.root, 'colosseum.iso');
+  const packs = require('../src/pokemon-packs'), generations = require('../src/generations');
+  t.mock.method(packs, 'readGameTables', () => ({}));
+  t.mock.method(generations, 'build', () => ({ moves: [], species: [], abilities: [], speciesChanges: [] }));
+  t.mock.method(packs, 'generationPokemon', () => ({ pokemon: [], problems: [] }));
+  t.mock.method(packs, 'ownRows', () => ({ rows: [], problems: [] }));
+  const eggMoves = generations.eggMoves(7, []);
+  assert.ok(eggMoves.get(9).includes(330)); // Blastoise, Muddy Water
+  for (const relearner of [false, true]) {
+    runtime.setConfig({ game: 'colosseum', rom, settings: { learnsets: 7, moveRelearner: relearner }, games: {} });
+    const { file } = runtime.preparePlayPacks(rom, runtime.root);
+    assert.deepEqual(fs.readFileSync(file), packs.compile({ eggMoves, relearner }));
+  }
+});
+
 // XD reads Colosseum's file of later generations (host/xd/packs.c): made from Colosseum's disc, whichever disc XD's is.
 test('XD gets the later generations the settings ask for, and its packs, made from Colosseum\'s disc', t => {
   const runtime = main(t);
