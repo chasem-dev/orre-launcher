@@ -1,6 +1,7 @@
 {
   "beta": {
     "launcher": [
+      "Seed Flare and Grass Pledge now use Magical Leaf’s single-turn animation instead of SolarBeam’s charging animation.",
       "Fixed Windows setup failing when downloading older versions of Colosseum or XD with a custom Git configuration.",
       "Fixed a Windows graphics startup crash in Shadow Legacy and other XD adventures.",
       "Fixed a Windows crash while starting audio in Shadow Legacy and other Orre Expanded adventures.",
