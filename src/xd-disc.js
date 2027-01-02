@@ -450,7 +450,9 @@ function readSongs(disc) {
     if (!head) continue;
     const header = Buffer.from(head.data());
     if (header.toString('latin1', 0, 4) !== 'I_SF' || header.readUInt32BE(0x0c) < SHORTEST_SONG * header.readUInt32BE(8)) continue;
-    tracks.push({ id: String(sound), sound, name: songTitle(name), file: songFile(name), seconds: header.readUInt32BE(0x0c) / header.readUInt32BE(8) });
+    // loops: whether the stream loops (its header's word at 0x1c), which the game follows for a song's file of the player's too (host/music.c)
+    tracks.push({ id: String(sound), sound, name: songTitle(name), file: songFile(name), seconds: header.readUInt32BE(0x0c) / header.readUInt32BE(8),
+      loops: header.readUInt32BE(0x1c) === 1 });
   }
   return tracks;
 }
