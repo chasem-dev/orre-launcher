@@ -32,6 +32,7 @@
       "If Windows blocks the launcher from creating a backup folder in your home folder, it now backs up your saves in AppData before starting the game."
     ],
     "game": [
+      "Fixed item icons in Colosseum’s Bag always having a green border instead of matching the pocket color.",
       "Changing a TM in the Story editor now checks the new move against each Pokémon’s TM, level-up and Egg Move lists, including expanded TMs for Pokémon copied into packs.",
       "Fixed Colosseum and XD builds stopping with a patch error on Windows, even after a clean install.",
       "Fixed a Windows crash before the XD title screen when starting the graphics engine.",
