@@ -28,6 +28,7 @@
     "game": [
       "Fixed Colosseum and XD builds stopping with a patch error on Windows, even after a clean install.",
       "Fixed a Windows crash before the XD title screen when starting the graphics engine.",
+      "Fixed an XD crash when switching rooms in co-op after the scene with Jovi at the lab.",
       "Fixed a Windows startup crash in Colosseum and XD when large Pokémon packs left too little memory for audio.",
       "Fixed a Windows setup error when building Colosseum or XD with a recent version of SDL2 in your own MSYS2 installation.",
       "New games in Colosseum now show Wes’s escape at your game’s resolution and frame rate using the original models and cameras on your disc.",
