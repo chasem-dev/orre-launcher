@@ -139,7 +139,7 @@ function create(campaign, personalKey) {
         }
       }
     }
-    return env;
+    return building && isShadow ? port.with3dsConverterJobs(env, platform) : env;
   }
 
   function script(root, env, action, run, platform = process.platform) {
