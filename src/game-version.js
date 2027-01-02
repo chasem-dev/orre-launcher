@@ -160,8 +160,9 @@ async function shallowCheckout(directory, repository, commit, label, { git, fetc
   await fetch(['fetch', '--depth', '1', '--progress', 'origin', commit], { cwd: directory, env }, `Download ${label}`);
   // Campaigns consume reviewed Git blobs only. Never populate a working tree
   // that could bring its own preview executable, SDK, shell hooks or symlinks.
+  // Older ports need LF patches even if the player's Git normally checks out CRLF.
   await run(git, objectsOnly ? ['update-ref', '--no-deref', 'HEAD', 'FETCH_HEAD']
-    : ['checkout', '-q', '--detach', 'FETCH_HEAD'], { cwd: directory, env }, `Select ${label}`);
+    : ['-c', 'core.autocrlf=false', 'checkout', '-q', '--detach', 'FETCH_HEAD'], { cwd: directory, env }, `Select ${label}`);
   if (await capture(git, ['rev-parse', 'HEAD'], directory, env) !== commit)
     throw new Error('The downloaded game files did not match this release. Please retry.');
 }
