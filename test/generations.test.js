@@ -461,3 +461,18 @@ test('Egg Moves follow learnsets and evolution families, with only playable move
   const fallback = generations.eggMoves(3, [], [{ number: 470, generation: 4 }]);
   assert.ok(fallback.get(470).includes(174));
 });
+
+test('regional forms inherit Egg Moves from their own family even with older learnsets', () => {
+  const forms = [{ number: 10779, generation: 6 }, { number: 10780, generation: 6 }];
+  for (const generation of [3, 7]) {
+    const moves = generations.eggMoves(generation, [], forms);
+    for (const n of [37, 38]) { // Vulpix and Ninetales
+      assert.ok(moves.get(n).includes(257)); // Heat Wave
+      assert.ok(!moves.get(n).includes(97)); // Agility
+    }
+    for (const n of [10779, 10780]) {
+      assert.ok(!moves.get(n).includes(257));
+      assert.ok(moves.get(n).includes(97));
+    }
+  }
+});

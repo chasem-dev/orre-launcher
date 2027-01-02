@@ -572,17 +572,18 @@ function eggMoves(generation, moves, species = []) {
     }
     return families.get(gen);
   }
-  function add(national, fallback) {
-    const { learned, parent } = family(family(generation).learned[national] ? generation : fallback);
+  function add(number, fallback) {
+    const { learned, parent } = family(family(generation).learned[number] ? generation : fallback);
     const list = new Set();
-    for (let n = national, depth = 0; n && depth < 3; n = parent.get(n), depth++) {
+    for (let n = number, depth = 0; n && depth < 3; n = parent.get(n), depth++) {
       for (const move of learned[n]?.egg || [])
         if (move < FIRST_NEW_MOVE || playable.has(move)) list.add(colosseumMove(move));
     }
-    if (list.size) result.set(national, [...list]);
+    if (list.size) result.set(number, [...list]);
   }
   for (let n = 1; n <= 386; n++) add(n, generation);
-  for (const each of species) add(baseNational(each.number), each.generation);
+  // Keep the form's own learnset and evolution family, including Alolan Vulpix and Ninetales.
+  for (const each of species) add(each.number, each.generation);
   return result;
 }
 

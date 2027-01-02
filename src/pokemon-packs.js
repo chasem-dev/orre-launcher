@@ -1048,12 +1048,12 @@ function compile(contents) {
     chunk('MECH', parts);
   }
   if (eggMoves.size) {
-    // EGGS entries until the end of the chunk, all u16: National number, count, move IDs.
+    // EGGS entries, all u16: National number or FIRST_FORM + Colosseum row, count, move IDs.
     const entries = [];
-    for (const [national, list] of eggMoves) {
-      if (list.length > 32) throw new Error(`Too many Egg Moves for Pokémon #${national}.`);
+    for (const [number, list] of eggMoves) {
+      if (list.length > 32) throw new Error(`Too many Egg Moves for Pokémon #${number}.`);
       const entry = Buffer.alloc(4 + list.length * 2);
-      [national, list.length, ...list].forEach((value, i) => entry.writeUInt16BE(value, i * 2));
+      [number, list.length, ...list].forEach((value, i) => entry.writeUInt16BE(value, i * 2));
       entries.push(entry);
     }
     chunk('EGGS', entries);

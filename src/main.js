@@ -2076,8 +2076,8 @@ function preparePokemonPacks(rom, folder, settings = config.settings) {
   // with the Fairy type (Gardevoir's Moonblast).
   const relearner = supports('moveRelearner') && settings.moveRelearner !== false;
   const chosen = generations.normalize(withFairyType(settings));
-  const eggMoves = relearner || config.game === 'xd'
-    ? generations.eggMoves(generations.learnsetGeneration(chosen), moves, loaded.built.species) : new Map();
+  // TM compatibility also reads EGGS when the Move Relearner is disabled.
+  const eggMoves = generations.eggMoves(generations.learnsetGeneration(chosen), moves, loaded.built.species);
   const ownLooks = ownModelLooks(loaded.tables);
   if (!eggMoves.size && !pokemon.length && !moves.length && !rules && !ownRows.length && !ownLooks.length && !relearner && !types && !speciesChanges.length && !formModelsFor(loaded.tables, pokemon).length) return { file: null, own: 0 };
   if (loaded.registryChanged) pokemonPacks.writeRegistry(currentSaveDirectory(), loaded.registry);
