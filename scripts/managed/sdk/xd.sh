@@ -1,6 +1,6 @@
 # Orre SDK v1 shared engine, converter and toolchain pins. Sourced after orre_init.
 ENGINE_REPO=${ORRE_ENGINE_REPO:-https://git.softwareauralabs.com/chase/pokemon-colosseum.git}
-ENGINE_REF=882f8cd7471841c213f2433b75ca4ed6efad9c9a
+ENGINE_REF=ac3ca65f47d27a9d8f04895409b1da2869a27954
 # 3DS converter, generation tables and CPKM writer matched to this engine.
 LAUNCHER_REPO=https://github.com/chasem-dev/orre-launcher.git
 LAUNCHER_REF=c8dae0cc97fa72fecd0a25bf5f603fc3a49719fb
@@ -123,6 +123,8 @@ orre_compile() {
     local host_objects='build/xd-game/host/*.o'
     if [[ $orre_host == colosseum ]]; then host_objects='build/host/*.o'; fi
     target_exe=$exe
+    local vulkan=OFF
+    if [[ ${orre_graphics:-} == *" vulkan "* ]]; then vulkan=ON; fi
     # macOS: the engine's universal SDL2.framework and Apple's clang, as its own build.sh configures them.
     # Apple silicon also gets the Metal renderer, which XD draws with there (play.sh). Intel Macs keep OpenGL only, as on Linux.
     mac=()
@@ -149,7 +151,7 @@ orre_compile() {
         step "sync build tree" python3 -B "$sdk/sync_tree.py" --invalidate "$host_objects" \
             "$work" "$tree" "${engine_parts[@]}"
         if [[ $(uname) == Darwin ]]; then step "macOS libraries" env P="$tree" "$tree/tools/macos_deps.sh"; fi
-        step "configure graphics" in_tree cmake -G Ninja -S ext/sms_gx -B build/sms_gx -DSMS_GX_VULKAN=OFF \
+        step "configure graphics" in_tree cmake -G Ninja -S ext/sms_gx -B build/sms_gx -DSMS_GX_VULKAN=$vulkan \
             -DCMAKE_BUILD_TYPE=Release -DSMS_GX_BUILD_TESTS=OFF ${mac[@]+"${mac[@]}"}
         step "compile engine" in_tree take_lock "${ORRE_BUILD_LOCK:-$deps/build.lock}" ./build.sh
         if [[ $(uname) == Darwin ]]; then

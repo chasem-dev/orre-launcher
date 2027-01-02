@@ -7,10 +7,13 @@ project=$(realpath "${2:?Expected a project directory}")
 case ${1:-} in check|build|play) ;; *) exit 2 ;; esac
 . "$sdk/campaign.sh"
 orre_init "$1"
+orre_graphics=$(orre_manifest graphics)
+orre_graphics=" ${orre_graphics%$'\r'} "
 if [[ $1 == play ]]; then
     orre_profile
     disc=$(realpath "$orre_disc")
     if [[ -n $ORRE_WINDOWS ]]; then disc=$(cygpath -m "$disc"); fi
+    if [[ $orre_graphics == *" vulkan "* ]]; then export SMS_GX_BACKEND=${SMS_GX_BACKEND:-vulkan}; fi
     cd "$game"
     exec "./$exe" "$disc"
 fi

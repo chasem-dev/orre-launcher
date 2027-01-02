@@ -160,8 +160,9 @@ async function shallowCheckout(directory, repository, commit, label, { git, fetc
   await fetch(['fetch', '--depth', '1', '--progress', 'origin', commit], { cwd: directory, env }, `Download ${label}`);
   // Campaigns consume reviewed Git blobs only. Never populate a working tree
   // that could bring its own preview executable, SDK, shell hooks or symlinks.
+  // Older ports need LF patches even if the player's Git normally checks out CRLF.
   await run(git, objectsOnly ? ['update-ref', '--no-deref', 'HEAD', 'FETCH_HEAD']
-    : ['checkout', '-q', '--detach', 'FETCH_HEAD'], { cwd: directory, env }, `Select ${label}`);
+    : ['-c', 'core.autocrlf=false', 'checkout', '-q', '--detach', 'FETCH_HEAD'], { cwd: directory, env }, `Select ${label}`);
   if (await capture(git, ['rev-parse', 'HEAD'], directory, env) !== commit)
     throw new Error('The downloaded game files did not match this release. Please retry.');
 }
@@ -284,7 +285,11 @@ function contains(parent, child) {
 // the first such error is thrown at the end, with the folder left for next time.
 async function removeTree(folder, shouldStop, onKept = () => {}) {
   try {
-    const { gone, kept } = await keepRoms.removeKeepingRoms(folder, { shouldStop });
+    const { gone, kept } = await keepRoms.removeKeepingRoms(folder, {
+      shouldStop,
+      // Players sometimes keep a local graphics driver beside the executable.
+      preserve: file => /^(?:opengl32|libgallium[^/]*)\.dll$/i.test(path.basename(file))
+    });
     for (const file of kept) onKept(file);
     return gone;
   } catch (error) {
@@ -293,8 +298,7 @@ async function removeTree(folder, shouldStop, onKept = () => {}) {
   }
 }
 
-// The first install, <base> itself, once the versions `kept` are all updates
-// in <base>.releases: it is then no longer the current or previous version.
+// The first install, <base> itself, once replaced by an update in <base>.releases.
 // Only a folder the launcher downloaded (launcher-source.json), never one the
 // player chose as their own setup folder.
 function supersededBase(base, kept) {
@@ -313,7 +317,10 @@ function supersededBase(base, kept) {
 async function pruneSnapshots(base, keep, protect = [], onError = () => {}, shouldStop = () => false, onKept = () => {}) {
   const releases = `${base}.releases`;
   let names;
-  try { names = fs.readdirSync(releases); } catch (_) { return []; }
+  try {
+    if (!fs.lstatSync(releases).isDirectory()) return [];
+    names = fs.readdirSync(releases);
+  } catch (_) { return []; }
   const kept = keep.filter(Boolean).map(root => path.resolve(root));
   const guarded = [...kept, ...protect.filter(Boolean).map(item => path.resolve(item))];
   const moved = new Map();

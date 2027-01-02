@@ -2442,6 +2442,19 @@ test('Shadow Legacy uses the selected adventure logo and clears it on builds wit
   assert.equal(ui.elements.get('expanded-mark').textContent, 'Shadow Legacy');
 });
 
+test('Expanded shows override and graphics details only for the selected adventure', async () => {
+  const data = expandedUpdate();
+  Object.assign(data.shadowLegacy, { id: 'demo', wraps: ['FlashSystemDraw', 'FlashSystemPlay'], graphics: ['vulkan'] });
+  const ui = await renderer(data);
+  const el = id => ui.elements.get(id);
+  assert.equal(el('adventure-options').hidden, false);
+  assert.match(el('adventure-summary').textContent, /2 declared engine overrides · Vulkan/);
+  assert.equal(el('adventure-functions').textContent, 'FlashSystemDraw\nFlashSystemPlay');
+  Object.assign(data.shadowLegacy, { wraps: [], graphics: [] });
+  await ui.refresh();
+  assert.equal(el('adventure-options').hidden, true);
+});
+
 test('Expanded offers the approved game update on Play and Settings without updating a Classic', async () => {
   const data = expandedUpdate(), ui = await renderer(data);
   await tick();
@@ -2558,7 +2571,7 @@ test('GitHub adventures require an explicit opt-in for the displayed preview and
   ui.window.colo.inspectAdventure = async value => {
     assert.equal(value, url);
     return { token: 'review-1', repository: 'creator/quest', builds: [
-      { name: 'My quest', engine: 'xd', channel: 'beta', version: '1.0.2', commit: 'a'.repeat(40) }
+      { name: 'My quest', engine: 'xd', channel: 'beta', version: '1.0.2', commit: 'a'.repeat(40), wraps: ['FlashSystemDraw'] }
     ] };
   };
   await ui.click('github-check');
@@ -2566,6 +2579,8 @@ test('GitHub adventures require an explicit opt-in for the displayed preview and
   assert.equal(el('github-add').disabled, true);
   assert.equal(el('github-stable').disabled, true);
   assert.equal(el('github-repo').textContent, 'creator/quest');
+  assert.match(el('github-summary').textContent, /1 declared engine override/);
+  assert.equal(el('github-functions').textContent, 'FlashSystemDraw');
   el('github-trust').checked = true;
   el('github-trust').dispatch('change');
   assert.equal(el('github-add').disabled, false);

@@ -5,7 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { launcherScript } = require('./port');
-const { engineFor, recipe, checkArtwork } = require('./project-catalog');
+const { engineFor, recipe, checkArtwork, engineOptions } = require('./project-catalog');
 
 function present(file) {
   const stat = fs.lstatSync(file, { throwIfNoEntry: false });
@@ -27,9 +27,11 @@ function validate(data, expected) {
   const shadow = recipe(expected) === 'shadow';
   if (data?.sdkVersion !== 1 || data.sdkRelease !== expected.sdkRelease)
     throw new Error(`Expected Orre SDK ${expected.sdkRelease}. Download the project again.`);
-  const fields = ['sdkVersion', 'sdkRelease', 'name', 'id', 'version', 'status', 'engine', 'recipe', 'inputs', 'outputs', 'logo', 'background'];
+  const fields = ['sdkVersion', 'sdkRelease', 'name', 'id', 'version', 'status', 'engine', 'recipe', 'inputs', 'outputs', 'logo', 'background', 'wraps', 'graphics'];
   checkArtwork(data);
-  if (Object.keys(data).some(key => !fields.includes(key)) ||
+  const actual = engineOptions(data), approved = engineOptions(expected);
+  if (!sameInputs(actual.wraps, approved.wraps) || !sameInputs(actual.graphics, approved.graphics) ||
+      Object.keys(data).some(key => !fields.includes(key)) ||
       !Array.isArray(data.inputs?.check) || !data.inputs.check.every(key => expected.build.includes(key)) ||
       Object.keys(data.inputs).some(key => !['check', 'build', 'play'].includes(key)) ||
       (data.logo !== undefined && data.logo !== expected.logo) ||

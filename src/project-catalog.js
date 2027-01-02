@@ -7,7 +7,7 @@ const path = require('node:path');
 const url = 'https://raw.githubusercontent.com/chasem-dev/orre-launcher/main/projects.json';
 const inputs = ['colosseum', 'xd', 'ultra'];
 const limit = 256 * 1024;
-const sdkReleases = new Set(['1.0.0-beta.2', '1.0.0-beta.3']);
+const sdkReleases = new Set(['1.0.0-beta.2', '1.0.0-beta.3', '1.0.0-beta.4']);
 const shadowRepo = 'https://git.softwareauralabs.com/chase/shadow-legacy.git';
 
 function engineFor({ engine = 'xd' }) {
@@ -95,15 +95,35 @@ function validate(catalog) {
   return catalog;
 }
 
+// Check the declaration here. The bundled SDK checks the actual compiled
+// functions against this game's symbols before linking the executable.
+function engineOptions(manifest) {
+  const { wraps = [], graphics = [] } = manifest;
+  if (manifest.wraps !== undefined || manifest.graphics !== undefined)
+    check(manifest.sdkRelease === '1.0.0-beta.4' && manifest.id !== 'shadow-legacy',
+      'engine options require a registered SDK Beta 4 game');
+  check(Array.isArray(wraps) && wraps.length <= 256 && new Set(wraps).size === wraps.length &&
+    wraps.every(name => typeof name === 'string' && /^[A-Za-z_][A-Za-z0-9_]{0,199}$/.test(name)),
+    'invalid engine overrides');
+  check(Array.isArray(graphics) && new Set(graphics).size === graphics.length &&
+    graphics.every(name => name === 'vulkan' || name === 'light') &&
+    (!graphics.includes('light') || (manifest.engine === 'xd' && graphics.includes('vulkan'))),
+    'invalid graphics options');
+  return { wraps: [...wraps], graphics: [...graphics] };
+}
+
 // Only pick the fields the SDK defines. The manifest has no say in the
 // repository, selected commit, source tree or enabled state.
 function resolveProject(listing, { commit, sourceTree }, manifest) {
   validate({ revision: 1, projects: [listing] });
   check(manifest?.id === listing.id && manifest.engine === listing.engine, 'campaign ID or engine changed');
   checkArtwork(manifest);
+  const options = engineOptions(manifest);
   const item = { ...listing, commit, sourceTree, name: manifest.name, version: manifest.version,
     logo: manifest.logo ?? listing.logo, background: manifest.background ?? listing.background,
     status: manifest.status, sdkRelease: manifest.sdkRelease, build: manifest.inputs?.build, play: manifest.inputs?.play };
+  if (manifest.wraps !== undefined) item.wraps = options.wraps;
+  if (manifest.graphics !== undefined) item.graphics = options.graphics;
   check(typeof item.name === 'string' && item.name.trim() && item.name.length <= 65 && !/[\x00-\x1f]/.test(item.name),
     'invalid name');
   check(typeof item.version === 'string' && /^\d{1,12}\.\d{1,12}\.\d{1,12}$/.test(item.version), 'invalid campaign version');
@@ -174,4 +194,4 @@ async function refresh(file, current, fetch) {
   return next;
 }
 
-module.exports = { checkArtwork, isShadow, resolveProject, validHash, bytes, engineFor, recipe, inputs, validId, rawBase, validate, cached, refresh, artwork };
+module.exports = { engineOptions, checkArtwork, isShadow, resolveProject, validHash, bytes, engineFor, recipe, inputs, validId, rawBase, validate, cached, refresh, artwork };

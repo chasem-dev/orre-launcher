@@ -80,3 +80,11 @@ test('a recovered hang written last does not hide the crash from the same game',
   report(root, path.basename(crash), since + 600000);
   assert.equal(crashReports.list(root)[0].file, crash, 'prefer a crash on equal timestamps');
 });
+
+test('adventure reports follow the SDK profile and the original Windows XD location', () => {
+  const env = { LOCALAPPDATA: 'D:/Local', PORTABLE_EXECUTABLE_DIR: 'C:/Portable' };
+  assert.equal(crashReports.adventureDirectory('D:/Quest', 'xd', 'win32', env), path.win32.normalize('D:/Local/colo-port/crashes'));
+  assert.equal(crashReports.adventureDirectory('D:/Quest', 'colosseum', 'win32', env), path.win32.normalize('D:/Quest/cache/colo-port/crashes'));
+  assert.equal(crashReports.adventureDirectory('/quest', 'xd', 'linux', env), '/quest/state/colo-port/crashes');
+  assert.equal(crashReports.adventureDirectory('D:/Quest', 'xd', 'win32', {}), null);
+});

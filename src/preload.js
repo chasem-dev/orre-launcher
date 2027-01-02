@@ -50,7 +50,6 @@ contextBridge.exposeInMainWorld('colo', {
   setupGame: () => ipcRenderer.invoke('setup-game'),
   prepareGame: () => ipcRenderer.invoke('prepare-game'),
   play: () => ipcRenderer.invoke('play'),
-  playPrevious: () => ipcRenderer.invoke('play-previous'),
   launchGame: () => ipcRenderer.invoke('launch-game'),
   updateAndPlay: () => ipcRenderer.invoke('update-and-play'),
   cleanPreview: () => ipcRenderer.invoke('clean-preview'),

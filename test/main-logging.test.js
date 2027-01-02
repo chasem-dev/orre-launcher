@@ -55,7 +55,7 @@ function main(t, { platform = process.platform, childProcess, projects, previous
     } }),
     setTimeout, setInterval, module: { exports: {} } };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8') +
-    '\nmodule.exports = { loadProjects, launch, capture, repairBuildTools, runToolScript, offerOpengl, loadConfig, state, getConfig: () => config, getOffer: () => openglOffer, getReportOffer: () => reportOffer, heldGameForPlay, heldGameError, getCloseGameOffer: () => closeGameOffer, checkDisc, getDiscNotice: () => discNotice, exclusive, createWindow, registerHandlers, log, logOutput, activityLog, makeSaveBackup, preparePlayPacks, teamDiscReady, setConfig: value => { config = value; }, saveLog: file => sessionLog.save(file, [...partialOutput.values()]) };', context, { filename });
+    '\nmodule.exports = { removeOldVersions, loadProjects, launch, capture, repairBuildTools, runToolScript, offerOpengl, loadConfig, state, getConfig: () => config, getOffer: () => openglOffer, getReportOffer: () => reportOffer, heldGameForPlay, heldGameError, getCloseGameOffer: () => closeGameOffer, checkDisc, getDiscNotice: () => discNotice, exclusive, createWindow, registerHandlers, log, logOutput, activityLog, makeSaveBackup, preparePlayPacks, teamDiscReady, setConfig: value => { config = value; }, saveLog: file => sessionLog.save(file, [...partialOutput.values()]) };', context, { filename });
   return { ...context.module.exports, root, paths, appEvents, processEvents, consoleEvents, handlers, copied };
 }
 
@@ -102,7 +102,7 @@ test('Copy log IPC copies the full session with live partial output, beyond the 
 test('all Play actions reset stored history and partial output before reporting setup errors', async t => {
   const runtime = main(t);
   runtime.registerHandlers();
-  for (const channel of ['play', 'launch-game', 'play-previous']) {
+  for (const channel of ['play', 'launch-game', 'update-and-play']) {
     runtime.log('previous run');
     runtime.logOutput('previous partial', 'stderr');
     // No installation is configured: even this setup failure starts a fresh log.
@@ -390,6 +390,13 @@ test('a file of Pokémon the drive has no room for stops the game, and what was 
     assert.equal(fs.existsSync(file), false, `${game}: the cut-short file is gone`);
   }
   assert.doesNotMatch(runtime.activityLog.snapshot().map(entry => entry.text).join('\n'), /weren't loaded/);
+  // An allocation failure must not fall through to a game without the pack either.
+  const compile = t.mock.method(pokemonPacks, 'compileWithin', () => { throw new Error('Failed to allocate memory'); });
+  for (const game of ['xd', 'colosseum']) {
+    runtime.setConfig({ game, rom: game === 'xd' ? xd : colosseum, settings: { battleRules: 4, generationPokemon: [4] }, games: { colosseum: { rom: colosseum } } });
+    assert.throws(() => runtime.preparePlayPacks(game === 'xd' ? xd : colosseum, folder), { stopsPlay: true, message: /memory.*protect your save/ });
+  }
+  compile.mock.restore();
   // with room again the file is written and played
   full = false;
   assert.equal(runtime.preparePlayPacks(colosseum, folder).file, file);
@@ -661,6 +668,56 @@ test('only enabled manual registrations are selectable and the last project surv
   assert.throws(() => empty.handlers['play-shadow-legacy'](), /available/);
 });
 
+test('Expanded play reports a running adventure and its hang file, but a shell failure stays a setup error', async t => {
+  const projects = { revision: 1, projects: [{ id: 'quest', repository: 'https://github.com/example/quest.git',
+    engine: 'xd', enabled: true }] };
+  const expanded = require('../src/expanded');
+  const create = expanded.create;
+  let booted = true, hang;
+  t.mock.method(expanded, 'create', (...args) => {
+    const project = create(...args);
+    project.status = () => ({ installed: true });
+    project.play = async (paths, config, { run }) => {
+      const folder = path.join(paths.profile, 'state', 'colo-port', 'crashes');
+      fs.mkdirSync(folder, { recursive: true });
+      hang = path.join(folder, 'crash-123-hang.log');
+      fs.writeFileSync(hang, 'startup stalled');
+      const lines = booted ? 'DOL loaded, bss ends at 804efd84\n' + 'more output\n'.repeat(90) : 'missing executable';
+      return run(process.execPath, ['-e', `process.stderr.write(${JSON.stringify(lines)});process.exitCode=127`],
+        {}, project.playLabel, true);
+    };
+    return project;
+  });
+  const runtime = main(t, { platform: 'linux', projects });
+  runtime.loadConfig();
+  await runtime.loadProjects();
+  runtime.registerHandlers();
+  runtime.handlers['select-game'](null, 'expanded:quest');
+  runtime.getConfig().settings.offerLogReports = true;
+  const play = runtime.handlers['play-shadow-legacy'];
+  await assert.rejects(play(), /code 127/);
+  const offer = runtime.getReportOffer();
+  assert.equal(offer.kind, 'crash');
+  assert.equal(offer.gameName, 'quest');
+  assert.equal(offer.label, 'Play quest');
+  assert.equal(offer.adventureVersion, 'quest 1.2.3 (aaaaaaaaaa)');
+  assert.equal(path.normalize(offer.crashReport), hang);
+  booted = false;
+  await assert.rejects(play(), /code 127/);
+  assert.equal(runtime.getReportOffer().kind, 'step');
+  assert.equal(runtime.getReportOffer().crashReport, null);
+});
+
+test('Windows keeps the software OpenGL clue across a long startup trace without replacing a fatal error', async t => {
+  const runtime = main(t, { platform: 'win32' });
+  const run = first => runtime.launch(process.execPath, ['-e',
+    `process.stderr.write(${JSON.stringify(first + '\n' + 'frame\n'.repeat(90))});process.exitCode=127`], {}, 'Play quest', true);
+  const cpu = '[sms_gx] OpenGL 4.5 (Core Profile) Mesa 21.0.3, renderer llvmpipe (LLVM 11.0, 256 bits) (Mesa/X.org)';
+  await assert.rejects(run(cpu), /code 127.*OpenGL was running on the CPU/);
+  await assert.rejects(run(cpu + '\nFATAL: No display'), /^Error: No display\.$/);
+  await assert.rejects(run('[sms_gx] OpenGL 4.5, renderer Radeon'), /^Error: Play quest exited with code 127\. See the activity log\.$/);
+});
+
 test('Expanded setup reports the selected adventure drive for Build only and Build & play', async t => {
   const projects = { revision: 1, projects: [{ id: 'quest', repository: 'https://github.com/example/quest.git',
     engine: 'xd', enabled: true }] };
@@ -786,4 +843,39 @@ test('a personal project requires preview and trust, stays separate across resta
   await runtime.loadProjects();
   assert.deepEqual([...runtime.state().shadowLegacy.projects], ['quest']);
   assert.equal((await add((await inspect(url)).token, 'beta', true)).shadowLegacy.id, added.id);
+});
+
+test('successful setups retire old XD and Colosseum rollbacks and preserve the active builds', async t => {
+  const runtime = main(t);
+  runtime.loadConfig();
+  const config = runtime.getConfig();
+  const port = require('../src/port');
+  const games = require('../src/games');
+  const checks = [];
+  for (const id of games.ids()) {
+    const base = path.join(runtime.root, id);
+    const repo = path.join(base + '.releases', 'new');
+    const previous = path.join(base + '.releases', 'old');
+    const fields = id === config.game ? config : config.games[id];
+    Object.assign(fields, { repo, installRoot: base, previousInstall: { repo: previous } });
+    for (const folder of [repo, previous, base]) {
+      for (const name of ['build.sh', 'run.sh', 'tools/befix.py', 'launcher-source.json',
+        'deps/' + games.get(id).decompFolder + '/configure.py']) {
+        fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true });
+        fs.writeFileSync(path.join(folder, name), 'fixture');
+      }
+    }
+    checks.push({ base, previous, executable: port.binaryPath(repo, process.platform, id) });
+  }
+  await runtime.removeOldVersions();
+  for (const { base, previous, executable } of checks) {
+    assert.ok(fs.existsSync(previous) && fs.existsSync(base), 'replacement is incomplete');
+    fs.mkdirSync(path.dirname(executable));
+    fs.writeFileSync(executable, 'current');
+  }
+  await runtime.removeOldVersions();
+  for (const { base, previous, executable } of checks) {
+    assert.ok(!fs.existsSync(previous) && !fs.existsSync(base));
+    assert.equal(fs.readFileSync(executable, 'utf8'), 'current');
+  }
 });

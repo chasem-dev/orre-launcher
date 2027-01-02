@@ -999,9 +999,22 @@ function megaEffectFile(models) {
     return head.toString('latin1', 0, 4) === 'MGFX' && head.readUInt32BE(4) === MEGA_EFFECT.version ? file : null;
   } catch { return null; }
 }
+// Shadow Legacy runs both 3DS converters from one build script. Give them the
+// same memory budget as direct conversions. Each Python worker already handles
+// one Pokémon, so a second pool per worker can exhaust memory even on retries.
+function with3dsConverterJobs(environment, platform) {
+  const jobs = String(converterJobs(os.cpus().length, availableMemory(platform)));
+  return { ...environment,
+    USUM2PKX_JOBS: environment.USUM2PKX_JOBS || jobs,
+    WALKS_JOBS: environment.WALKS_JOBS || jobs,
+    OPENBLAS_NUM_THREADS: environment.OPENBLAS_NUM_THREADS || '1',
+    OMP_NUM_THREADS: environment.OMP_NUM_THREADS || '1'
+  };
+}
+
 function usumModelsCommand(rom, work, numbers, platform = process.platform, environment = process.env) {
   const args = [usumModelsScript(), rom, work, ...numbers.map(String)];
-  environment = withConverterJobs(environment, 'USUM2PKX_JOBS');
+  environment = with3dsConverterJobs(environment, platform);
   return { ...toolPython(platform, environment), args, cwd: path.dirname(args[0]) };
 }
 
@@ -1013,7 +1026,7 @@ const ITEM_ICONS_VERSION = 1;   // item_icons.py VERSION: they're made again whe
 function walksScript() { return launcherScript(path.join('3ds2pkx', 'walks.py')); }
 function walksCommand(rom, out, platform = process.platform, environment = process.env) {
   const args = [walksScript(), rom, out];
-  environment = withConverterJobs(environment, 'WALKS_JOBS');
+  environment = with3dsConverterJobs(environment, platform);
   return { ...toolPython(platform, environment), args, cwd: path.dirname(args[0]) };
 }
 
@@ -1098,4 +1111,4 @@ module.exports = { difficultyValue, toolPython, PORT_URL, TEXTURE_PACK, PBR_TEXT
   pbrTextureDirectory, pbrTexturesInstalled, pbrTextureFolder, dropLeftOutPbrTextures, pbrTextureCommand,
   buildEnvironment, binaryPath, longPathProblem, pathCharacterProblem, nonAsciiPathProblem, playableInstall, useLauncherScripts, launcherScript,
   gameBuildEnvironment, buildCommand, buildJobs, converterJobs, availableMemory, macAvailableMemory, textureCommand, pbrModelsScript, pbrModelsCommand, pbrOutdated, pbrMakesCries, playsOwnModels, playsPackCries, packsFileLimit,
-  usumModelsScript, usumModelsCommand, usumOutdated, MEGA_EFFECT, megaEffectFile, walksScript, walksCommand, itemIconsScript, itemIconsReady, itemIconsCommand, gameRunCommand, gameRuntimeFolders, systemLibdrmAmdgpu };
+  with3dsConverterJobs, usumModelsScript, usumModelsCommand, usumOutdated, MEGA_EFFECT, megaEffectFile, walksScript, walksCommand, itemIconsScript, itemIconsReady, itemIconsCommand, gameRunCommand, gameRuntimeFolders, systemLibdrmAmdgpu };

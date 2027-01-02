@@ -1,7 +1,14 @@
 {
   "beta": {
     "launcher": [
+      "After a successful update, the launcher keeps only the current version of Colosseum, XD and Shadow Legacy to save disk space.",
+      "Shadow Legacy updates can reuse unchanged Pokémon and scenery files on drives that support hard links, including when Windows shortens folder names.",
+      "Orre Expanded shows which game functions an adventure changes and asks before building updates from GitHub adventures you added.",
+      "Fixed Windows setup failing when downloading older versions of Colosseum or XD with a custom Git configuration.",
+      "Fixed a Windows graphics startup crash in Shadow Legacy and other XD adventures.",
+      "The launcher uses less memory to prepare Pokémon packs and stops before starting the game if it runs out of memory loading them.",
       "Fixed a Windows crash while starting audio in Shadow Legacy and other Orre Expanded adventures.",
+      "Preparing 3DS Pokémon models for Shadow Legacy, Colosseum and XD now uses fewer workers when memory is low.",
       "Fixed Shadow Legacy and other Orre Expanded adventures failing to finish setup on Windows with newer versions of SDL2 in your own MSYS2 installation.",
       "Fixed Orre Expanded setup pointing to the launcher’s drive when an adventure ran out of space on another drive.",
       "Turn off Real-time intro under Settings → Gameplay → Story if you prefer the original movie when starting a new game in Colosseum.",
@@ -14,18 +21,25 @@
       "Play the prologue through Chapter 3, then keep exploring Orre and save for the next chapter.",
       "To set up Shadow Legacy, you’ll need your US Colosseum and XD disc images and a decrypted copy of Ultra Sun or Ultra Moon.",
       "On Windows, Shadow Legacy setup now retries from the main MSYS2 server if a mirror refuses to resume a download.",
+      "Shadow Legacy setup now retries if Windows briefly blocks the build tools installer from starting.",
       "Shadow Legacy setup now retries when Windows temporarily locks build tools left over from an interrupted installation.",
+      "If a Windows game closes during startup while OpenGL is running on the CPU, the launcher now suggests checking your graphics driver.",
+      "Send logs now identifies the Orre Expanded adventure that stopped during play and includes its crash or freeze report when available.",
       "Send logs now includes the crash report when the game recovered from an earlier startup delay.",
       "For each adventure, choose Stable for published releases or Beta for the latest changes.",
       "Use the Add from GitHub disc to try other adventures from creators you trust.",
       "If Windows blocks the launcher from creating a backup folder in your home folder, it now backs up your saves in AppData before starting the game."
     ],
     "game": [
+      "Fixed Colosseum and XD builds stopping with a patch error on Windows, even after a clean install.",
+      "Fixed a Windows crash before the XD title screen when starting the graphics engine.",
+      "Fixed an XD crash when switching rooms in co-op after the scene with Jovi at the lab.",
       "Fixed a Windows startup crash in Colosseum and XD when large Pokémon packs left too little memory for audio.",
       "Fixed a Windows setup error when building Colosseum or XD with a recent version of SDL2 in your own MSYS2 installation.",
       "New games in Colosseum now show Wes’s escape at your game’s resolution and frame rate using the original models and cameras on your disc.",
       "XD now ends a move instead of crashing if its battle script is missing a command.",
-      "Fixed an XD co-op crash when the other player reappeared after leaving a building in Gateon Port."
+      "Fixed an XD co-op crash when the other player reappeared after leaving a building in Gateon Port.",
+      "On Windows, if the compiler stops without an error message during installation, the game now retries the affected files one at a time."
     ]
   },
   "releases": [
