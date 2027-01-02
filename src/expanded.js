@@ -222,7 +222,7 @@ function create(campaign, personalKey) {
     while ((await script(paths.root, env, 'play', run))?.softReset) { /* restart after B+X+Start */ }
   }
 
-  return { id, name, title, source, artwork: fetch => artwork(campaign, fetch), inputs: campaign.build, playLabel, folders, prepareInstall, validate, status, environment, script, build, play, clean };
+  return { id, name, title, engine, version: campaign.version, source, artwork: fetch => artwork(campaign, fetch), inputs: campaign.build, playLabel, folders, prepareInstall, validate, status, environment, script, build, play, clean };
 }
 
 module.exports = { create, validate };
