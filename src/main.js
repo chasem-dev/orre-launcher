@@ -2193,6 +2193,12 @@ function preparePlayPacks(rom, folder, battle = null, settings = config.settings
     try { return preparePokemonPacks(packsDisc(rom, `${activeGame().shortName}'s Pokémon packs and later generations are made`), folder, settings); }
     catch (error) {
       if (error.stopsPlay) throw error;
+      // A partial set of moves and species isn't safe to save over an existing party.
+      if (error.code === 'ENOMEM' || error.code === 'ERR_MEMORY_ALLOCATION_FAILED' || /failed to allocate memory/i.test(error.message)) {
+        const stopped = new Error("There wasn't enough memory to prepare your Pokémon packs. The game didn't start to protect your save. Close other apps and try again.", { cause: error });
+        stopped.stopsPlay = true;
+        throw stopped;
+      }
       log(`Pokémon packs weren't loaded: ${error.message}`);
       // XD can teach Gen 3 Egg Moves even without a Colosseum disc.
       if (config.game === 'xd') {
