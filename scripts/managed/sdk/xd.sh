@@ -1,6 +1,6 @@
 # Orre SDK v1 shared engine, converter and toolchain pins. Sourced after orre_init.
 ENGINE_REPO=${ORRE_ENGINE_REPO:-https://git.softwareauralabs.com/chase/pokemon-colosseum.git}
-ENGINE_REF=882f8cd7471841c213f2433b75ca4ed6efad9c9a
+ENGINE_REF=ac3ca65f47d27a9d8f04895409b1da2869a27954
 # 3DS converter, generation tables and CPKM writer matched to this engine.
 LAUNCHER_REPO=https://github.com/chasem-dev/orre-launcher.git
 LAUNCHER_REF=c8dae0cc97fa72fecd0a25bf5f603fc3a49719fb

@@ -1,6 +1,8 @@
 {
   "beta": {
     "launcher": [
+      "Fixed Windows setup failing when downloading older versions of Colosseum or XD with a custom Git configuration.",
+      "Fixed a Windows graphics startup crash in Shadow Legacy and other XD adventures.",
       "The launcher uses less memory to prepare Pokémon packs and stops before starting the game if it runs out of memory loading them.",
       "Fixed a Windows crash while starting audio in Shadow Legacy and other Orre Expanded adventures.",
       "Fixed Shadow Legacy and other Orre Expanded adventures failing to finish setup on Windows with newer versions of SDL2 in your own MSYS2 installation.",
@@ -22,6 +24,8 @@
       "If Windows blocks the launcher from creating a backup folder in your home folder, it now backs up your saves in AppData before starting the game."
     ],
     "game": [
+      "Fixed Colosseum and XD builds stopping with a patch error on Windows, even after a clean install.",
+      "Fixed a Windows crash before the XD title screen when starting the graphics engine.",
       "Fixed a Windows startup crash in Colosseum and XD when large Pokémon packs left too little memory for audio.",
       "Fixed a Windows setup error when building Colosseum or XD with a recent version of SDL2 in your own MSYS2 installation.",
       "New games in Colosseum now show Wes’s escape at your game’s resolution and frame rate using the original models and cameras on your disc.",

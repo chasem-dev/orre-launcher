@@ -279,7 +279,7 @@ function repository(home, name, files) {
   fs.writeFileSync(path.join(directory, 'newer.txt'), 'a later commit');
   git('add', '-A');
   git('commit', '-q', '-m', 'second');
-  return { url: `file://${directory}`, first };
+  return { url: require('node:url').pathToFileURL(directory).href, first };
 }
 
 function sourceFrom(home, portFiles = {}) {
@@ -294,6 +294,18 @@ function sourceFrom(home, portFiles = {}) {
 const runner = cwdEnv => ({
   run: async (command, args, options = {}) => { execFileSync(command, args, { cwd: options.cwd, env: options.env, stdio: 'ignore' }); },
   capture: async (command, args, cwd) => execFileSync(command, args, { cwd, encoding: 'utf8' }).trim(), env: cwdEnv });
+
+test('older port patches keep LF even when the player uses core.autocrlf=true', async t => {
+  const home = folder(t);
+  const root = path.join(home, 'Game Files');
+  const config = path.join(home, 'gitconfig');
+  fs.writeFileSync(config, '[core]\n\tautocrlf = true\n');
+  const file = 'patches/series-xd/01-clang.patch';
+  const patch = '@@ -1 +1 @@\n-old\n+new\n';
+  const { renderer, ...pinned } = sourceFrom(home, { [file]: patch });
+  await game.checkout(root, { ...runner({ ...process.env, GIT_CONFIG_GLOBAL: config }), source: pinned });
+  assert.equal(fs.readFileSync(path.join(root, file), 'utf8'), patch);
+});
 
 test('the game folder is the port with the decomp and renderer inside it, each at its exact commit', { skip: process.platform === 'win32' }, async t => {
   const home = folder(t, 'colo checkout-');
