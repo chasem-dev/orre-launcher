@@ -145,6 +145,29 @@ test('Windows resolves managed UCRT64 tools and passes relative script arguments
   }, 'win32');
 });
 
+test('Shadow Legacy budgets 3DS model workers by free memory and avoids nested thread pools', t => {
+  const { paths, config } = fixture(t);
+  const selected = legacy.status(paths, config).files;
+  selected.ultra = { file: 'D:/Ultra Sun.3ds' };
+  t.mock.method(os, 'cpus', () => Array(16));
+  t.mock.method(os, 'freemem', () => 3 * 1024 ** 3);
+  const base = { Path: 'C:\\Windows' };
+  const build = legacy.environment(paths, selected, true, 'win32', base);
+  legacy.script(paths.root, build, 'build', (_command, _args, { env }) => {
+    assert.equal(env.USUM2PKX_JOBS, '4');
+    assert.equal(env.WALKS_JOBS, '4');
+    assert.equal(env.OPENBLAS_NUM_THREADS, '1');
+    assert.equal(env.OMP_NUM_THREADS, '1');
+  }, 'win32');
+  const play = legacy.environment(paths, selected, false, 'win32', base);
+  assert.equal(play.USUM2PKX_JOBS, undefined);
+  assert.equal(play.OPENBLAS_NUM_THREADS, undefined);
+  const custom = { ...base, USUM2PKX_JOBS: '1', WALKS_JOBS: '2', OPENBLAS_NUM_THREADS: '3', OMP_NUM_THREADS: '2' };
+  const overridden = legacy.environment(paths, selected, true, 'win32', custom);
+  for (const key of ['USUM2PKX_JOBS', 'WALKS_JOBS', 'OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS'])
+    assert.equal(overridden[key], custom[key]);
+});
+
 test('portable Windows builds and plays campaigns from the persistent launcher scripts', t => {
   const { home, paths, write } = fixture(t);
   const source = path.join(home, 'resources', 'scripts');

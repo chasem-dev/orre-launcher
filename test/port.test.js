@@ -1070,6 +1070,10 @@ test('the build runs a job a core, but no more than about 1.5 GB of memory each,
   assert.equal(port.converterJobs(16, 0.2 * GB), 1);
   assert.equal(port.usumModelsCommand('/r.3ds', '/w', [494], 'linux', { USUM2PKX_JOBS: '2' }).env.USUM2PKX_JOBS, '2');
   assert.match(port.usumModelsCommand('/r.3ds', '/w', [494], 'linux', {}).env.USUM2PKX_JOBS, /^\d+$/);
+  for (const command of [port.usumModelsCommand('/r.3ds', '/w', [494], 'linux', {}), port.walksCommand('/r.3ds', '/out', 'linux', {})]) {
+    assert.equal(command.env.OPENBLAS_NUM_THREADS, '1');
+    assert.equal(command.env.OMP_NUM_THREADS, '1');
+  }
   assert.equal(port.buildJobs(1, 16 * GB), 2);
   assert.equal(port.buildJobs(0, 0), 2);
 });
