@@ -391,11 +391,12 @@ function loadConfig() {
   if (config.installId !== saved.installId) {
     try { saveConfig(); } catch (error) { log(`Could not save preferences: ${error.message}`); }
   }
-  for (const [id, fields] of Object.entries(games.allFields(config)))
-    for (const root of [fields.repo, fields.previousInstall?.repo].filter(Boolean)) {
-      try { if (game.recoverBuild(root, id)) log('Recovered your previous game after interrupted setup.'); }
-      catch (error) { log(`Game recovery: ${error.message}`); }
-    }
+  for (const [id, fields] of Object.entries(games.allFields(config))) {
+    const root = fields.repo;
+    if (!root) continue;
+    try { if (game.recoverBuild(root, id)) log('Recovered your previous game after interrupted setup.'); }
+    catch (error) { log(`Game recovery: ${error.message}`); }
+  }
   config.completedSetup ||= fs.existsSync(binaryOf(config.repo));
   if (portableRoot) settleMovedPortableFolder();
 }
@@ -446,13 +447,14 @@ function otherGameFolder(folder) {
 // now: its updates' links follow it, and when the chosen disc stayed behind, a
 // disc kept in the folder or beside the .exe is used.
 function settleMovedPortableFolder() {
-  for (const fields of Object.values(games.allFields(config)))
-    for (const root of [fields.repo, fields.previousInstall?.repo].filter(Boolean)) {
-      try {
-        const relinked = game.relinkUserFolders(root, file => portable.relocated(file, portableRoot));
-        if (relinked.length) log(`Reconnected ${relinked.join(', ')} after the portable folder moved.`);
-      } catch (error) { log(`Could not reconnect the game's files after the portable folder moved: ${error.message}`); }
-    }
+  for (const fields of Object.values(games.allFields(config))) {
+    const root = fields.repo;
+    if (!root) continue;
+    try {
+      const relinked = game.relinkUserFolders(root, file => portable.relocated(file, portableRoot));
+      if (relinked.length) log(`Reconnected ${relinked.join(', ')} after the portable folder moved.`);
+    } catch (error) { log(`Could not reconnect the game's files after the portable folder moved: ${error.message}`); }
+  }
   try { port.validateRom(config.rom, config.game); return; } catch (_) { /* missing or never chosen */ }
   const disc = portable.findDisc(portableRoot, file => port.validateRom(file, config.game));
   if (!disc) return;
@@ -475,6 +477,7 @@ async function exclusive(label, callback, newLog = false) {
   operation = { label, detail: 'Starting…', percent: null, startedAt: Date.now() };
   const startedAt = operation.startedAt;
   broadcast('activity', operation);
+  const resumeCleanup = Boolean(removingOldVersions);
   try {
     if (removingOldVersions) {
       removingOldVersions.stop = true;
@@ -498,6 +501,7 @@ async function exclusive(label, callback, newLog = false) {
   finally {
     operation = null;
     broadcast('activity', null);
+    if (resumeCleanup) removeOldVersionsInBackground();
     if (config) broadcastOnline(); // a task can install or update the game, which rooms depend on
   }
 }
@@ -1301,8 +1305,7 @@ async function build(forceFresh = false) {
     // failed download/build leaves the last installation selected and playable.
     const earlier = { ...config };
     config = { ...config, repo: root, installRoot: config.installRoot || original, completedSetup: true,
-      previousInstall: root !== original && binaryReady(original)
-        ? { repo: original, settings, rom } : config.previousInstall };
+      previousInstall: null };
     try { saveConfig(); }
     catch (error) { config = earlier; throw error; }
   } catch (error) {
@@ -1338,8 +1341,8 @@ async function removeOldBuildTools() {
   const keep = [];
   let unknown = false;
   // Every game's builds keep the tools they were made with.
-  for (const [id, fields] of Object.entries(games.allFields(config))) for (const root of [fields.repo, fields.previousInstall?.repo].filter(Boolean)) {
-    if (!fs.existsSync(binaryOf(root, id))) continue;
+  for (const [id, { repo: root }] of Object.entries(games.allFields(config))) {
+    if (!root || !fs.existsSync(binaryOf(root, id))) continue;
     const tools = game.toolRoot(root, undefined, id);
     if (tools) keep.push(tools);
     else unknown = true;
@@ -1365,45 +1368,47 @@ const keptRomsLogged = new Set();
 function logKeptRom(file) {
   if (keptRomsLogged.has(file)) return;
   keptRomsLogged.add(file);
-  log(`Left ${file} where it is: the launcher never deletes your game discs, ROMs or the files you chose.`);
+  log(`Kept ${file} during cleanup.`);
 }
 
-// Keep the current and previous game versions; older ones, the first install
-// once two updates replaced it, and the builds a rebuild replaced or left
-// unfinished only take up space.
-async function removeOldVersions(shouldStop) {
+// Only a working, saved replacement can retire the last install. Older
+// preferences may still name a rollback build from a previous launcher.
+function cleanupFiles() {
   const every = games.allFields(config);
   // Each game's discs and folders are safe from the other's cleanup.
-  const protect = [...games.ids().flatMap(id => saves.listSlots(process.env, process.platform, id).map(item => item.directory)), ...playerFiles(every), ...Object.values(every).map(fields => fields.repo)];
-  for (const [id, fields] of Object.entries(every)) {
+  return [...games.ids().flatMap(id => saves.listSlots(process.env, process.platform, id).map(item => item.directory)), ...playerFiles(every), ...Object.values(every).map(fields => fields.repo)];
+}
+
+async function removeOldVersions(shouldStop) {
+  const protect = cleanupFiles();
+  for (const [id, fields] of Object.entries(games.allFields(config))) {
     if (shouldStop?.()) break;
+    if (heldGame()?.game === id || storyGame === id) continue;
     await removeOldGameVersions(id, fields, protect, shouldStop);
   }
+  const shadow = projects.find(project => project.id === 'shadow-legacy');
+  if (shadow && !shouldStop?.()) await shadow.clean(adventureFolders(shadow), { keep: protect, log, shouldStop });
 }
 
 async function removeOldGameVersions(id, fields, protect, shouldStop) {
   if (!fields.installRoot || !binaryReady(fields.repo, id)) return;
-  const kept = [fields.repo, fields.previousInstall?.repo];
-  const guarded = protect.filter(item => item && !kept.includes(item));
+  const guarded = protect.filter(item => item && item !== fields.repo);
   const failed = what => (error, folder) => log(['EBUSY', 'EPERM', 'EACCES'].includes(error.code) && error.path
     ? `Could not remove all of ${what} ${folder}: another program has ` +
       `${path.basename(error.path)} open. The launcher tries again the next time it starts.`
     : `Could not remove ${what} ${folder}: ${error.message}`);
-  const removed = await game.pruneSnapshots(fields.installRoot, kept,
+  const removed = await game.pruneSnapshots(fields.installRoot, [fields.repo],
     guarded, failed('old game version'), shouldStop, logKeptRom);
   if (removed.length) log(`Removed ${removed.length} old game version${removed.length === 1 ? '' : 's'} to free up disk space.`);
-  let builds = 0;
-  for (const root of kept.filter(Boolean)) {
-    if (shouldStop?.()) break;
-    builds += (await game.pruneBuildLeftovers(root, guarded, failed('old game build'), shouldStop, logKeptRom)).length;
-  }
+  if (shouldStop?.()) return;
+  const builds = (await game.pruneBuildLeftovers(fields.repo, guarded, failed('old game build'), shouldStop, logKeptRom)).length;
   if (builds) log(`Removed ${builds} replaced or unfinished game build${builds === 1 ? '' : 's'} to free up disk space.`);
 }
 
 // At startup old game versions are removed beside the window rather than as a
 // task: on Windows that can take minutes, and Play or Update & play would have
 // to wait for it. A task stops it after the file it is on (exclusive); the rest
-// goes after the next update or start.
+// resumes when the task finishes.
 let removingOldVersions = null;
 function removeOldVersionsInBackground() {
   const job = { stop: false };
@@ -2687,7 +2692,7 @@ function noteCrashReport(error, since, folder = crashReports.directory()) {
 }
 
 // --- OpenGL, offered where the game's error shows after Vulkan lost the graphics device: the message and Send logs each
-// get a button for it. `again` is what the button then plays with: the launcher's own 'play' or 'playPrevious', or null
+// get a button for it. `again` is what the button then plays with: the launcher's own 'play', or null
 // for a game with another player, whose room is gone. Offered for the last stop only, until something else plays.
 let openglOffer = null;
 function offerOpengl(error, again = null) {
@@ -3331,7 +3336,7 @@ async function playGame(installation = null, battle = null, { restarted = false 
   if (!battle && trades().busy) throw new Error('Shadowtrade is changing your save. Play again in a moment.');
   // (waits for a definite answer: Windows soon gives the old game's pid to another program)
   const before = adopted ? { ...runningNote(), game: storyGame } : await heldGameForPlay();
-  if (before) throw heldGameError(before, battle || playingTogether ? null : installation && installation === config.previousInstall ? 'playPrevious' : 'play');
+  if (before) throw heldGameError(before, battle || playingTogether ? null : 'play');
   if (!battle) closeAdoptLink();
   const storyLink = !battle ? await openStoryLink(chosen.id) : null;
   const playEnv = { ...port.buildEnvironment(settings, rom, root, { shadowAnimations, customTextures: customTextureDirectory(), pbrTextures: pbrTextureFolder(settings), usumTextures: usumTextureFolder(settings),
@@ -3404,7 +3409,7 @@ async function playGame(installation = null, battle = null, { restarted = false 
     if (!wasStopped(startedAt)) {
       noteCrashReport(error, startedAt);
       if (own.renderer === 'vulkan' && vulkanDeviceLost(error)) offerOpengl(error,
-        battle || playingTogether ? null : installation && installation === config.previousInstall ? 'playPrevious' : 'play');
+        battle || playingTogether ? null : 'play');
       throw error;
     }
     log('Stopped the game.');
@@ -5641,7 +5646,7 @@ async function inspectAdventure(url) {
   projectPreview = { options, token };
   return { token, repository: repository.slice('https://github.com/'.length, -4),
     builds: options.map(({ item }) => ({ name: item.name, engine: item.engine, channel: item.channel,
-      version: item.version, commit: item.commit, inputs: item.build })) };
+      version: item.version, commit: item.commit, inputs: item.build, wraps: item.wraps, graphics: item.graphics })) };
 }
 
 async function addAdventure(token, channel, trusted) {
@@ -5762,7 +5767,18 @@ async function buildLegacy() {
   }
   const paths = adventureFolders(legacy);
   try {
-    return await legacy.build(paths, config, { run: launch, capture, stopped: wasStopped,
+    return await legacy.build(paths, config, { run: launch, capture, stopped: wasStopped, cleanup: { keep: cleanupFiles(), log },
+      async confirmCommunity({ name, version, repository, commit, wraps, graphics }) {
+        const { response } = await dialog.showMessageBox(window, {
+          type: 'question', buttons: ['Cancel', 'Build this version'], defaultId: 0, cancelId: 0,
+          message: 'Trust this community adventure build?',
+          detail: `${repository}\nCommit ${commit.slice(0, 12)}\n${name} · v${version}\n` +
+            `${wraps.length} declared engine override${wraps.length === 1 ? '' : 's'}` +
+            (graphics.length ? ' · ' + graphics.join(', ') : '') +
+            '\n\nThis adventure runs native code with your permissions. Only build versions you trust.'
+        });
+        return response === 1;
+      },
       progress(percent, detail = `Downloading ${legacy.name} build tools…`) {
         Object.assign(operation, { detail, percent });
         broadcast('activity', activityState());
@@ -5778,7 +5794,8 @@ async function buildLegacy() {
 async function playLegacy() {
   const legacy = requireProject();
   const paths = adventureFolders(legacy);
-  if (!legacy.status(paths, config).installed) await buildLegacy();
+  if (legacy.status(paths, config).installed) await legacy.clean(paths, { keep: cleanupFiles(), log });
+  else if (!(await buildLegacy())) return;
   const settingsFile = path.join(paths.profile, 'game-settings.json');
   const started = Date.now();
   broadcast('jukebox-stop');
@@ -5847,8 +5864,7 @@ function state() {
     game: { launcherVersion: app.getVersion(), availableVersion: currentSource().version,
       installedVersion: installedBuild?.gameVersion || null,
       installedToolVersion: installedBuild?.toolVersion || null,
-      toolVersion: buildTools.toolsetFor(), needsUpdate: repoReady && !game.isCurrent(config.repo, currentSource()),
-      previousReady: Boolean(config.previousInstall && binaryReady(config.previousInstall.repo)) },
+      toolVersion: buildTools.toolsetFor(), needsUpdate: repoReady && !game.isCurrent(config.repo, currentSource()) },
     otherGame: otherGameState(),
     active: activityState(), appUpdate, logs: activityLog.snapshot(), logResetSequence: activityLog.resetSequence(),
     saveDirectory: currentSaveDirectory(), backupDirectory: saves.backupRoot(), saveSlots: saveSlots(), saveSlotsSupported: playsSaveSlots(),
@@ -6907,13 +6923,9 @@ function registerHandlers() {
     'make-usum-models': ['Make 3DS Pokémon assets', makeUsumModels],
     'setup-game': ['Build game', setupGame], 'prepare-game': ['Prepare game', prepareGame], 'play': [playLabel, playInstalled],
     'launch-game': ['Prepare game', () => launchGame()], 'update-and-play': ['Prepare game', () => launchGame(true)],
-    'build-shadow-legacy': [() => 'Build ' + requireProject().name, buildLegacy], 'play-shadow-legacy': [() => 'Prepare ' + requireProject().name, playLegacy],
-    'play-previous': [playLabel, () => {
-      if (!config.previousInstall) throw new Error('There is no previous version available.');
-      return play(config.previousInstall);
-    }] };
+    'build-shadow-legacy': [() => 'Build ' + requireProject().name, buildLegacy], 'play-shadow-legacy': [() => 'Prepare ' + requireProject().name, playLegacy] };
   for (const [channel, [label, callback]] of Object.entries(actions))
-    ipcMain.handle(channel, () => exclusive(typeof label === 'function' ? label() : label, callback, ['play', 'launch-game', 'update-and-play', 'play-previous', 'build-shadow-legacy', 'play-shadow-legacy'].includes(channel)));
+    ipcMain.handle(channel, () => exclusive(typeof label === 'function' ? label() : label, callback, ['play', 'launch-game', 'update-and-play', 'build-shadow-legacy', 'play-shadow-legacy'].includes(channel)));
   ipcMain.handle('set-game-source', (_event, input) => exclusive('Choose game source', () => chooseGameSource(input)));
   ipcMain.handle('clean-preview', () => exclusive('Preview cleanup', () => clean(true)));
   ipcMain.handle('backup-saves', () => exclusive('Back up saves', () => makeSaveBackup('manual')));
@@ -7130,7 +7142,10 @@ if (ownsInstance) app.whenReady().then(async () => {
   setupTelemetry();
   startShadowtrade();
   openAdoptLink();
-  removeOldVersionsInBackground();
+  // Include the selected adventure revision in the startup cleanup.
+  projectsReady.then(() => {
+    if (!operation && !active) removeOldVersionsInBackground();
+  }).catch(error => log('Could not check old versions: ' + error.message));
   checkDisc();
   // (after the window has come up)
   setTimeout(ensureWalks, 8000);

@@ -55,7 +55,7 @@ function main(t, { platform = process.platform, childProcess, projects, previous
     } }),
     setTimeout, setInterval, module: { exports: {} } };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8') +
-    '\nmodule.exports = { loadProjects, launch, capture, repairBuildTools, runToolScript, offerOpengl, loadConfig, state, getConfig: () => config, getOffer: () => openglOffer, getReportOffer: () => reportOffer, heldGameForPlay, heldGameError, getCloseGameOffer: () => closeGameOffer, checkDisc, getDiscNotice: () => discNotice, exclusive, createWindow, registerHandlers, log, logOutput, activityLog, makeSaveBackup, preparePlayPacks, teamDiscReady, setConfig: value => { config = value; }, saveLog: file => sessionLog.save(file, [...partialOutput.values()]) };', context, { filename });
+    '\nmodule.exports = { removeOldVersions, loadProjects, launch, capture, repairBuildTools, runToolScript, offerOpengl, loadConfig, state, getConfig: () => config, getOffer: () => openglOffer, getReportOffer: () => reportOffer, heldGameForPlay, heldGameError, getCloseGameOffer: () => closeGameOffer, checkDisc, getDiscNotice: () => discNotice, exclusive, createWindow, registerHandlers, log, logOutput, activityLog, makeSaveBackup, preparePlayPacks, teamDiscReady, setConfig: value => { config = value; }, saveLog: file => sessionLog.save(file, [...partialOutput.values()]) };', context, { filename });
   return { ...context.module.exports, root, paths, appEvents, processEvents, consoleEvents, handlers, copied };
 }
 
@@ -102,7 +102,7 @@ test('Copy log IPC copies the full session with live partial output, beyond the 
 test('all Play actions reset stored history and partial output before reporting setup errors', async t => {
   const runtime = main(t);
   runtime.registerHandlers();
-  for (const channel of ['play', 'launch-game', 'play-previous']) {
+  for (const channel of ['play', 'launch-game', 'update-and-play']) {
     runtime.log('previous run');
     runtime.logOutput('previous partial', 'stderr');
     // No installation is configured: even this setup failure starts a fresh log.
@@ -836,4 +836,39 @@ test('a personal project requires preview and trust, stays separate across resta
   await runtime.loadProjects();
   assert.deepEqual([...runtime.state().shadowLegacy.projects], ['quest']);
   assert.equal((await add((await inspect(url)).token, 'beta', true)).shadowLegacy.id, added.id);
+});
+
+test('successful setups retire old XD and Colosseum rollbacks and preserve the active builds', async t => {
+  const runtime = main(t);
+  runtime.loadConfig();
+  const config = runtime.getConfig();
+  const port = require('../src/port');
+  const games = require('../src/games');
+  const checks = [];
+  for (const id of games.ids()) {
+    const base = path.join(runtime.root, id);
+    const repo = path.join(base + '.releases', 'new');
+    const previous = path.join(base + '.releases', 'old');
+    const fields = id === config.game ? config : config.games[id];
+    Object.assign(fields, { repo, installRoot: base, previousInstall: { repo: previous } });
+    for (const folder of [repo, previous, base]) {
+      for (const name of ['build.sh', 'run.sh', 'tools/befix.py', 'launcher-source.json',
+        'deps/' + games.get(id).decompFolder + '/configure.py']) {
+        fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true });
+        fs.writeFileSync(path.join(folder, name), 'fixture');
+      }
+    }
+    checks.push({ base, previous, executable: port.binaryPath(repo, process.platform, id) });
+  }
+  await runtime.removeOldVersions();
+  for (const { base, previous, executable } of checks) {
+    assert.ok(fs.existsSync(previous) && fs.existsSync(base), 'replacement is incomplete');
+    fs.mkdirSync(path.dirname(executable));
+    fs.writeFileSync(executable, 'current');
+  }
+  await runtime.removeOldVersions();
+  for (const { base, previous, executable } of checks) {
+    assert.ok(!fs.existsSync(previous) && !fs.existsSync(base));
+    assert.equal(fs.readFileSync(executable, 'utf8'), 'current');
+  }
 });

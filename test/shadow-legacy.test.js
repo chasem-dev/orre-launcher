@@ -205,6 +205,7 @@ test('the previous build prompts an upgrade across identical versions and never 
   write(path.join(previous, 'orre.json'), JSON.stringify(manifest));
   write(path.join(previous, 'preview', process.platform === 'win32' ? 'shadow-legacy-xd.exe' : 'shadow-legacy-xd'), 'old');
   assert.equal(status().needsUpdate, false, 'unfinished checkout');
+  for (const item of manifest.outputs) write(path.join(previous, 'preview', item), 'complete');
   const marker = write(path.join(previous, 'preview', '.launcher-build'), old);
   assert.equal(status().installedCommit, old);
   assert.equal(status().availableCommit, shadow.commit);
@@ -216,7 +217,10 @@ test('the previous build prompts an upgrade across identical versions and never 
   config.usumRom = path.join(paths.root, 'Ultra Moon.3ds');
   await assert.rejects(legacy.build(paths, config, { run: async () => { throw new Error('Interrupted'); } }), /Interrupted/);
   assert.equal(status().needsUpdate, true);
-  await legacy.build(paths, config, { run: async (_command, args) => {
+  assert.equal(fs.readFileSync(marker, 'utf8'), old);
+  await legacy.build(paths, config, { run: async (_command, args, { env }) => {
+    assert.equal(env.ORRE_PREVIOUS_SHADOW, old);
+    assert.equal(fs.readFileSync(marker, 'utf8'), old);
     assert.equal(args.at(-3), shadow.commit);
     outputs();
   } });
@@ -224,7 +228,7 @@ test('the previous build prompts an upgrade across identical versions and never 
   assert.equal(status().needsUpdate, false);
   assert.equal(status().installed, true);
   assert.equal(fs.readFileSync(save, 'utf8'), 'saved at Gateon');
-  assert.equal(fs.readFileSync(marker, 'utf8'), old);
+  assert.equal(fs.existsSync(previous), false);
 });
 
 test('the bundled SDK starts Shadow Legacy with XD and its existing profile', { skip: process.platform === 'win32' }, t => {
@@ -269,4 +273,37 @@ test('Shadow Legacy finds the managed Mac runtime even on an existing build', { 
   const result = legacy.script(paths.root, env, 'play', (command, args, options) =>
     execFileSync(command, args, { ...options, encoding: 'utf8' }), 'darwin');
   assert.equal(result.trim(), 'ready');
+});
+
+test('Shadow cleanup removes superseded builds only and leaves local files and linked folders alone', async t => {
+  const { paths, outputs, write, manifest, home } = fixture(t);
+  const root = letter => path.join(path.dirname(paths.root), letter.repeat(40));
+  for (const letter of 'bcdef1') {
+    const folder = root(letter);
+    write(path.join(folder, '.git', 'HEAD'), letter.repeat(40));
+    write(path.join(folder, 'orre.json'), JSON.stringify(manifest));
+    write(path.join(folder, 'preview', '.launcher-build'), letter.repeat(40));
+    write(path.join(folder, 'preview', 'places.bin'), 'map');
+  }
+  const index = write(path.join(root('1'), '.git', 'index'), 'personal checkout');
+  const local = path.join(root('b'), 'preview');
+  const dll = write(path.join(local, 'OPENGL32.DLL'), 'driver');
+  const disc = write(path.join(local, 'renamed.iso'), 'disc');
+  const chosen = write(path.join(root('c'), 'preview', 'pokemon.bin'), 'selected');
+  write(path.join(root('d'), 'orre.json'), JSON.stringify({ ...manifest, id: 'other' }));
+  const other = write(path.join(home, 'outside', 'places.bin'), 'unrelated');
+  fs.symlinkSync(path.dirname(other), path.join(local, 'windcut'), process.platform === 'win32' ? 'junction' : 'dir');
+  fs.unlinkSync(path.join(root('e'), 'preview', '.launcher-build'));
+  const cleanup = () => legacy.clean(paths, { keep: [chosen] });
+  await cleanup();
+  assert.ok(fs.existsSync(root('f')), 'wait for a working replacement');
+  outputs();
+  write(paths.marker, shadow.commit);
+  await cleanup();
+  await cleanup();
+  assert.equal(fs.existsSync(path.join(local, 'places.bin')), false);
+  assert.equal(fs.existsSync(root('e')), false);
+  assert.equal(fs.existsSync(root('f')), false);
+  for (const file of [other, index, chosen, dll, disc, paths.marker, path.join(root('d'), 'preview', 'places.bin')])
+    assert.ok(fs.existsSync(file), file);
 });

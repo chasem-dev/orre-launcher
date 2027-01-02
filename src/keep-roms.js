@@ -68,10 +68,10 @@ function romsIn(folder) {
 
 // Removes `folder` an entry at a time, leaving every disc and ROM, with the folders that hold one, and each path
 // in `keep` (files and folders the player chose, such as a GBA BIOS, a GBA save or the e-Reader cards). `shouldStop`
-// ends it partway. Links are removed, never followed (lstat sees a Windows junction as one). A file another
+// ends it partway. preserve can exclude extra player files or whole folders. Links are removed, never followed (lstat sees a Windows junction as one). A file another
 // program has open stays; the rest is still removed and the first such error is thrown at the end.
 // Returns { gone, kept }: whether the folder is gone, and the discs, ROMs and `keep` paths left in it.
-async function removeKeepingRoms(folder, { shouldStop = () => false, keep = [] } = {}) {
+async function removeKeepingRoms(folder, { shouldStop = () => false, keep = [], preserve = () => false } = {}) {
   let failure = null, stopped = false;
   const kept = [];
   const same = item => process.platform === 'win32' ? path.resolve(item).toLowerCase() : path.resolve(item);
@@ -81,7 +81,7 @@ async function removeKeepingRoms(folder, { shouldStop = () => false, keep = [] }
     if (stopped || (stopped = shouldStop())) return false;
     const stats = fs.lstatSync(item, { throwIfNoEntry: false });
     if (!stats) return true;
-    if (chosen.has(same(item))) { kept.push(item); return false; }
+    if (chosen.has(same(item)) || preserve(item, stats)) { kept.push(item); return false; }
     if (stats.isDirectory() && !stats.isSymbolicLink()) {
       let empty = true;
       for (const name of fs.readdirSync(item)) empty = await remove(path.join(item, name)) && empty;

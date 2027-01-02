@@ -285,7 +285,11 @@ function contains(parent, child) {
 // the first such error is thrown at the end, with the folder left for next time.
 async function removeTree(folder, shouldStop, onKept = () => {}) {
   try {
-    const { gone, kept } = await keepRoms.removeKeepingRoms(folder, { shouldStop });
+    const { gone, kept } = await keepRoms.removeKeepingRoms(folder, {
+      shouldStop,
+      // Players sometimes keep a local graphics driver beside the executable.
+      preserve: file => /^(?:opengl32|libgallium[^/]*)\.dll$/i.test(path.basename(file))
+    });
     for (const file of kept) onKept(file);
     return gone;
   } catch (error) {
@@ -294,8 +298,7 @@ async function removeTree(folder, shouldStop, onKept = () => {}) {
   }
 }
 
-// The first install, <base> itself, once the versions `kept` are all updates
-// in <base>.releases: it is then no longer the current or previous version.
+// The first install, <base> itself, once replaced by an update in <base>.releases.
 // Only a folder the launcher downloaded (launcher-source.json), never one the
 // player chose as their own setup folder.
 function supersededBase(base, kept) {
@@ -314,7 +317,10 @@ function supersededBase(base, kept) {
 async function pruneSnapshots(base, keep, protect = [], onError = () => {}, shouldStop = () => false, onKept = () => {}) {
   const releases = `${base}.releases`;
   let names;
-  try { names = fs.readdirSync(releases); } catch (_) { return []; }
+  try {
+    if (!fs.lstatSync(releases).isDirectory()) return [];
+    names = fs.readdirSync(releases);
+  } catch (_) { return []; }
   const kept = keep.filter(Boolean).map(root => path.resolve(root));
   const guarded = [...kept, ...protect.filter(Boolean).map(item => path.resolve(item))];
   const moved = new Map();
