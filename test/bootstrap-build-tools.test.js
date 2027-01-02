@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { clearWindowsTools, installWindowsPackages } = require('../scripts/bootstrap-build-tools');
+const { clearWindowsTools, unpackWindowsTools, installWindowsPackages } = require('../scripts/bootstrap-build-tools');
 
 const failure = 'Error: failed to retrieve the file « pacman-mirrors-20261213-1-any.pkg.tar.zst » from repo.extreme-ix.org : The requested URL returned error: 416';
 const update = 'pacman -Syu --noconfirm';
@@ -119,5 +119,38 @@ test('a persistent Windows lock gives recovery steps and other errors fail immed
     });
     assert.equal(remove.mock.callCount(), code === 'EPERM' ? 6 : 1);
     remove.mock.restore();
+  }
+});
+
+test('Windows setup retries a busy installer launch with the same verified archive', async () => {
+  const root = path.resolve('Orre Launcher', 'tools-windows-x64');
+  const archive = path.join(root, 'msys2-base.sfx.exe');
+  const waits = [], updates = [];
+  let calls = 0;
+  await unpackWindowsTools(archive, root, async (command, args, options, label) => {
+    assert.equal(command, archive);
+    assert.deepEqual(args, ['-y', `-o${root}`]);
+    assert.deepEqual(options, { cwd: root });
+    assert.equal(label, 'Unpack build tools');
+    if (++calls < 3) throw Object.assign(new Error('spawn EBUSY'), { code: 'EBUSY', syscall: 'spawn' });
+  }, (_, detail) => updates.push(detail), ms => waits.push(ms));
+  assert.equal(calls, 3);
+  assert.deepEqual(waits, [500, 1000]);
+  assert.equal(updates.length, 2);
+  assert.match(updates[0], /installer/);
+});
+
+test('a busy installer has a retry limit and extraction errors never restart it', async () => {
+  for (const [code, syscall, attempts] of [['EBUSY', 'spawn setup.exe', 6], ['EBUSY', 'open', 1],
+    ['EACCES', 'spawn', 1], ['ENOENT', 'spawn', 1], [1, undefined, 1]]) {
+    const error = Object.assign(new Error('original'), { code, syscall });
+    let calls = 0;
+    await assert.rejects(unpackWindowsTools('setup.exe', '.', async () => {
+      calls++;
+      throw error;
+    }, () => {}, () => {}), caught => caught === error);
+    assert.equal(calls, attempts);
+    if (attempts === 1) assert.equal(error.message, 'original');
+    else assert.match(error.message, /setup\.exe.*try again.*EBUSY/);
   }
 });
