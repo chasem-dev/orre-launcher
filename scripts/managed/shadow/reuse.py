@@ -20,12 +20,20 @@ def places_stamp(project, previous, tools, stamp):
     for line in trace.read_text(encoding='utf-8').splitlines():
         kind, _, name = line.partition(' ')
         old = Path(name)
-        if kind not in ('d', 'f') or not old.is_absolute() or old.resolve() != old:
+        if kind not in ('d', 'f') or not old.is_absolute() or '..' in old.parts:
             return None
-        if old in discs:
+        resolved = old.resolve()
+        if resolved in discs:
             lines.append(line)
             continue
-        part = old.relative_to(previous)
+        # Windows traces can use an 8.3 alias above the checkout. Resolve
+        # that prefix only. A redirected input inside the tree is a miss.
+        base = next((p for p in old.parents if p.name == previous.name), None)
+        if base is None or base.resolve() != previous:
+            return None
+        part = old.relative_to(base)
+        if resolved != previous / part:
+            return None
         new = project / part
         if not part.parts or part.parts[0] not in ('src', 'preview') or new.resolve() != new:
             return None

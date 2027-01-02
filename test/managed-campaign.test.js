@@ -199,7 +199,8 @@ test('Shadow Legacy initializes without consulting campaign graphics for build a
 test('Shadow updates share only matching immutable packs and recheck scenery against the new tree', { skip: !python }, t => {
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'Shadow update ')));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
-  const commit = 'a'.repeat(40), old = path.join(home, commit), current = path.join(home, 'b'.repeat(40));
+  const managed = path.join(home, 'managed');
+  const commit = 'a'.repeat(40), old = path.join(managed, commit), current = path.join(managed, 'b'.repeat(40));
   const file = (root, name) => path.join(root, 'preview', name);
   for (const root of [old, current]) {
     fs.mkdirSync(path.join(root, 'preview'), { recursive: true });
@@ -224,7 +225,11 @@ print(hashlib.sha256(pathlib.Path(sys.argv[2]).read_bytes() + sys.argv[3].encode
   fs.writeFileSync(path.join(old, 'src', 'fingerprint.py'), 'raise RuntimeError("never run old code")');
   const stamp = root => execFileSync(python, ['-I', '-B', script, '--list', file(root, '.places.inputs'), '=' + root], { encoding: 'utf8' });
   fs.writeFileSync(path.join(old, 'src', 'map'), '123');
-  fs.writeFileSync(file(old, '.places.inputs'), 'f ' + path.join(old, 'src', 'map') + '\n');
+  // Windows may spell the parent as RUNNER~1 while Python resolves its long
+  // name. Exercise a second spelling on every platform, including Linux.
+  const alias = path.join(home, 'alias');
+  fs.symlinkSync(managed, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  fs.writeFileSync(file(old, '.places.inputs'), 'f ' + path.join(alias, commit, 'src', 'map') + '\n');
   fs.writeFileSync(file(old, 'places.bin'), 'map pack');
   fs.writeFileSync(file(old, '.places.sources'), stamp(old));
   fs.writeFileSync(path.join(current, 'src', 'map'), '234');

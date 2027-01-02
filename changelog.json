@@ -2,7 +2,7 @@
   "beta": {
     "launcher": [
       "After a successful update, the launcher keeps only the current version of Colosseum, XD and Shadow Legacy to save disk space.",
-      "Shadow Legacy updates can now reuse unchanged Pokémon and scenery files on drives that support hard links.",
+      "Shadow Legacy updates can reuse unchanged Pokémon and scenery files on drives that support hard links, including when Windows shortens folder names.",
       "Orre Expanded shows which game functions an adventure changes and asks before building updates from GitHub adventures you added.",
       "Fixed Windows setup failing when downloading older versions of Colosseum or XD with a custom Git configuration.",
       "Fixed a Windows graphics startup crash in Shadow Legacy and other XD adventures.",
